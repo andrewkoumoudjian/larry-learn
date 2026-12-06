@@ -17,9 +17,10 @@
 //! evidence, computes `prompted` with the spacing rule and logs the misconception it was given;
 //! `record_told_at` dates a telling; `raise_at` dates the level change; `Objective::save_skill_map_at`
 //! and `save_plan_at` date the file envelopes; `step_at` dates the assessment run;
-//! `append_session_event_titled_at` dates a transcript's meta line; `Library::create_subject_at` and
-//! `Subject::create_objective_at` date a subject and an objective. A sample library dated today
-//! could not show a five-week history, so every one of those instants is the story's.
+//! `Library::create_subject_at` and `Subject::create_objective_at` date a subject and an objective.
+//! A sample library dated today could not show a five-week history, so every one of those instants is
+//! the story's. A session transcript is the one file the library only reads (§15), so the example
+//! writes the store's own lines, stamped from the same clock.
 //!
 //! One thing is still authored by hand, deliberately: a subskill's *starting* level is set on the map
 //! it is created in, because the story opens after the placement diagnostic and `SkillMap::place`
@@ -32,6 +33,10 @@ mod content;
 mod markdown;
 #[path = "sample_library/sessions.rs"]
 mod sessions;
+#[path = "sample_library/transcript.rs"]
+mod transcript;
+
+pub use transcript::write_session;
 
 use std::path::{Path, PathBuf};
 
@@ -447,34 +452,6 @@ pub fn save_graph(
     Ok(())
 }
 
-/// `sessions/<id>.jsonl`: a header line, then `session.*` events in BACKEND_SEAM.md §3.4's names.
-///
-/// The meta line is the writer's: the first `append_session_event_titled_at` creates the file with it,
-/// dated to the session's last activity. Later appends keep it as written.
-pub fn write_session(
-    subject: &Subject,
-    story: &Story,
-    id: &str,
-    title: &str,
-    stamp: (i64, u32, u32),
-    events: &[(&str, serde_json::Value)],
-) -> Result<()> {
-    let at = story.at(stamp.0, stamp.1, stamp.2);
-    for (kind, data) in events {
-        let mut data = data.clone();
-        if let Some(object) = data.as_object_mut() {
-            object.insert("sessionID".to_owned(), serde_json::json!(id));
-        }
-        subject.append_session_event_titled_at(
-            id,
-            title,
-            serde_json::json!({ "type": kind, "data": data }),
-            &at,
-        )?;
-    }
-    Ok(())
-}
-
 /// A sitting as the sample library records it: identity, clock, what was due, the next-time line.
 pub struct SittingPlan {
     pub session: &'static str,
@@ -653,8 +630,8 @@ fn summary(root: &Path, story: &Story, subjects: &[Subject]) -> Result<()> {
         sessions += list.len();
         for session in &list {
             println!(
-                "  session {} — {} · {} events · updated {}",
-                session.id, session.title, session.events, session.updated
+                "  session {} — {} · {} events · {} · created {} · updated {}",
+                session.id, session.title, session.events, session.agent, session.created, session.updated
             );
         }
         let records = larry_library::sitting::read_sitting_records(subject.dir())?;

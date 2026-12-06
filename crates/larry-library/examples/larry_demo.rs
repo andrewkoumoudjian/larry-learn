@@ -3,6 +3,10 @@
 //! Run it with `CARGO_TARGET_DIR=target/larry-library cargo run -p larry-library --example larry_demo`.
 //! Every file it writes stays under `target/`; the repository is untouched.
 
+// The example is a single-file crate root, so its module needs its directory spelled out.
+#[path = "larry_demo/transcript.rs"]
+mod transcript;
+
 use std::path::PathBuf;
 
 use larry_library::{
@@ -575,31 +579,31 @@ fn main() -> Result<()> {
     );
 
     section("sessions");
-    subject.append_session_event_titled(
+    transcript::session_turn(
+        &subject,
         "ses_demo1",
         "Move semantics, lesson 1",
-        serde_json::json!({"type": "update", "kind": "turn", "text": "what happens to x after y = x?"}),
+        "what happens to x after y = x?",
     )?;
-    subject.append_session_event_titled(
+    transcript::session_turn(
+        &subject,
         "ses_demo1",
         "Move semantics, lesson 1",
-        serde_json::json!({"type": "update", "kind": "turn", "text": "it moved, so x is uninitialised"}),
+        "it moved, so x is uninitialised",
     )?;
-    subject.append_session_event_titled(
-        "ses_demo2",
-        "Lifetimes, lesson 1",
-        serde_json::json!({"type": "update", "kind": "turn", "text": "placeholder"}),
-    )?;
-    subject.append_session_event(
-        "ses_demo3",
-        serde_json::json!({"type": "update", "kind": "turn", "text": "named by its id only"}),
-    )?;
+    transcript::session_turn(&subject, "ses_demo2", "Lifetimes, lesson 1", "placeholder")?;
+    transcript::session_turn(&subject, "ses_demo3", "ses_demo3", "named by its id only")?;
     for session in subject.sessions()? {
         println!(
-            "{} · {} · {} events · updated {}",
-            session.id, session.title, session.events, session.updated
+            "{} · {} · {} events · {} · created {} · updated {}",
+            session.id, session.title, session.events, session.agent, session.created, session.updated
         );
     }
+    let transcript = subject.session_path("ses_demo1");
+    println!(
+        "the transcript's first line: {}",
+        first_line(&std::fs::read_to_string(&transcript).unwrap_or_default())
+    );
 
     section("lessons");
     let mut lesson = LessonRecord::new("Move semantics");
@@ -658,11 +662,7 @@ fn main() -> Result<()> {
 
     section("fingerprint");
     let before = subject.fingerprint();
-    subject.append_session_event_titled(
-        "ses_demo2",
-        "Lifetimes, lesson 1",
-        serde_json::json!({"type": "update", "kind": "turn", "text": "another"}),
-    )?;
+    transcript::session_turn(&subject, "ses_demo2", "Lifetimes, lesson 1", "another")?;
     let after = subject.fingerprint();
     println!("before {before} after {after} changed {}", before != after);
 

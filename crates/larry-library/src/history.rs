@@ -102,6 +102,10 @@ impl SkillMap {
                 .unwrap_or_else(|| format!("placement: started at level {level}")),
         );
         entry.session = session.map(str::to_owned);
+        // The diagnostic sits at the change's own position in the question stream, so the level it
+        // earned can never be raised by the evidence that justified it (§3.2): `since_last_change`
+        // wants a strictly greater `seq`, and this one is equal.
+        entry.seq = Some(edge);
         subskill.level = level;
         subskill.last_level_change = Some(entry.at.clone());
         subskill.last_level_change_seq = Some(edge);

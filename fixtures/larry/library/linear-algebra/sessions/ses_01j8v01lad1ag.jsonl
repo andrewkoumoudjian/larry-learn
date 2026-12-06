@@ -1,7 +1,7 @@
-{"id":"ses_01j8v01lad1ag","title":"Linear Algebra › Placement","type":"meta","updated":"2026-11-02T18:45:00Z"}
-{"data":{"agent":"diagnose","sessionID":"ses_01j8v01lad1ag"},"type":"session.created"}
-{"data":{"sessionID":"ses_01j8v01lad1ag","text":"start the placement: three questions, no teaching"},"type":"session.prompted"}
-{"data":{"agent":"diagnose","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j8v01lad1ag"},"type":"session.step.started"}
-{"data":{"id":"call_diag_1","input":{"kind":"free","move":"diagnostic","prompt":"What does span{(1,0),(0,1)} look like?","subskill":"span"},"name":"learn_ask","sessionID":"ses_01j8v01lad1ag"},"type":"session.tool.called"}
-{"data":{"content":[{"text":"q_0001 handed to the question dock","type":"text"}],"id":"call_diag_1","sessionID":"ses_01j8v01lad1ag"},"type":"session.tool.success"}
-{"data":{"reason":"end_turn","sessionID":"ses_01j8v01lad1ag"},"type":"session.execution.succeeded"}
+{"type":"header","sessionId":"ses_01j8v01lad1ag","cwd":"~/LarryLearn/linear-algebra","agent":"diagnose","model":"claude-sonnet-5-5","provider":"anthropic","created":1793645095000,"title":"Linear Algebra › Placement"}
+{"type":"event","ty":"session.created","data":{"agent":"diagnose","sessionID":"ses_01j8v01lad1ag"},"at":1793645095000}
+{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01j8v01lad1ag","text":"start the placement: three questions, no teaching"},"at":1793645096000}
+{"type":"event","ty":"session.step.started","data":{"agent":"diagnose","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j8v01lad1ag"},"at":1793645097000}
+{"type":"event","ty":"session.tool.called","data":{"id":"call_diag_1","input":{"kind":"free","move":"diagnostic","prompt":"What does span{(1,0),(0,1)} look like?","subskill":"span"},"name":"learn_ask","sessionID":"ses_01j8v01lad1ag"},"at":1793645098000}
+{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"q_0001 handed to the question dock","type":"text"}],"id":"call_diag_1","sessionID":"ses_01j8v01lad1ag"},"at":1793645099000}
+{"type":"event","ty":"session.execution.succeeded","data":{"reason":"end_turn","sessionID":"ses_01j8v01lad1ag"},"at":1793645100000}

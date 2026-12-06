@@ -42,7 +42,7 @@ markdown file and most JSON by hand. Nothing here is a cache except `sources/.in
       propositions.jsonl              append-only: { id, text, sources, created }
       chains.jsonl                    append-only: { id, premises, conclusion, sources }
     sessions/
-      <id>.jsonl                      Larry's transcript of one ACP session, meta line first
+      <id>.jsonl                      one session, written by the backend store (header line first)
       sittings.jsonl                  the sitting index (VISION P1)
     artifacts/                        visuals and demos made for the learner (created on demand)
 ```
@@ -60,7 +60,7 @@ no id can escape its directory or hide a file.
 | A missing file is never an error: it reads as an empty value or a default, so a half-built library still opens. | `paths::read_json_opt`, `Objective::skill_map` |
 | `version` is `1` in every envelope today. | each `default_version` |
 | Timestamps are RFC 3339 UTC (`2026-11-03T19:04:00Z`); days are `YYYY-MM-DD` (`2026-11-03`). Deadlines are days, not instants. | `date` |
-| Every writer that stamps an instant takes it as a parameter: `record_grade_at(…, now)`, `record_told_at`, `raise_at`, `place_at`, `save_skill_map_at`, `save_plan_at`, `step_at`, `append_session_event_titled_at`, `create_subject_at`, `create_objective_at`, `conclude_problem_at`, `save_course_methods_at`. The unsuffixed method passes `date::now_rfc3339()`; a fixture, a replay or an import passes its own clock. | `*_at` |
+| Every writer that stamps an instant takes it as a parameter: `record_grade_at(…, now)`, `record_told_at`, `raise_at`, `place_at`, `save_skill_map_at`, `save_plan_at`, `step_at`, `create_subject_at`, `create_objective_at`, `conclude_problem_at`, `save_course_methods_at`. The unsuffixed method passes `date::now_rfc3339()`; a fixture, a replay or an import passes its own clock. Session files are the exception: their stamps come from `larry-backend`'s store, which the library only reads (§15). | `*_at` |
 | Every field added after PLAN §3.1 is `#[serde(default)]` and skipped when absent, so a v1 file parses unchanged and a v2 file that a v1 reader sees loses nothing but the new fields. | §10 below |
 
 ## 3. `<root>/learner-profile.md`
@@ -521,23 +521,44 @@ view that filters by subskill must use that convention or the format needs a fie
 
 ## 15. `sessions/<id>.jsonl`
 
-Line 1 is the meta line, so the sidebar lists sessions by reading one line per file:
+The file belongs to `larry-backend`'s store (`crates/larry-backend/src/store/jsonl.rs`), which is the
+writer of record: one header line, then one line per event and per store-side change. The header
+carries what the dashboard needs to list a session without folding the transcript:
 
 ```json
-{"type":"meta","id":"ses_01j9m4q7b3k2c8xr5d6nvw0t","title":"Linear Algebra › Basis","updated":"2026-12-05T04:52:00Z"}
-{"type":"session.prompted","data":{"sessionID":"ses_01j9m4q7b3k2c8xr5d6nvw0t","text":"Basis sitting, I have about 40 minutes"}}
-{"type":"session.tool.called","data":{"sessionID":"ses_01j9m4q7b3k2c8xr5d6nvw0t","id":"call_basis_41","name":"learn_ask","input":{"subskill":"basis","move":"predict"}}}
+{"type":"header","sessionId":"ses_01j9m4q7b3k2c8xr5d6nvw0t","cwd":"/home/learner/LarryLearn/linear-algebra","agent":"learn","model":"claude-sonnet-5-5","provider":"anthropic","created":1796511120000,"title":"Linear Algebra › Basis"}
+{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01j9m4q7b3k2c8xr5d6nvw0t","text":"Basis sitting, I have about 40 minutes"},"at":1796511120000}
+{"type":"event","ty":"session.tool.called","data":{"sessionID":"ses_01j9m4q7b3k2c8xr5d6nvw0t","id":"call_basis_41","name":"learn_ask","input":{"subskill":"basis","move":"predict"}},"at":1796511180000}
+{"type":"rename","title":"Basis: the dependence test","at":1796511600000}
 ```
 
-- The file is `<safe id>.jsonl`; the id is the ACP session id, so the transcript and the provider's
-  session are the same thing.
-- Events are the **emitted** opencode events of `docs/larry/BACKEND_SEAM.md` §3.4
+- Header fields: `sessionId` (also the file name), `cwd` (the subject directory the agent ran in),
+  `agent` (Larry's mode, `learn`/`review`/`diagnose`/`assess`), `model`, `provider`, `created` (epoch
+  milliseconds), `title`; `acpSessionId`, `parentID`, `subject` and `mode` appear only when they are
+  known. The file is a session only because of this line.
+- Event lines are the **emitted** opencode events of `docs/larry/BACKEND_SEAM.md` §3.4
   (`session.prompted`, `session.step.started`, `session.text.delta`, `session.tool.called`,
-  `session.tool.success`, `session.tool.failed`, `session.execution.succeeded`, …), wrapped as
-  `{ "type": ..., "data": ... }`. Writing ACP variants instead would mean a second decoder in the UI.
+  `session.tool.success`, `session.tool.failed`, `session.execution.succeeded`, …), with their exact
+  `data` and the millisecond `at` they were applied. Writing ACP variants instead would mean a second
+  decoder in the UI.
+- Store-side changes are their own lines — `rename`, `archive`, `unarchive`, `metadata`, `view`,
+  `fork`, `acp` — each with an `at`; nothing is ever rewritten (§19).
 - A session that is still blocked on `learn_ask` has no `session.step.ended` and no
   `session.execution.succeeded` — that is how a reader tells "running" from "finished".
-- `sessions/<id>.jsonl` is Larry's own copy: `AGENTS.md` tells the agent not to edit it.
+- `AGENTS.md` tells the agent not to edit it.
+
+`larry-library` is **read-only** here: it cannot depend on `larry-backend` (layering), so
+`session.rs` mirrors these shapes as the smallest serde structs that read them, and cites
+`store/jsonl.rs`. Two writers is how one transcript grew two formats; there is one writer now. A file
+an older build wrote with a `{"type":"meta","id","title","updated"}` first line still lists: `meta`
+reads as a header, `id` as `sessionId`, and the RFC 3339 `updated` it carried stands in for the
+millisecond stamps it never had.
+
+`session::read_session` reads one file into a `SessionInfo` (`id`, `title`, `created`, `updated`,
+`agent`, `events`, `path`); `updated` is the newest `at`, `title` is the last `rename`, and the
+RFC 3339 strings are the store's milliseconds converted (§2). `read_sessions` lists the directory,
+most recently updated first; `session::session_info` is the forgiving older shape that answers from
+the file name and its mtime when the first line is not a header.
 
 ## 16. `sessions/sittings.jsonl`
 
@@ -552,8 +573,9 @@ One line per closed sitting (VISION P1). The sidecar lives beside the transcript
 lesson record) or `abandoned` (Larry closed or crashed mid-sitting). Nothing is written while a
 sitting runs; an abandoned one is never counted as completed.
 
-`session::read_sessions` skips this file (and any `.jsonl` whose first line is not a meta line), so
-the index never appears as a phantom session; the sample's session list is the transcripts only.
+`session::read_sessions` skips this file (and any `.jsonl` whose first line is not a header line, old
+`meta` line included), so the index never appears as a phantom session; the sample's session list is
+the transcripts only.
 
 ## 17. `artifacts/`
 
@@ -588,7 +610,7 @@ There is no migration step: a v1 library is a v2 library that has not been grade
 | File | Policy |
 | --- | --- |
 | `graph/propositions.jsonl`, `graph/chains.jsonl` | **append-only**, deduped on `id`; lines are never rewritten, so a bad line costs one row |
-| `sessions/<id>.jsonl` | **append-only** after the meta line; `rename_session` rewrites only the meta line |
+| `sessions/<id>.jsonl` | **append-only** and store-written (`store/jsonl.rs`): a rename, archive or view is a new line; `larry-library` only reads it |
 | `sessions/sittings.jsonl` | **append-only**, one line per closed sitting |
 | `skill-map.json` | rewritten whole, atomically, on every graded answer and raise |
 | `objective.json`, `subject.json`, `plan.json`, `problems/*.json` | rewritten atomically |
@@ -628,10 +650,10 @@ without re-stamping anything.
 1. ~~**No timestamp parameter.**~~ Every stamping writer has an `_at` variant taking `now` (§2):
    `record_grade_at`, `record_told_at`, `raise_at`, `request_raise_at`, `place_at`,
    `apply_evidence_at`, `save_skill_map_at`, `save_plan_at`, `step_at` (the assessment run's
-   `started_at`), `append_session_event_titled_at` (the meta line), `create_subject_at`,
-   `create_objective_at`, `conclude_problem_at`, `save_course_methods_at`. `Evidence::new_at`,
-   `told_at` and `imported_at` do the same for a hand-built entry, so nothing is re-stamped after a
-   write.
+   `started_at`), `create_subject_at`, `create_objective_at`, `conclude_problem_at`,
+   `save_course_methods_at`. `Evidence::new_at`, `told_at` and `imported_at` do the same for a
+   hand-built entry, so nothing is re-stamped after a write. Session transcripts take their stamps
+   from the store, which the library no longer writes (§15).
 2. ~~**`ObjectiveMeta.unit` has no setter.**~~ `ObjectiveMeta::set_unit` (pure) and
    `Objective::set_unit` (persisting); the sample records the unit each objective sits in.
 3. ~~**`edge_case` has no field on `record_grade`.**~~ `record_grade_at` takes a `Grading`
@@ -639,6 +661,6 @@ without re-stamping anything.
 4. ~~**`Misconception::resolved_at` has no writer.**~~ `SkillMap::resolve_misconception` sets
    `resolved_at` and `resolved_by` from the exposing and the dissolving question ids.
 5. ~~**The sitting index is read as a session.**~~ `read_sessions` skips `sittings.jsonl` and any
-   `.jsonl` that does not open with a meta line (§15–§16).
+   `.jsonl` that does not open with a header line (§15–§16).
 6. **Empty `artifacts/` does not survive git**, which is why the sample ships no file there. Still
    true, and still the only gap: nothing in the crate writes there yet.

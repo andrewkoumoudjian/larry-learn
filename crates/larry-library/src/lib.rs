@@ -72,7 +72,7 @@ pub use objective::{Objective, ObjectiveMeta, ObjectiveStatus};
 pub use phase::{LevelGap, Phase, PhaseEffect, PhaseEvent, PhaseRefusal, step, step_at};
 pub use plan::{NodeState, Plan, PlanNode};
 pub use problem::{Problem, ProblemOutcome};
-pub use session::SessionInfo;
+pub use session::{SessionInfo, read_session};
 pub use skillmap::{
     GradeOutcome, Grading, LEVEL_LABELS, Misconception, Placement, SkillMap, Subskill, level_label,
 };

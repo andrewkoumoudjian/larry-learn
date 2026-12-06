@@ -571,19 +571,30 @@ fn distinct_checks(passes: &[&Evidence]) -> usize {
 /// The evidence recorded after the subskill's last level change.
 ///
 /// The window is the question stream whenever the file records it
-/// ([`crate::skillmap::Subskill::last_level_change_seq`]): an entry counts only if its own `seq` is
-/// strictly greater, because the timestamp beside it is whole seconds and a pass graded in the same
-/// second as the change would otherwise still earn the next level. An entry with no `seq` cannot be
-/// placed after the change, so it is outside the window; a file written before the seq was recorded
-/// falls back to the timestamp, where an entry at or after the instant counts (and one with no
-/// readable timestamp counts as recent, since dropping it would silently deny a pass the tutor did
-/// record).
+/// ([`crate::skillmap::Subskill::last_level_change_seq`]): a graded entry counts only if its own `seq`
+/// is strictly greater, because the timestamp beside it is whole seconds and a pass graded in the same
+/// second as the change would otherwise still earn the next level. The change itself is dated on that
+/// stream, so the evidence that set the level — a placement's diagnostic, the pass that earned a raise
+/// — never counts again ([`crate::SkillMap::place`] writes its diagnostic at the change's own `seq`).
+///
+/// An entry with no `seq` was recorded outside the question stream: `apply_evidence` and the tools
+/// that call it (a concluded problem, an imported entry) carry no question identity, so they fall back
+/// to the timestamp, where an entry at or after the instant counts — and one with no readable
+/// timestamp counts as recent, since dropping it would silently deny a pass the tutor did record. A
+/// file written before the seq was recorded takes the same timestamp path.
 pub fn since_last_change(subskill: &Subskill) -> Vec<&Evidence> {
     if let Some(changed_seq) = subskill.last_level_change_seq {
+        let changed_at = subskill
+            .last_level_change
+            .as_deref()
+            .and_then(date::parse_rfc3339_secs);
         return subskill
             .evidence
             .iter()
-            .filter(|entry| entry.seq.is_some_and(|seq| seq > changed_seq))
+            .filter(|entry| match entry.seq {
+                Some(seq) => seq > changed_seq,
+                None => changed_at.is_none_or(|at| entry.at_secs().is_none_or(|own| own >= at)),
+            })
             .collect();
     }
     let Some(changed_at) = subskill

@@ -1,9 +1,9 @@
-{"id":"ses_01j8v02lad2ba","title":"Linear Algebra › Span and the first basis","type":"meta","updated":"2026-11-03T19:30:00Z"}
-{"data":{"agent":"learn","sessionID":"ses_01j8v02lad2ba"},"type":"session.created"}
-{"data":{"sessionID":"ses_01j8v02lad2ba","text":"Learning sitting, 40 minutes"},"type":"session.prompted"}
-{"data":{"agent":"learn","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j8v02lad2ba"},"type":"session.step.started"}
-{"data":{"id":"call_lesson_2","input":{"kind":"free","move":"explain_why","prompt":"Why do two non-parallel vectors fill the plane?","subskill":"span"},"name":"learn_ask","sessionID":"ses_01j8v02lad2ba"},"type":"session.tool.called"}
-{"data":{"content":[{"text":"graded pass; span 1 -> 2","type":"text"}],"id":"call_lesson_2","sessionID":"ses_01j8v02lad2ba"},"type":"session.tool.success"}
-{"data":{"id":"call_lesson_3","input":{"title":"Span, planes, and the first basis"},"name":"learn_lesson_save","sessionID":"ses_01j8v02lad2ba"},"type":"session.tool.called"}
-{"data":{"content":[{"text":"lessons/2026-11-03-span-planes-and-the-first-basis.md","type":"text"}],"id":"call_lesson_3","sessionID":"ses_01j8v02lad2ba"},"type":"session.tool.success"}
-{"data":{"reason":"end_turn","sessionID":"ses_01j8v02lad2ba"},"type":"session.execution.succeeded"}
+{"type":"header","sessionId":"ses_01j8v02lad2ba","cwd":"~/LarryLearn/linear-algebra","agent":"learn","model":"claude-sonnet-5-5","provider":"anthropic","created":1793734193000,"title":"Linear Algebra › Span and the first basis"}
+{"type":"event","ty":"session.created","data":{"agent":"learn","sessionID":"ses_01j8v02lad2ba"},"at":1793734193000}
+{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01j8v02lad2ba","text":"Learning sitting, 40 minutes"},"at":1793734194000}
+{"type":"event","ty":"session.step.started","data":{"agent":"learn","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j8v02lad2ba"},"at":1793734195000}
+{"type":"event","ty":"session.tool.called","data":{"id":"call_lesson_2","input":{"kind":"free","move":"explain_why","prompt":"Why do two non-parallel vectors fill the plane?","subskill":"span"},"name":"learn_ask","sessionID":"ses_01j8v02lad2ba"},"at":1793734196000}
+{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"graded pass; span 1 -> 2","type":"text"}],"id":"call_lesson_2","sessionID":"ses_01j8v02lad2ba"},"at":1793734197000}
+{"type":"event","ty":"session.tool.called","data":{"id":"call_lesson_3","input":{"title":"Span, planes, and the first basis"},"name":"learn_lesson_save","sessionID":"ses_01j8v02lad2ba"},"at":1793734198000}
+{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"lessons/2026-11-03-span-planes-and-the-first-basis.md","type":"text"}],"id":"call_lesson_3","sessionID":"ses_01j8v02lad2ba"},"at":1793734199000}
+{"type":"event","ty":"session.execution.succeeded","data":{"reason":"end_turn","sessionID":"ses_01j8v02lad2ba"},"at":1793734200000}

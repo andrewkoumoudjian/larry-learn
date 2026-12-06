@@ -1,7 +1,7 @@
-{"id":"ses_01j9w30lad4tx","title":"Linear Algebra › Review, due subskills","type":"meta","updated":"2026-12-02T19:45:00Z"}
-{"data":{"agent":"review","sessionID":"ses_01j9w30lad4tx"},"type":"session.created"}
-{"data":{"sessionID":"ses_01j9w30lad4tx","text":"review sitting, 30 minutes"},"type":"session.prompted"}
-{"data":{"agent":"review","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j9w30lad4tx"},"type":"session.step.started"}
-{"data":{"id":"call_review_1","input":{"kind":"free","move":"review","prompt":"Cold: which condition makes a set independent?","subskill":"independence"},"name":"learn_ask","sessionID":"ses_01j9w30lad4tx"},"type":"session.tool.called"}
-{"data":{"content":[{"text":"graded fail; independence 4 -> 3","type":"text"}],"id":"call_review_1","sessionID":"ses_01j9w30lad4tx"},"type":"session.tool.success"}
-{"data":{"reason":"end_turn","sessionID":"ses_01j9w30lad4tx"},"type":"session.execution.succeeded"}
+{"type":"header","sessionId":"ses_01j9w30lad4tx","cwd":"~/LarryLearn/linear-algebra","agent":"review","model":"claude-sonnet-5-5","provider":"anthropic","created":1796240695000,"title":"Linear Algebra › Review, due subskills"}
+{"type":"event","ty":"session.created","data":{"agent":"review","sessionID":"ses_01j9w30lad4tx"},"at":1796240695000}
+{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01j9w30lad4tx","text":"review sitting, 30 minutes"},"at":1796240696000}
+{"type":"event","ty":"session.step.started","data":{"agent":"review","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j9w30lad4tx"},"at":1796240697000}
+{"type":"event","ty":"session.tool.called","data":{"id":"call_review_1","input":{"kind":"free","move":"review","prompt":"Cold: which condition makes a set independent?","subskill":"independence"},"name":"learn_ask","sessionID":"ses_01j9w30lad4tx"},"at":1796240698000}
+{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"graded fail; independence 4 -> 3","type":"text"}],"id":"call_review_1","sessionID":"ses_01j9w30lad4tx"},"at":1796240699000}
+{"type":"event","ty":"session.execution.succeeded","data":{"reason":"end_turn","sessionID":"ses_01j9w30lad4tx"},"at":1796240700000}

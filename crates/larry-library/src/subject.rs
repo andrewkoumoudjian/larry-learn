@@ -383,48 +383,6 @@ impl Subject {
         session::read_sessions(&self.dir.join("sessions"))
     }
 
-    /// Append one ACP update to a session's transcript, creating it with a meta line if needed.
-    ///
-    /// The meta line's title defaults to the session id; use [`Self::append_session_event_titled`] to
-    /// name the session as it is created.
-    pub fn append_session_event(&self, id: &str, event: serde_json::Value) -> Result<()> {
-        self.append_session_event_titled(id, id, event)
-    }
-
-    /// Append one ACP update, naming the session when the file is created.
-    pub fn append_session_event_titled(
-        &self,
-        id: &str,
-        title: &str,
-        event: serde_json::Value,
-    ) -> Result<()> {
-        let path = self.session_path(id);
-        session::append_event(&path, id, title, event)
-    }
-
-    /// Append one ACP update, naming the session when the file is created, with the meta line dated
-    /// at `now` (RFC 3339) instead of the wall clock.
-    pub fn append_session_event_at(
-        &self,
-        id: &str,
-        event: serde_json::Value,
-        now: &str,
-    ) -> Result<()> {
-        self.append_session_event_titled_at(id, id, event, now)
-    }
-
-    /// [`Self::append_session_event_titled`] with the meta line dated at `now` (RFC 3339).
-    pub fn append_session_event_titled_at(
-        &self,
-        id: &str,
-        title: &str,
-        event: serde_json::Value,
-        now: &str,
-    ) -> Result<()> {
-        let path = self.session_path(id);
-        session::append_event_at(&path, id, title, event, now)
-    }
-
     /// The transcript file for a session id.
     pub fn session_path(&self, id: &str) -> PathBuf {
         self.dir

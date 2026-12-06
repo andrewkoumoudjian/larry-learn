@@ -1,8 +1,8 @@
-//! The `sessions/` of the sample library: Larry's own transcript of each ACP sitting, and the
-//! `sittings.jsonl` index the dashboard reads.
+//! The `sessions/` of the sample library: one file per ACP sitting, in the shape of
+//! `larry-backend`'s store, and the `sittings.jsonl` index the dashboard reads.
 //!
-//! The events use BACKEND_SEAM.md §3.4's emitted names, so a reader written against the adapter reads
-//! this fixture unchanged. The last Linear Algebra session is the one that is still running in
+//! The events use BACKEND_SEAM.md §3.4's emitted names and the store's line shape, so a reader
+//! written against the adapter reads this fixture unchanged. The last Linear Algebra session is the one that is still running in
 //! `fixtures/larry/socratic-session.json`: it stops where the question dock took over, with no
 //! `session.step.ended` and no `session.execution.succeeded`.
 
