@@ -21,8 +21,8 @@ Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learn
 │   Curriculum map · Knowledge graph · learn-tool renderers · mode picker          │
 ├──────────────────────────────────────────────────────────────────────────────────┤
 │ Backend seam: the opencode-server client is replaced or abstracted by an ACP backend │
-│ crates/larry-acp       ACP client (JSON-RPC over stdio to an agent subprocess)    │
-│ crates/larry-mcp       in-app MCP server (learn_* tools, learn_ask blocks on UI)  │
+│ crates/larry-acp       ACP client on the official `agent-client-protocol` SDK    │
+│ crates/larry-mcp       in-app MCP server on `rmcp` (learn_* tools, learn_ask)     │
 │ crates/larry-pedagogy  embedded doctrine + per-mode prompts + AGENTS.md template  │
 │ crates/larry-library   the §3 files on disk: read model and atomic writers        │
 └──────────────┬───────────────────────────────────────────────────────────────────┘
@@ -50,6 +50,10 @@ Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learn
 * **UI:** keep opencode-rune's components (timeline, composer, docks, panels, settings, design system,
   motion) and repoint their data source at the ACP backend. Opencode-only surfaces (terminal, review, office,
   browser engine, worktrees) are hidden first and pruned later.
+* **Use the official SDKs, never hand-rolled protocols:** `agent-client-protocol` (the Rust SDK Zed uses;
+  model the integration on zed `crates/agent_servers` and `crates/acp_thread`) and `rmcp` (the official MCP
+  Rust SDK). Both are async; each runs on its own background thread with its own executor, behind a sync,
+  channel-based facade, so Rune UI code never touches async.
 * opencode-rune conventions still apply: no automated tests, ≤800-line files, explicit state machines
   (AGENTS.md), and verification by building and rendering headless.
 
