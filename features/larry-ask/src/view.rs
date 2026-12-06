@@ -112,8 +112,10 @@ fn heading(p: &Pal, view: &QuestionView, assess: Option<AssessProgress>) -> El {
 /// The prompt: the Markdown and math the timeline draws, at the dock's column width.
 fn prompt(p: &Pal, src: &str, width: f32) -> El {
     // Markdown and math, in the question's own type: Classic draws a question at 13 on 16 in 530,
-    // so a prompt that wraps or carries `**` or `$…$` still reads as the dock's question.
-    let style = markdown_style(p, p.text, width).body_font(QUESTION).math_scale(opencode_ui::scroller::device_scale()).paragraph_margin(0.0, 8.0);
+    // so a prompt that wraps or carries `**` or `$…$` still reads as the dock's question. Its
+    // paragraphs stand apart by one of those lines, which is exactly what Classic's blank line in
+    // a description does.
+    let style = markdown_style(p, p.text, width).body_font(QUESTION).math_scale(opencode_ui::scroller::device_scale()).paragraph_margin(0.0, 16.0);
     readable(p, Markdown::new(src).style(style).wrap_anywhere(true).build(opencode_ui::palette::kit(p)))
 }
 
@@ -229,9 +231,13 @@ fn extras<H: AskHost>(host: &H, p: &Pal, view: &QuestionView, draft: &Draft, liv
     Some(col().key("q-extra").w_full().gap(0.0).child(disclosure).children(hang))
 }
 
-/// The disclosure row: the arrow, then what it opens.
+/// The disclosure row: the arrow, then what it opens. The arrow is the timeline's own — `style::arrow`
+/// (Desktop's `fill-triangle-down`, which every fold in the timeline draws) in the 16 × 24 box a
+/// fold puts it in (`turns/view.rs`: `el().key("arrow").w(16).h(24).ml(2).center()`), so a learner
+/// reads it as the disclosure it is.
 fn disclosure<H: AskHost>(p: &Pal, open: bool, live: bool) -> El {
-    let r = row().key("q-disclose").role("button").label(THINKING).expanded(open).h(ROW_H).gap(6.0).center_y().child(arrow(p, open)).child(text(THINKING).font(UI_SMALL).color(p.muted));
+    let arrow = el().key("arrow").w(16.0).h(24.0).ml(2.0).center().child(arrow(p, open));
+    let r = row().key("q-disclose").role("button").label(THINKING).expanded(open).h(ROW_H).gap(6.0).center_y().child(arrow).child(text(THINKING).font(UI_SMALL).color(p.muted));
     if live { r.hover(p.hover).on_press_tx(|h: &mut H, _tx: &mut Tx| dispatch(h, DockEvent::ToggleThinking)) } else { r }
 }
 
