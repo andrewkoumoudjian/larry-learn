@@ -194,6 +194,14 @@ impl View {
             .collect()
     }
 
+    /// The model-category option's current value: what `/api/agent`'s rows carry as `model`, and
+    /// therefore what a caller must compare across a `config_option_update` to know whether the
+    /// agent picker needs a refetch (`agent.updated`, `translate`).
+    pub fn model_current(&self) -> Option<String> {
+        let inner = self.lock();
+        inner.options.iter().find(|option| is_model_category(option)).map(|option| option.current.clone())
+    }
+
     /// The agent's own mode option and the value that lets tools run, when it opened on a
     /// read-only one (`opencode`'s `plan` → `build`).
     ///

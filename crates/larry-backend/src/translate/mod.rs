@@ -193,9 +193,15 @@ impl Translator {
             // session is forced onto the tool-capable one when it opens (`write.rs`).
             SessionUpdate::CurrentModeUpdate(_) => {}
             SessionUpdate::ConfigOptionUpdate(options) => {
+                let model = view.model_current();
                 if view.set_config_options(&options.config_options) {
                     let app = session.app.clone();
                     out.push(event::stamp(session, "config.updated", now, event::session_only(&app)));
+                    // Agent rows carry `model`, and the pickers refetch `/api/agent` on
+                    // `agent.updated` (`apps/desktop/src/session/events/invalidate.rs:39`).
+                    if view.model_current() != model {
+                        out.push(event::stamp(session, "agent.updated", now, event::session_only(&app)));
+                    }
                 }
             }
             SessionUpdate::SessionInfoUpdate(info) => {
