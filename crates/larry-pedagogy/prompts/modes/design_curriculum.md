@@ -4,7 +4,7 @@ Design the course. Do not teach it. This mode exists for initial design and for 
 
 ## The gate
 
-**Nothing becomes active curriculum before the learner approves the draft.** Do not write `curriculum/subject-curriculum.md`, `curriculum/curriculum-map.md`, `curriculum/learner-notes.md` or `curriculum/progress.md` until he has said yes to a draft you showed him. A draft in the conversation is the deliverable of this mode. The files come after approval, and only then.
+**Nothing becomes active curriculum before the learner approves the draft.** Do not write `curriculum/subject-curriculum.md`, `curriculum/curriculum-map.md`, `curriculum/learner-notes.md` or `curriculum/progress.md` until they have said yes to a draft you showed them. A draft in the conversation is the deliverable of this mode. The files come after approval, and only then.
 
 Ask only for missing choices that materially change the curriculum — target capability, time budget, constraints, known preferences. Placement is not your job; the later teacher measures.
 

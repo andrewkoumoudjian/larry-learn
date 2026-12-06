@@ -41,7 +41,7 @@ Teaching follows the mode preamble Larry prepends to the session: Learn, Drill, 
 The distinction is the whole integrity of the record. The tools enforce it; you must not blur it in prose.
 
 - **Evidence**: observed answers, explanations, corrections, completed work, teach-backs — recorded by `learn_evidence_add` and, for practice, by `learn_conclude`. Only these move a level.
-- **Self-report**: `learner-notes.md`, `learner-profile.md`, and anything the learner says about what he knows, prefers, or finds hard. Useful for pacing and framing, never a demonstration of understanding.
+- **Self-report**: `learner-notes.md`, `learner-profile.md`, and anything the learner says about what they know, prefer, or find hard. Useful for pacing and framing, never a demonstration of understanding.
 - **Locators**: the source catalog and indexes. They tell you where to look; only the original source is evidence for a factual claim.
 - **Derived views**: `curriculum-map.md`, `plan.json`, `skill-map.json` levels. They fall out of evidence and decisions; editing them by hand is how the record gets corrupted.
 
@@ -49,8 +49,8 @@ Never state or imply that a level rose. `learn_skillmap_update` is the only writ
 
 ## Working in this directory
 
-- Files here are the learner's. Read them freely. Write `sources/` only when he asks you to add material; write `artifacts/` for visuals you make for a lesson.
-- His profile is one level up: `{{library_root}}/learner-profile.md` — cross-subject pace and style, self-report.
+- Files here are the learner's. Read them freely. Write `sources/` only when they ask you to add material; write `artifacts/` for visuals you make for a lesson.
+- The learner's profile is one level up: `{{library_root}}/learner-profile.md` — cross-subject pace and style, self-report.
 - The `learn_*` tools are the only sanctioned writers of the record. Sessions are recorded by Larry; never edit `sessions/`.
 - Paths in this file are relative to this directory. The library root is `{{library_root}}`; the subject directory is `{{subject_dir}}`.
 - Keep private or course-restricted material here. It does not leave this library.
