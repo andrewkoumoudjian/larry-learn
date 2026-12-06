@@ -832,3 +832,28 @@ live `opencode acp` run. `crates/larry-acp` landed while this was written: `AcpC
 `providers::detect -> ProviderSpec` (`providers.rs:193`). WP-B should read those signatures rather
 than the doc example, and confirm `PromptHandle`/`AcpEvent::PromptFinished` cover the turn
 accounting §3.4 assumes.
+
+---
+
+## 7. Observed ACP facts (worker B, live runs, 2026-12-06)
+
+These come from live runs; where they contradict §3.4's assumptions, they win. Raw logs: `target/acp-sandbox/v-*.log`.
+
+* **Capabilities.** opencode 1.19.6 has `loadSession` plus `sessionCapabilities {list, resume, close}` and MCP over http and sse.
+  Mistral Vibe 3.1.5 has `loadSession` plus `{list, close}`, but its MCP is **stdio only**, so Larry must offer `larry` as a
+  stdio MCP server there (the `larry-mcp` stdio bridge). Gemini 0.72.0 has `loadSession` and MCP over http and sse.
+* **Modes.** opencode offers **no `modes`**. Its mode is a `configOptions` entry `mode` (build/plan), and the model is
+  `configOptions.model` (116 choices). Vibe offers both `modes` and the `configOptions` `mode`, `model` and `thinking`. So
+  pickers read `configOptions` first and fall back to `modes`. Larry's pedagogical modes (Learn/Review/…) are Larry's,
+  sent as the preamble, and never mapped onto provider modes.
+* **Turn order (opencode).** `available_commands_update` → many `agent_thought_chunk` → `tool_call` (generic
+  title such as `bash`, status Pending) → first `tool_call_update` carries the real title and command → updates for
+  **several calls in flight, interleaved by `tool_call_id`** → Completed with `content` and `raw_output` → more thoughts →
+  `agent_message_chunk` (assistant text only *after* the tools) → `usage_update {used, size, cost}` → `PromptFinished`.
+  No `plan` and no `request_permission` (bash is auto-approved in build mode).
+* **Vibe** echoes the prompt as `user_message_chunk`, sends `session_info_update {title}` and cumulative
+  `usage_update` (cost in `_meta`). The translator must de-duplicate the echoed user message against the one it already shows.
+* **Cancel:** `usage_update{used:0}` → `PromptFinished(Cancelled)`, with no partial text.
+* **session/load** replays the earlier `user_message_chunk` and `agent_message_chunk` before the new turn. On reopen, prefer
+  the store (WP-C) for display and use `load_session` only to restore agent context; drop the replay events.
+* Claude Code (`@zed-industries/claude-code-acp`) and Codex (`codex-acp`) adapters are not installed here, so they are untested.

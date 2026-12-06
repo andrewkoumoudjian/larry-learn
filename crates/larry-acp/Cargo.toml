@@ -1,8 +1,18 @@
 [package]
 name = "larry-acp"
 version = "0.1.0"
+description = "Larry Learn's ACP client: drive any Agent Client Protocol agent as a subprocess behind a sync, channel-based facade"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]
+# Pinned to the version verified with toolchain 1.99.1. Default features only: `process`
+# and `stdio` are the SDK's own transports, and Larry spawns the agent itself.
+agent-client-protocol = "=5.6.1"
+# The SDK is executor-agnostic futures; the worker thread drives it on a LocalPool and
+# the facade needs `futures::channel::{mpsc, oneshot}` across the thread boundary.
+futures = "0.3"
+
+[lints]
+workspace = true
