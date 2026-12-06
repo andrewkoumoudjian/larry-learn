@@ -197,6 +197,9 @@ pub fn import_state(text: &str) -> Result<ImportedState> {
                 exposed_by: row.exposed_by,
                 at: row.at,
                 resolved_at: row.resolved_at,
+                // The block carries the day a misconception was dissolved, not the question that
+                // dissolved it; the map learns that when the work happens in this app.
+                resolved_by: None,
             });
             logged += 1;
         }

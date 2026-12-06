@@ -136,11 +136,23 @@ pub fn conclude_problem(
     outcome: ProblemOutcome,
     notes: Option<&str>,
 ) -> Result<Problem> {
+    let now = date::now_rfc3339();
+    conclude_problem_at(dir, id, outcome, notes, &now)
+}
+
+/// [`conclude_problem`] with the conclusion stamped at `now` (RFC 3339).
+pub fn conclude_problem_at(
+    dir: &Path,
+    id: &str,
+    outcome: ProblemOutcome,
+    notes: Option<&str>,
+    now: &str,
+) -> Result<Problem> {
     let path = dir.join(format!("{id}.json"));
     let mut problem = paths::read_json_opt::<Problem>(&path)?
         .ok_or_else(|| Error::NotFound(format!("problem '{id}'")))?;
     problem.outcome = outcome;
-    problem.concluded = Some(date::now_rfc3339());
+    problem.concluded = Some(now.to_owned());
     if let Some(notes) = notes {
         problem.notes = Some(notes.to_owned());
     }

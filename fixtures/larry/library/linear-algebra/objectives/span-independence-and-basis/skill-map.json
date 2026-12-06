@@ -390,7 +390,8 @@
           "text": "the vector that was 'new' supplies a coordinate of its own, even when its third entry is 0",
           "exposed_by": "q_0034",
           "at": "2026-12-05T04:42:00Z",
-          "resolved_at": "2026-12-05T04:50:00Z"
+          "resolved_at": "2026-12-05T04:50:00Z",
+          "resolved_by": "q_0039"
         }
       ],
       "memory": {

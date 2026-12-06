@@ -431,6 +431,16 @@ pub fn read_course_methods(subject_dir: &Path) -> Result<Vec<CourseMethod>> {
 /// Write the course method atomically, one row per subskill: a repeated subskill keeps the last
 /// row, so a caller can patch one entry and hand the whole list back.
 pub fn save_course_methods(subject_dir: &Path, methods: &[CourseMethod]) -> Result<PathBuf> {
+    let now = date::now_rfc3339();
+    save_course_methods_at(subject_dir, methods, &now)
+}
+
+/// [`save_course_methods`] with the file's `updated` taken from `now` (RFC 3339).
+pub fn save_course_methods_at(
+    subject_dir: &Path,
+    methods: &[CourseMethod],
+    now: &str,
+) -> Result<PathBuf> {
     let mut kept: Vec<CourseMethod> = Vec::new();
     for method in methods {
         let mut row = method.clone();
@@ -449,7 +459,7 @@ pub fn save_course_methods(subject_dir: &Path, methods: &[CourseMethod]) -> Resu
         &CourseMethodsFile {
             version: 1,
             methods: kept,
-            updated: date::now_rfc3339(),
+            updated: now.to_owned(),
         },
     )?;
     Ok(path)

@@ -104,13 +104,25 @@ impl Subject {
 
     /// Create a subject directory and everything a fresh subject needs.
     pub fn create(dir: impl Into<PathBuf>, title: &str, slug: &str) -> Result<Self> {
+        let now = date::now_rfc3339();
+        Self::create_at(dir, title, slug, &now)
+    }
+
+    /// [`Subject::create`] with `subject.json`'s `created` taken from `now` (RFC 3339) instead of the
+    /// wall clock, so a fixture can date its own library.
+    pub fn create_at(
+        dir: impl Into<PathBuf>,
+        title: &str,
+        slug: &str,
+        now: &str,
+    ) -> Result<Self> {
         let dir = dir.into();
         paths::ensure_dir(&dir)?;
         let meta = SubjectMeta {
             version: 1,
             title: title.to_owned(),
             slug: slug.to_owned(),
-            created: date::now_rfc3339(),
+            created: now.to_owned(),
             color: pick(&COLORS, slug),
             icon: pick(&ICONS, slug),
             active_objective: None,
@@ -265,12 +277,24 @@ impl Subject {
         goal: &str,
         target_level: u8,
     ) -> Result<Objective> {
+        let now = date::now_rfc3339();
+        self.create_objective_at(title, goal, target_level, &now)
+    }
+
+    /// [`Subject::create_objective`] with the objective's files stamped at `now` (RFC 3339).
+    pub fn create_objective_at(
+        &mut self,
+        title: &str,
+        goal: &str,
+        target_level: u8,
+        now: &str,
+    ) -> Result<Objective> {
         let title = title.trim();
         if title.is_empty() {
             return Err(Error::Invalid("an objective needs a title".to_owned()));
         }
         let dir = paths::unique_path(&self.objectives_dir(), &paths::slugify(title));
-        let objective = Objective::create(dir, title, goal, target_level)?;
+        let objective = Objective::create_at(dir, title, goal, target_level, now)?;
         if self.meta.active_objective.is_none() {
             self.meta.active_objective = Some(objective.slug().to_owned());
             self.save()?;
@@ -376,6 +400,29 @@ impl Subject {
     ) -> Result<()> {
         let path = self.session_path(id);
         session::append_event(&path, id, title, event)
+    }
+
+    /// Append one ACP update, naming the session when the file is created, with the meta line dated
+    /// at `now` (RFC 3339) instead of the wall clock.
+    pub fn append_session_event_at(
+        &self,
+        id: &str,
+        event: serde_json::Value,
+        now: &str,
+    ) -> Result<()> {
+        self.append_session_event_titled_at(id, id, event, now)
+    }
+
+    /// [`Self::append_session_event_titled`] with the meta line dated at `now` (RFC 3339).
+    pub fn append_session_event_titled_at(
+        &self,
+        id: &str,
+        title: &str,
+        event: serde_json::Value,
+        now: &str,
+    ) -> Result<()> {
+        let path = self.session_path(id);
+        session::append_event_at(&path, id, title, event, now)
     }
 
     /// The transcript file for a session id.

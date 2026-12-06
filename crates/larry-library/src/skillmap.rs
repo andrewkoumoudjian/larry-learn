@@ -8,13 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::ask::{Move, Question};
+use crate::ask::Question;
 use crate::date;
 use crate::error::{Error, Result};
-use crate::evidence::{
-    self, CHALLENGE_DEFENDED_TAG, Evidence, EvidenceResult, ExplainReason, INTEGRATIVE_TAG,
-    LevelChange, REVEALED_TAG, Refusal,
-};
+use crate::evidence::{Evidence, EvidenceResult, ExplainReason, LevelChange, Refusal};
 use crate::memory::{self, Memory};
 
 /// Level names, indexed by level. The doctrine's own wording.
@@ -81,17 +78,34 @@ pub struct Misconception {
     /// When a later check showed it gone, RFC 3339. Absent while it still stands.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolved_at: Option<String>,
+    /// The question whose answer dissolved it, when one did
+    /// ([`SkillMap::resolve_misconception`]). Added after PLAN §3.1, so a file that predates it still
+    /// parses and a resolved misconception from an older file simply names no question.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_by: Option<String>,
 }
 
 impl Misconception {
     /// A misconception exposed now by `exposed_by`.
     pub fn new(text: impl Into<String>, exposed_by: Option<String>) -> Self {
+        Self::new_at(text, exposed_by, &date::now_rfc3339())
+    }
+
+    /// The same, exposed at `now` (RFC 3339).
+    pub fn new_at(text: impl Into<String>, exposed_by: Option<String>, now: &str) -> Self {
         Self {
             text: text.into(),
             exposed_by,
-            at: date::now_rfc3339(),
+            at: now.to_owned(),
             resolved_at: None,
+            resolved_by: None,
         }
+    }
+
+    /// Mark it gone, dissolved by `by_question` at `now` (RFC 3339).
+    pub fn resolve_at(&mut self, by_question: &str, now: &str) {
+        self.resolved_at = Some(now.to_owned());
+        self.resolved_by = Some(by_question.to_owned());
     }
 
     /// Whether it still stands.
@@ -322,27 +336,10 @@ impl SkillMap {
     /// exactly where it was. A subskill with no graded evidence keeps the legacy interval for its
     /// level until the first check lands.
     pub fn apply_evidence(&mut self, subskill_id: &str, entry: Evidence) -> Result<LevelChange> {
-        let today = date::today();
-        let subskill = self
-            .subskill_mut(subskill_id)
-            .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
-        let from = subskill.level;
-        let lowers = entry.kind == evidence::EvidenceKind::Review
-            && entry.result == Some(evidence::EvidenceResult::Fail);
-        if lowers {
-            subskill.level = subskill.level.saturating_sub(1);
-            subskill.last_level_change = Some(entry.at.clone());
-        }
-        subskill.evidence.push(entry);
-        memory::refresh(subskill);
-        if subskill.next_review.is_none() {
-            subskill.last_reviewed = Some(today.clone());
-            subskill.next_review = evidence::next_review_date(subskill.level, &today);
-        }
-        let to = subskill.level;
-        self.updated = date::now_rfc3339();
-        Ok(LevelChange { from, to })
+        let now = date::now_rfc3339();
+        self.apply_evidence_at(subskill_id, entry, &now)
     }
+
 
     /// Place a subskill at the level the placement diagnostic showed, recording that diagnostic as
     /// the evidence behind it (SOCRATIC.md §1.6, §3.3).
@@ -371,50 +368,10 @@ impl SkillMap {
         note: Option<&str>,
         session: Option<&str>,
     ) -> Result<Placement> {
-        if level > 5 {
-            return Err(Error::Invalid(format!("level {level} is outside 0-5")));
-        }
-        let subskill = self
-            .subskill_mut(subskill_id)
-            .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
-        if !evidence::placement_open(subskill) {
-            return Err(Error::Invalid(format!(
-                "'{subskill_id}' has graded checks, so its level is earned now and cannot be placed again: earn the next level with request_raise, or record the failed check with record_grade"
-            )));
-        }
-        if level == 0 {
-            subskill.level = 0;
-            self.updated = date::now_rfc3339();
-            return Ok(Placement {
-                level,
-                evidence: None,
-            });
-        }
-        let today = date::today();
-        let mut entry = Evidence::new(
-            evidence::EvidenceKind::Diagnostic,
-            EvidenceResult::Pass,
-            false,
-        )
-        .with_note(
-            note.map(str::to_owned)
-                .unwrap_or_else(|| format!("placement: started at level {level}")),
-        );
-        entry.session = session.map(str::to_owned);
-        subskill.level = level;
-        subskill.last_level_change = Some(entry.at.clone());
-        subskill.evidence.push(entry.clone());
-        memory::refresh(subskill);
-        if subskill.next_review.is_none() {
-            subskill.last_reviewed = Some(today.clone());
-            subskill.next_review = evidence::next_review_date(level, &today);
-        }
-        self.updated = date::now_rfc3339();
-        Ok(Placement {
-            level,
-            evidence: Some(entry),
-        })
+        let now = date::now_rfc3339();
+        self.place_at(subskill_id, level, note, session, &now)
     }
+
 
     /// Raise a subskill to `to`, if the evidence earns it (see [`evidence::can_raise`]).
     ///
@@ -423,21 +380,9 @@ impl SkillMap {
     /// to the legacy interval for its new level.
     pub fn raise(&mut self, subskill_id: &str, to: u8) -> std::result::Result<(), Refusal> {
         let now = date::now_rfc3339();
-        let today = date::today();
-        let subskill = self
-            .subskill_mut(subskill_id)
-            .ok_or_else(|| Refusal::UnknownSubskill(subskill_id.to_owned()))?;
-        evidence::can_raise(subskill, to)?;
-        subskill.level = to;
-        subskill.last_level_change = Some(now);
-        memory::refresh(subskill);
-        if subskill.next_review.is_none() {
-            subskill.last_reviewed = Some(today.clone());
-            subskill.next_review = evidence::next_review_date(to, &today);
-        }
-        self.updated = date::now_rfc3339();
-        Ok(())
+        self.raise_at(subskill_id, to, &now)
     }
+
 
     /// Request ONE level of raise for a subskill: exactly the level above the current one, earned by
     /// the evidence (SOCRATIC.md §3.2–§3.3).
@@ -457,21 +402,12 @@ impl SkillMap {
         &mut self,
         subskill_id: &str,
         to: u8,
-        _session: Option<&str>,
+        session: Option<&str>,
     ) -> std::result::Result<LevelChange, Refusal> {
-        let from = self
-            .subskill(subskill_id)
-            .ok_or_else(|| Refusal::UnknownSubskill(subskill_id.to_owned()))?
-            .level;
-        if to <= from {
-            return Err(Refusal::NotHigher { from, to });
-        }
-        if to != from + 1 {
-            return Err(Refusal::OneStepAtATime { from, to });
-        }
-        self.raise(subskill_id, to)?;
-        Ok(LevelChange { from, to })
+        let now = date::now_rfc3339();
+        self.request_raise_at(subskill_id, to, session, &now)
     }
+
 
     /// Record the evidence for one graded question, and apply the review rule.
     ///
@@ -489,43 +425,16 @@ impl SkillMap {
         misconception: Option<&str>,
         session: Option<&str>,
     ) -> Result<GradeOutcome> {
-        let subskill = self
-            .subskill(&question.subskill)
-            .ok_or_else(|| Error::NotFound(format!("subskill '{}'", question.subskill)))?;
-        let mut entry = Evidence::new(question.r#move.evidence_kind(), result, false)
-            .with_question(&question.question_id, question.seq, question.r#move);
-        if let Some(note) = note {
-            entry.note = Some(note.to_owned());
-        }
-        entry.session = session.map(str::to_owned);
-        if question.r#move == Move::Integrative {
-            entry.tags.push(INTEGRATIVE_TAG.to_owned());
-        }
-        if question.r#move == Move::Challenge && result == EvidenceResult::Pass {
-            entry.tags.push(CHALLENGE_DEFENDED_TAG.to_owned());
-        }
-        let spaced = entry.seq.is_some() && evidence::is_spaced(subskill, &entry);
-        entry.prompted = !spaced;
-        let level_change = self.apply_evidence(&question.subskill, entry.clone())?;
-        if let Some(text) = misconception {
-            let subskill = self
-                .subskill_mut(&question.subskill)
-                .ok_or_else(|| Error::NotFound(format!("subskill '{}'", question.subskill)))?;
-            subskill
-                .misconceptions
-                .push(Misconception::new(text, Some(question.question_id.clone())));
-        }
-        let map_ascii = self.render_ascii();
-        let memory = self
-            .subskill(&question.subskill)
-            .and_then(|subskill| subskill.memory.clone());
-        Ok(GradeOutcome {
-            evidence: entry,
-            level_change,
-            memory,
-            map_ascii,
-        })
+        let grading = Grading {
+            result,
+            note,
+            misconception,
+            edge_case: false,
+        };
+        let now = date::now_rfc3339();
+        self.record_grade_at(question, &grading, session, &now)
     }
+
 
     /// Record that the tutor told the learner this, or that the learner pressed *Just tell me*.
     ///
@@ -539,19 +448,10 @@ impl SkillMap {
         session: Option<&str>,
         seq: u64,
     ) -> Result<Evidence> {
-        let mut entry = Evidence::told(reason, summary);
-        entry.seq = (seq > 0).then_some(seq);
-        entry.session = session.map(str::to_owned);
-        if reason == ExplainReason::LearnerRequested {
-            entry.tags.push(REVEALED_TAG.to_owned());
-        }
-        let subskill = self
-            .subskill_mut(subskill_id)
-            .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
-        subskill.evidence.push(entry.clone());
-        self.updated = date::now_rfc3339();
-        Ok(entry)
+        let now = date::now_rfc3339();
+        self.record_told_at(subskill_id, reason, summary, session, seq, &now)
     }
+
 
     /// Record *Just tell me*: the learner asked to be told the answer to `question` instead of
     /// answering it (SOCRATIC.md §3.4).
@@ -560,15 +460,10 @@ impl SkillMap {
     /// was told, so the spacing rule counts the telling from where the question stood and no later
     /// pass is mistaken for unprompted recall (§3.2). It is not graded and moves no level.
     pub fn record_reveal(&mut self, question: &Question, session: Option<&str>) -> Result<Evidence> {
-        let summary = format!("just tell me: {}", question.revealed_summary());
-        self.record_told(
-            &question.subskill,
-            ExplainReason::LearnerRequested,
-            &summary,
-            session,
-            question.seq,
-        )
+        let now = date::now_rfc3339();
+        self.record_reveal_at(question, session, &now)
     }
+
 
     /// Consecutive misses on a subskill, counting back from the newest entry.
     ///
@@ -635,6 +530,56 @@ impl SkillMap {
     }
 }
 
+/// What one graded answer says, beyond the `pass | partial | fail` the dock carries: the tutor's
+/// note, the misconception it exposed, and whether it was the adversarial edge case (SOCRATIC.md
+/// §3.1).
+///
+/// [`SkillMap::record_grade_at`]'s input, so a caller states the `edge_case` tag as one fact instead
+/// of patching it onto the entry afterwards. The tags a move implies are not here: whether a pass
+/// defended a devil's advocate (`challenge_defended`) or came from the integrative problem is the
+/// map's reading of the move, not the caller's claim.
+#[derive(Debug, Clone, Copy)]
+pub struct Grading<'a> {
+    /// How the answer went.
+    pub result: EvidenceResult,
+    /// One line on what it showed, in the tutor's words.
+    pub note: Option<&'a str>,
+    /// The wrong idea it exposed, in the learner's terms.
+    pub misconception: Option<&'a str>,
+    /// Whether this was the edge case the level-5 rule wants tagged `edge_case`.
+    pub edge_case: bool,
+}
+
+impl<'a> Grading<'a> {
+    /// A grade of `result`, claiming nothing else.
+    pub fn new(result: EvidenceResult) -> Self {
+        Self {
+            result,
+            note: None,
+            misconception: None,
+            edge_case: false,
+        }
+    }
+
+    /// Attach the tutor's one-line note.
+    pub fn with_note(mut self, note: &'a str) -> Self {
+        self.note = Some(note);
+        self
+    }
+
+    /// Attach the misconception the answer exposed.
+    pub fn with_misconception(mut self, text: &'a str) -> Self {
+        self.misconception = Some(text);
+        self
+    }
+
+    /// Mark the answer as the adversarial edge case.
+    pub fn with_edge_case(mut self) -> Self {
+        self.edge_case = true;
+        self
+    }
+}
+
 /// What a placement did: the level the subskill now starts at, and the diagnostic entry recorded for
 /// it.
 #[derive(Debug, Clone, PartialEq)]
@@ -665,6 +610,7 @@ impl GradeOutcome {
         self.level_change.changed()
     }
 }
+
 
 /// A percentage as a ten-cell bar, unbracketed: the overall header's shape.
 pub fn bar(percent: u32) -> String {

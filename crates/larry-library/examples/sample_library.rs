@@ -9,23 +9,21 @@
 //! phases, levels, review state and the `can_raise` verdicts. Nothing is asserted — a wrong shape
 //! shows up in the printed summary (`AGENTS.md`: no automated tests of any kind).
 //!
-//! Hand-written, because the crate has no writer for them: the four `curriculum/*.md` files, the
-//! `sources/` catalog, index, syllabus and `.index/` stub, and each session file's header line (the
-//! events go through `Subject::append_session_event_titled`).
+//! Hand-written, because the crate has no writer for them: the four `curriculum/*.md` files and the
+//! `sources/` catalog, index, syllabus and `.index/` stub.
 //!
-//! Three adjustments run after the writers, all of them recorded in the format spec:
+//! Nothing is re-stamped after a writer runs. Every writer takes its instant from `now`, and the
+//! example passes the fixture's own clock (`Story::at`): `SkillMap::record_grade_at` dates the
+//! evidence, computes `prompted` with the spacing rule and logs the misconception it was given;
+//! `record_told_at` dates a telling; `raise_at` dates the level change; `Objective::save_skill_map_at`
+//! and `save_plan_at` date the file envelopes; `step_at` dates the assessment run;
+//! `append_session_event_titled_at` dates a transcript's meta line; `Library::create_subject_at` and
+//! `Subject::create_objective_at` date a subject and an objective. A sample library dated today
+//! could not show a five-week history, so every one of those instants is the story's.
 //!
-//! * `Subskill::last_level_change` is re-stamped to a minute after the pass that earned the level.
-//!   `SkillMap::raise` stamps the wall clock, and leaving that there would let every earlier attempt
-//!   satisfy the next raise — the dishonesty the field exists to prevent. A minute *after* the
-//!   earning pass, rather than the pass itself, keeps it out of the next level's window.
-//! * `subject.json.created`, `objective.json.created`, `skill-map.json.updated` and
-//!   `plan.json.updated` carry the fixture's own dates instead of "when the fixture was generated",
-//!   because a sample library dated today cannot show a five-week history.
-//! * Evidence timestamps are the fixture's for the same reason. A question is stamped with the
-//!   moment it was asked, so the trail is built from `Evidence` values this example dates and hands
-//!   to `SkillMap::apply_evidence` — the crate's own entry writer — after computing `prompted` with
-//!   `larry_library::is_spaced`, the same rule `SkillMap::record_grade` applies.
+//! One thing is still authored by hand, deliberately: a subskill's *starting* level is set on the map
+//! it is created in, because the story opens after the placement diagnostic and `SkillMap::place`
+//! would have to invent the diagnostic entry behind it.
 
 // The example is a single-file crate root, so its modules need their directory spelled out.
 #[path = "sample_library/content.rs"]
@@ -40,9 +38,9 @@ use std::path::{Path, PathBuf};
 use larry_library::course::read_course_methods;
 use larry_library::paths;
 use larry_library::{
-    AskKind, CHALLENGE_DEFENDED_TAG, Chain, Error, Evidence, EvidenceResult, INTEGRATIVE_TAG,
-    Library, LessonRecord, Misconception, Move, Objective, Problem, ProblemOutcome, Proposition,
-    Question, Refusal, Result, SkillMap, Subject, can_raise, date, is_spaced,
+    AskKind, Chain, Error, Evidence, EvidenceResult, Grading, Library, LessonRecord, Move,
+    Objective, Problem, ProblemOutcome, Proposition, Question, Refusal, Result, SkillMap, Subject,
+    can_raise, date,
 };
 
 /// The first day of the fixture's story. Every date in the sample library is a day number from it.
@@ -65,8 +63,6 @@ fn main() -> Result<()> {
     library.save_learner_profile(markdown::LEARNER_PROFILE)?;
     let linear = content::linear_algebra(&mut library, &story)?;
     let rust = content::rust_ownership(&mut library, &story)?;
-    redate(&linear, &story)?;
-    redate(&rust, &story)?;
     summary(&root, &story, &[linear, rust])
 }
 
@@ -151,7 +147,36 @@ impl<'a> Log<'a> {
         result: EvidenceResult,
         note: &str,
     ) -> Result<()> {
-        self.record(day, hour, minute, subskill, r#move, result, note, None)
+        self.record(
+            day,
+            hour,
+            minute,
+            subskill,
+            r#move,
+            Grading::new(result).with_note(note),
+        )
+    }
+
+    /// The same, as the adversarial edge case a level-5 check needs tagged `edge_case`.
+    #[allow(clippy::too_many_arguments)]
+    pub fn ask_edge(
+        &mut self,
+        day: i64,
+        hour: u32,
+        minute: u32,
+        subskill: &str,
+        r#move: Move,
+        result: EvidenceResult,
+        note: &str,
+    ) -> Result<()> {
+        self.record(
+            day,
+            hour,
+            minute,
+            subskill,
+            r#move,
+            Grading::new(result).with_note(note).with_edge_case(),
+        )
     }
 
     /// The same, logging the misconception a miss exposed.
@@ -173,9 +198,9 @@ impl<'a> Log<'a> {
             minute,
             subskill,
             r#move,
-            result,
-            note,
-            Some(misconception),
+            Grading::new(result)
+                .with_note(note)
+                .with_misconception(misconception),
         )
     }
 
@@ -187,9 +212,7 @@ impl<'a> Log<'a> {
         minute: u32,
         subskill: &str,
         r#move: Move,
-        result: EvidenceResult,
-        note: &str,
-        misconception: Option<&str>,
+        grading: Grading<'_>,
     ) -> Result<()> {
         let seq = self.map.next_seq();
         let question = Question::new(
@@ -202,45 +225,12 @@ impl<'a> Log<'a> {
         )
         .with_reference_answer("committed before the learner saw the question")
         .with_rubric("the answer has to be checkable against the reference answer");
-        let mut entry = Evidence::new(r#move.evidence_kind(), result, false)
-            .with_question(&question.question_id, seq, r#move)
-            .with_note(note)
-            .with_session(self.session);
-        entry.at = self.story.at(day, hour, minute);
-        // The tags `record_grade` adds, and its spacing rule: `prompted` is computed from the
-        // trail, never claimed by the tutor.
-        if r#move == Move::Integrative {
-            entry.tags.push(INTEGRATIVE_TAG.to_owned());
-        }
-        if r#move == Move::Challenge && result == EvidenceResult::Pass {
-            entry.tags.push(CHALLENGE_DEFENDED_TAG.to_owned());
-        }
-        let spaced = self
-            .map
-            .subskill(subskill)
-            .is_some_and(|subskill| is_spaced(subskill, &entry));
-        entry.prompted = !spaced;
-        self.map.apply_evidence(subskill, entry)?;
-        if let Some(text) = misconception
-            && let Some(subskill) = self.map.subskill_mut(subskill)
-        {
-            subskill.misconceptions.push(Misconception {
-                text: text.to_owned(),
-                exposed_by: Some(question.question_id),
-                at: self.story.at(day, hour, minute),
-                resolved_at: None,
-            });
-        }
+        // The grade carries the note, the misconception and the `edge_case` tag; the map dates the
+        // entry, computes `prompted` from the trail and adds the tags the move implies.
+        let at = self.story.at(day, hour, minute);
+        self.map
+            .record_grade_at(&question, &grading, Some(self.session), &at)?;
         Ok(())
-    }
-
-    /// Tag the entry just recorded: the adversarial edge case a level-5 check needs.
-    pub fn tag(&mut self, subskill: &str, tag: &str) {
-        if let Some(subskill) = self.map.subskill_mut(subskill)
-            && let Some(entry) = subskill.evidence.last_mut()
-        {
-            entry.tags.push(tag.to_owned());
-        }
     }
 
     /// `learn_explain`: a telling. Not graded, and the anchor the spacing rule counts from.
@@ -254,42 +244,53 @@ impl<'a> Log<'a> {
         summary: &str,
     ) -> Result<()> {
         let seq = self.map.next_seq();
-        self.map
-            .record_told(subskill, reason, summary, Some(self.session), seq)?;
-        // `record_told` stamps the wall clock; the telling belongs to the fixture's calendar.
         let at = self.story.at(day, hour, minute);
-        if let Some(subskill) = self.map.subskill_mut(subskill)
-            && let Some(entry) = subskill.evidence.last_mut()
-        {
-            entry.at = at;
-        }
+        self.map
+            .record_told_at(subskill, reason, summary, Some(self.session), seq, &at)?;
         Ok(())
     }
 
     /// `learn_skillmap_update`: one step, if the evidence since the last change earns it.
+    ///
+    /// The raise is asked for a minute after the newest pass that earned it — the fixture's
+    /// convention for when the tutor asked — and `raise_at` stamps `last_level_change` itself. A
+    /// minute *after* the earning pass rather than at it keeps the pass out of the next level's
+    /// window.
     pub fn raise(&mut self, subskill: &str, to: u8) {
-        match self.map.raise(subskill, to) {
-            Ok(()) => {
-                if let Some(secs) = newest_pass_secs(self.map, subskill)
-                    && let Some(found) = self.map.subskill_mut(subskill)
-                {
-                    found.last_level_change = Some(date::rfc3339_from_secs(secs + 60));
-                }
-                println!("  raise {subskill} {to}/5");
-            }
+        let at = newest_pass_secs(self.map, subskill)
+            .map(|secs| date::rfc3339_from_secs(secs + 60))
+            .unwrap_or_else(|| self.story.at(TODAY_DAY, 4, 30));
+        match self.map.raise_at(subskill, to, &at) {
+            Ok(()) => println!("  raise {subskill} {to}/5"),
             Err(refusal) => println!("  raise {subskill} to {to} refused: {refusal}"),
         }
     }
 
     /// Close a misconception a later check dissolved.
+    ///
+    /// The text names it because the story is written by hand; the map is given the question that
+    /// exposed it and the newest answer on the subskill, which is the check that dissolved it.
     pub fn resolve(&mut self, subskill: &str, needle: &str, day: i64, hour: u32, minute: u32) {
+        let exposed_by = self
+            .map
+            .subskill(subskill)
+            .and_then(|subskill| {
+                subskill
+                    .misconceptions
+                    .iter()
+                    .find(|misconception| misconception.is_open() && misconception.text.contains(needle))
+                    .and_then(|misconception| misconception.exposed_by.clone())
+            })
+            .unwrap_or_default();
+        let Some(by_question) = newest_question_id(self.map, subskill) else {
+            return;
+        };
         let at = self.story.at(day, hour, minute);
-        if let Some(subskill) = self.map.subskill_mut(subskill) {
-            for misconception in &mut subskill.misconceptions {
-                if misconception.text.contains(needle) {
-                    misconception.resolved_at = Some(at.clone());
-                }
-            }
+        if let Err(error) = self
+            .map
+            .resolve_misconception(subskill, &exposed_by, &by_question, &at)
+        {
+            println!("  resolve on {subskill} refused: {error}");
         }
     }
 }
@@ -302,6 +303,16 @@ fn newest_pass_secs(map: &SkillMap, subskill: &str) -> Option<i64> {
         .filter(|entry| entry.is_countable_pass())
         .filter_map(Evidence::at_secs)
         .max()
+}
+
+/// The id of the newest question recorded on a subskill: the answer that dissolved a misconception.
+fn newest_question_id(map: &SkillMap, subskill: &str) -> Option<String> {
+    map.subskill(subskill)
+        .into_iter()
+        .flat_map(|subskill| &subskill.evidence)
+        .filter_map(|entry| entry.question_id.as_deref().zip(entry.seq))
+        .max_by_key(|(_, seq)| *seq)
+        .map(|(id, _)| id.to_owned())
 }
 
 /// Write the four curriculum files. They are the only state files with no writer in the crate: the
@@ -437,6 +448,9 @@ pub fn save_graph(
 }
 
 /// `sessions/<id>.jsonl`: a header line, then `session.*` events in BACKEND_SEAM.md §3.4's names.
+///
+/// The meta line is the writer's: the first `append_session_event_titled_at` creates the file with it,
+/// dated to the session's last activity. Later appends keep it as written.
 pub fn write_session(
     subject: &Subject,
     story: &Story,
@@ -445,22 +459,18 @@ pub fn write_session(
     stamp: (i64, u32, u32),
     events: &[(&str, serde_json::Value)],
 ) -> Result<()> {
-    let path = subject.session_path(id);
-    paths::append_json_line(
-        &path,
-        &serde_json::json!({
-            "type": "meta",
-            "id": id,
-            "title": title,
-            "updated": story.at(stamp.0, stamp.1, stamp.2),
-        }),
-    )?;
+    let at = story.at(stamp.0, stamp.1, stamp.2);
     for (kind, data) in events {
         let mut data = data.clone();
         if let Some(object) = data.as_object_mut() {
             object.insert("sessionID".to_owned(), serde_json::json!(id));
         }
-        subject.append_session_event_titled(id, title, serde_json::json!({ "type": kind, "data": data }))?;
+        subject.append_session_event_titled_at(
+            id,
+            title,
+            serde_json::json!({ "type": kind, "data": data }),
+            &at,
+        )?;
     }
     Ok(())
 }
@@ -499,44 +509,6 @@ pub fn write_sitting(subject: &Subject, story: &Story, plan: SittingPlan) -> Res
         return Err(Error::Invalid(
             "the sitting did not close, so it wrote no record".to_owned(),
         ));
-    }
-    Ok(())
-}
-
-/// Re-date the few fields the writers stamp from the wall clock.
-fn redate(subject: &Subject, story: &Story) -> Result<()> {
-    let mut meta = subject.meta().clone();
-    meta.created = story.at(0, 9, 0);
-    paths::write_json(&subject.dir().join("subject.json"), &meta)?;
-    for objective in subject.objectives()? {
-        let mut created = objective.meta().clone();
-        created.created = story.at(0, 9, 20);
-        paths::write_json(&objective.dir().join("objective.json"), &created)?;
-        let mut map = objective.skill_map()?;
-        let newest = map
-            .subskills
-            .iter()
-            .flat_map(|subskill| &subskill.evidence)
-            .filter_map(Evidence::at_secs)
-            .max();
-        if let Some(secs) = newest {
-            map.updated = date::rfc3339_from_secs(secs + 60);
-        }
-        paths::write_json(&objective.dir().join("skill-map.json"), &map)?;
-        let mut saved = objective.plan()?;
-        saved.updated = story.at(TODAY_DAY, 4, 30);
-        paths::write_json(&objective.dir().join("plan.json"), &saved)?;
-    }
-    // `curriculum/course-method.json` is an authoring file, not a state file: it holds one row per
-    // subskill and an `updated` the writer stamps from the wall clock. The sample dates it to the
-    // day the designer wrote it.
-    let methods = subject
-        .dir()
-        .join("curriculum")
-        .join(larry_library::course::COURSE_METHOD_FILE);
-    if let Some(mut file) = paths::read_json_opt::<serde_json::Value>(&methods)? {
-        file["updated"] = serde_json::json!(story.at(21, 17, 40));
-        paths::write_json(&methods, &file)?;
     }
     Ok(())
 }

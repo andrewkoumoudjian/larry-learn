@@ -75,6 +75,14 @@ pub struct ObjectiveMeta {
     pub diagnostic_skipped: bool,
 }
 
+impl ObjectiveMeta {
+    /// Record the curriculum unit this objective belongs to (`None` clears it). Pure: the caller
+    /// persists it with [`Objective::set_unit`] or its own [`Objective::save`].
+    pub fn set_unit(&mut self, unit: Option<&str>) {
+        self.unit = unit.map(str::to_owned);
+    }
+}
+
 fn default_version() -> u32 {
     1
 }
@@ -120,6 +128,19 @@ impl Objective {
         goal: &str,
         target_level: u8,
     ) -> Result<Self> {
+        let now = date::now_rfc3339();
+        Self::create_at(dir, title, goal, target_level, &now)
+    }
+
+    /// [`Objective::create`] with every file it writes stamped at `now` (RFC 3339) instead of the
+    /// wall clock, so a fixture's calendar decides its own dates.
+    pub fn create_at(
+        dir: impl Into<PathBuf>,
+        title: &str,
+        goal: &str,
+        target_level: u8,
+        now: &str,
+    ) -> Result<Self> {
         let dir = dir.into();
         let slug = dir
             .file_name()
@@ -141,15 +162,15 @@ impl Objective {
             goal: goal.to_owned(),
             target_level: target_level.min(5),
             status: ObjectiveStatus::Active,
-            created: date::now_rfc3339(),
+            created: now.to_owned(),
             unit: None,
             phase: Some(Phase::Diagnosing),
             diagnostic_skipped: false,
         };
         let objective = Self { dir, meta };
         objective.save()?;
-        objective.save_skill_map(&SkillMap::new(title, target_level))?;
-        objective.save_plan(&Plan::default())?;
+        objective.save_skill_map_at(&SkillMap::new(title, target_level), now)?;
+        objective.save_plan_at(&Plan::default(), now)?;
         lesson::rewrite_index(&objective.dir.join("lessons"))?;
         Ok(objective)
     }
@@ -245,6 +266,13 @@ impl Objective {
         self.save()
     }
 
+    /// Record the curriculum unit this objective belongs to (the unit a curriculum map row names),
+    /// and write `objective.json`.
+    pub fn set_unit(&mut self, unit: Option<&str>) -> Result<()> {
+        self.meta.set_unit(unit);
+        self.save()
+    }
+
     /// The skill map, or an empty one for an objective that has none yet.
     pub fn skill_map(&self) -> Result<SkillMap> {
         Ok(
@@ -255,9 +283,15 @@ impl Objective {
 
     /// Write the skill map atomically, stamped with the current time.
     pub fn save_skill_map(&self, map: &SkillMap) -> Result<()> {
+        let now = date::now_rfc3339();
+        self.save_skill_map_at(map, &now)
+    }
+
+    /// [`Objective::save_skill_map`] stamped at `now` (RFC 3339).
+    pub fn save_skill_map_at(&self, map: &SkillMap, now: &str) -> Result<()> {
         let mut map = map.clone();
         map.version = 1;
-        map.updated = date::now_rfc3339();
+        map.updated = now.to_owned();
         for subskill in &mut map.subskills {
             subskill.level = subskill.level.min(5);
         }
@@ -271,9 +305,15 @@ impl Objective {
 
     /// Validate the DAG, then write the plan atomically.
     pub fn save_plan(&self, plan: &Plan) -> Result<()> {
+        let now = date::now_rfc3339();
+        self.save_plan_at(plan, &now)
+    }
+
+    /// [`Objective::save_plan`] stamped at `now` (RFC 3339).
+    pub fn save_plan_at(&self, plan: &Plan, now: &str) -> Result<()> {
         plan.validate()?;
         let mut plan = plan.clone();
-        plan.updated = date::now_rfc3339();
+        plan.updated = now.to_owned();
         paths::write_json(&self.dir.join("plan.json"), &plan)
     }
 
@@ -304,6 +344,18 @@ impl Objective {
         outcome: ProblemOutcome,
         notes: Option<&str>,
     ) -> Result<Problem> {
-        problem::conclude_problem(&self.dir.join("problems"), id, outcome, notes)
+        let now = date::now_rfc3339();
+        self.conclude_problem_at(id, outcome, notes, &now)
+    }
+
+    /// [`Objective::conclude_problem`] with the conclusion stamped at `now` (RFC 3339).
+    pub fn conclude_problem_at(
+        &self,
+        id: &str,
+        outcome: ProblemOutcome,
+        notes: Option<&str>,
+        now: &str,
+    ) -> Result<Problem> {
+        problem::conclude_problem_at(&self.dir.join("problems"), id, outcome, notes, now)
     }
 }

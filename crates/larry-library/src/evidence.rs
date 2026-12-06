@@ -168,8 +168,14 @@ pub struct Evidence {
 impl Evidence {
     /// An entry stamped now.
     pub fn new(kind: EvidenceKind, result: EvidenceResult, prompted: bool) -> Self {
+        Self::new_at(kind, result, prompted, &date::now_rfc3339())
+    }
+
+    /// An entry stamped at `now` (RFC 3339) instead of the wall clock: how a recorded history is
+    /// replayed or authored deterministically.
+    pub fn new_at(kind: EvidenceKind, result: EvidenceResult, prompted: bool, now: &str) -> Self {
         Self {
-            at: date::now_rfc3339(),
+            at: now.to_owned(),
             kind,
             result: Some(result),
             prompted,
@@ -195,8 +201,13 @@ impl Evidence {
 
     /// A telling: an assertion, an explanation, or *Just tell me*. Not graded.
     pub fn told(reason: ExplainReason, summary: impl Into<String>) -> Self {
+        Self::told_at(reason, summary, &date::now_rfc3339())
+    }
+
+    /// The same, stamped at `now` (RFC 3339).
+    pub fn told_at(reason: ExplainReason, summary: impl Into<String>, now: &str) -> Self {
         Self {
-            at: date::now_rfc3339(),
+            at: now.to_owned(),
             kind: EvidenceKind::Told,
             result: None,
             prompted: true,
@@ -212,8 +223,13 @@ impl Evidence {
 
     /// Evidence carried in from a save-state block. Never counts toward a raise.
     pub fn imported(note: impl Into<String>) -> Self {
+        Self::imported_at(note, &date::now_rfc3339())
+    }
+
+    /// The same, stamped at `now` (RFC 3339).
+    pub fn imported_at(note: impl Into<String>, now: &str) -> Self {
         Self {
-            at: date::now_rfc3339(),
+            at: now.to_owned(),
             kind: EvidenceKind::Imported,
             result: None,
             prompted: true,

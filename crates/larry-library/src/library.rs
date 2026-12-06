@@ -129,6 +129,12 @@ impl Library {
     /// Create a subject directory: `subject.json`, `AGENTS.md`, the four curriculum files, and the
     /// empty `objectives/`, `sources/`, `graph/`, `artifacts/` and `sessions/`.
     pub fn create_subject(&mut self, title: &str) -> Result<Subject> {
+        let now = date::now_rfc3339();
+        self.create_subject_at(title, &now)
+    }
+
+    /// [`Library::create_subject`] with `subject.json`'s `created` taken from `now` (RFC 3339).
+    pub fn create_subject_at(&mut self, title: &str, now: &str) -> Result<Subject> {
         let title = title.trim();
         if title.is_empty() {
             return Err(Error::Invalid("a subject needs a title".to_owned()));
@@ -140,7 +146,7 @@ impl Library {
             .and_then(|name| name.to_str())
             .map(str::to_owned)
             .unwrap_or(slug);
-        let subject = Subject::create(&dir, title, &slug)?;
+        let subject = Subject::create_at(&dir, title, &slug, now)?;
         self.file.subjects.push(slug);
         self.save()?;
         Ok(subject)

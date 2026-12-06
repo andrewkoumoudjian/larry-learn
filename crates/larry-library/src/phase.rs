@@ -250,6 +250,19 @@ pub fn step(
     event: PhaseEvent,
     map: &SkillMap,
 ) -> Result<Vec<PhaseEffect>, PhaseRefusal> {
+    let now = date::now_rfc3339();
+    step_at(phase, event, map, &now)
+}
+
+/// [`step`] with the clock injected: `StartAssessment` stamps the run's `started_at` from `now`
+/// (RFC 3339) instead of the wall clock, so an assessment window recorded in the past replays and
+/// grades deterministically.
+pub fn step_at(
+    phase: &mut Phase,
+    event: PhaseEvent,
+    map: &SkillMap,
+    now: &str,
+) -> Result<Vec<PhaseEffect>, PhaseRefusal> {
     let before = phase.clone();
     match (&before, event) {
         (Phase::Diagnosing, PhaseEvent::FinishDiagnostic) => {
@@ -284,7 +297,7 @@ pub fn step(
             }
             *phase = Phase::Assessing {
                 run_id,
-                started_at: date::now_rfc3339(),
+                started_at: now.to_owned(),
             };
             Ok(vec![
                 PhaseEffect::SavePhase,

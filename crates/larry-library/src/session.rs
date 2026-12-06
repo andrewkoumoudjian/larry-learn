@@ -13,6 +13,10 @@ use crate::date;
 use crate::error::Result;
 use crate::paths;
 
+/// The sitting index's file name, beside the session transcripts (`sessions/sittings.jsonl`, §16).
+/// It is not a session and must not be listed as one.
+pub const SITTING_INDEX_FILE: &str = "sittings.jsonl";
+
 /// A session file as the sidebar needs it.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct SessionInfo {
@@ -29,10 +33,26 @@ pub struct SessionInfo {
 }
 
 /// Every session with a `.jsonl` file, most recently updated first.
+///
+/// Only files that are sessions are listed: `sessions/sittings.jsonl` is the sitting index beside
+/// them ([`crate::sitting::sittings_path`]), not a transcript, and a `.jsonl` file whose first line
+/// is not a meta line is not one of Larry's transcripts either (§15). A missing `sessions/` is an
+/// empty list, like every other missing file.
 pub fn read_sessions(dir: &Path) -> Result<Vec<SessionInfo>> {
+    let index = dir.join(SITTING_INDEX_FILE);
     let mut sessions = Vec::new();
     for path in paths::read_dir_sorted(dir)? {
-        if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") || path == index {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        let Some(first) = text.lines().find(|line| !line.trim().is_empty()) else {
+            continue;
+        };
+        let is_session = serde_json::from_str::<Value>(first)
+            .ok()
+            .is_some_and(|meta| meta.get("type").and_then(Value::as_str) == Some("meta"));
+        if !is_session {
             continue;
         }
         sessions.push(session_info(&path));
@@ -84,13 +104,26 @@ pub fn session_info(path: &Path) -> SessionInfo {
 
 /// Append one ACP update (or any event) to a session file, creating it with a meta line if needed.
 pub fn append_event(path: &Path, id: &str, title: &str, event: Value) -> Result<()> {
+    let now = date::now_rfc3339();
+    append_event_at(path, id, title, event, &now)
+}
+
+/// [`append_event`] with the clock injected: `now` (RFC 3339) dates the meta line when the file is
+/// created. An existing transcript keeps its meta line, so a later append never re-dates it.
+pub fn append_event_at(
+    path: &Path,
+    id: &str,
+    title: &str,
+    event: Value,
+    now: &str,
+) -> Result<()> {
     paths::ensure_dir(path.parent().unwrap_or(Path::new(".")))?;
     if !path.exists() {
         let meta = json!({
             "type": "meta",
             "id": id,
             "title": title,
-            "updated": date::now_rfc3339(),
+            "updated": now,
         });
         paths::append_json_line(path, &meta)?;
     }
@@ -99,6 +132,12 @@ pub fn append_event(path: &Path, id: &str, title: &str, event: Value) -> Result<
 
 /// Rewrite the meta line's title and time, keeping every event after it.
 pub fn rename_session(path: &Path, id: &str, title: &str) -> Result<()> {
+    let now = date::now_rfc3339();
+    rename_session_at(path, id, title, &now)
+}
+
+/// [`rename_session`] with the meta line's new time taken from `now` (RFC 3339).
+pub fn rename_session_at(path: &Path, id: &str, title: &str, now: &str) -> Result<()> {
     let text = paths::read_or_empty(path)?;
     let body: String = text
         .lines()
@@ -113,7 +152,7 @@ pub fn rename_session(path: &Path, id: &str, title: &str) -> Result<()> {
         "type": "meta",
         "id": id,
         "title": title,
-        "updated": date::now_rfc3339(),
+        "updated": now,
     });
     let mut out = serde_json::to_string(&meta).unwrap_or_default();
     out.push('\n');

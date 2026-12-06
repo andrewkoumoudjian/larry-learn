@@ -33,6 +33,9 @@ pub mod date;
 pub mod evidence;
 pub mod fingerprint;
 pub mod graph;
+// The clock-injected writers (`SkillMap::*_at`); a module of their own so the level rules stay in
+// `skillmap.rs` and both stay readable.
+mod history;
 pub mod lesson;
 pub mod library;
 pub mod memory;
@@ -66,12 +69,12 @@ pub use lesson::LessonRecord;
 pub use library::{Library, LibraryFile};
 pub use memory::{CardState, DESIRED_RETENTION, Memory, ReviewRating, replay};
 pub use objective::{Objective, ObjectiveMeta, ObjectiveStatus};
-pub use phase::{LevelGap, Phase, PhaseEffect, PhaseEvent, PhaseRefusal, step};
+pub use phase::{LevelGap, Phase, PhaseEffect, PhaseEvent, PhaseRefusal, step, step_at};
 pub use plan::{NodeState, Plan, PlanNode};
 pub use problem::{Problem, ProblemOutcome};
 pub use session::SessionInfo;
 pub use skillmap::{
-    GradeOutcome, LEVEL_LABELS, Misconception, Placement, SkillMap, Subskill, level_label,
+    GradeOutcome, Grading, LEVEL_LABELS, Misconception, Placement, SkillMap, Subskill, level_label,
 };
 pub use state::{ImportedState, STATE_HEADER, export_state, import_state, render_state};
 pub use subject::{COLORS, ICONS, SourceRow, Sources, Subject, SubjectMeta};

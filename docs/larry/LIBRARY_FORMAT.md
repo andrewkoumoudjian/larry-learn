@@ -60,6 +60,7 @@ no id can escape its directory or hide a file.
 | A missing file is never an error: it reads as an empty value or a default, so a half-built library still opens. | `paths::read_json_opt`, `Objective::skill_map` |
 | `version` is `1` in every envelope today. | each `default_version` |
 | Timestamps are RFC 3339 UTC (`2026-11-03T19:04:00Z`); days are `YYYY-MM-DD` (`2026-11-03`). Deadlines are days, not instants. | `date` |
+| Every writer that stamps an instant takes it as a parameter: `record_grade_at(…, now)`, `record_told_at`, `raise_at`, `place_at`, `save_skill_map_at`, `save_plan_at`, `step_at`, `append_session_event_titled_at`, `create_subject_at`, `create_objective_at`, `conclude_problem_at`, `save_course_methods_at`. The unsuffixed method passes `date::now_rfc3339()`; a fixture, a replay or an import passes its own clock. | `*_at` |
 | Every field added after PLAN §3.1 is `#[serde(default)]` and skipped when absent, so a v1 file parses unchanged and a v2 file that a v1 reader sees loses nothing but the new fields. | §10 below |
 
 ## 3. `<root>/learner-profile.md`
@@ -222,6 +223,7 @@ last row, so a caller can patch one entry and hand the whole list back.
   "target_level": 4,
   "status": "active",
   "created": "2026-11-01T09:20:00Z",
+  "unit": "Unit 2 — Vector spaces",
   "phase": { "state": "learning" }
 }
 ```
@@ -234,7 +236,7 @@ last row, so a caller can patch one entry and hand the whole list back.
 | `target_level` | u8 | `4`, clamped to 0–5 |
 | `status` | `active` \| `mastered` \| `paused` | `active` |
 | `created` | RFC 3339 | stamped on create |
-| `unit` | string? | the curriculum unit; **no writer exists yet**, so the sample leaves it absent |
+| `unit` | string? | the curriculum unit the curriculum map names; written by `Objective::set_unit` (`ObjectiveMeta::set_unit` sets it without the write) |
 | `phase` | object? | the lifecycle state machine, below |
 | `diagnostic_skipped` | bool | written only when `true` ("start me at the beginning") |
 
@@ -387,13 +389,15 @@ refusals visible; see the example's summary.
 { "text": "the vector that was 'new' supplies a coordinate of its own, even when its third entry is 0",
   "exposed_by": "q_0034",
   "at": "2026-12-05T04:42:00Z",
-  "resolved_at": "2026-12-05T04:50:00Z" }
+  "resolved_at": "2026-12-05T04:50:00Z",
+  "resolved_by": "q_0039" }
 ```
 
-`text` and `at` are required; `exposed_by` is the question that exposed it; `resolved_at` is set when
-a later check shows it gone. **No writer sets `resolved_at` today** — the tutor's tool does not carry
-it, so the sample example sets it directly, and a reader must treat a missing `resolved_at` as
-"still stands".
+`text` and `at` are required; `exposed_by` is the question that exposed it; `resolved_at` and
+`resolved_by` are set by `SkillMap::resolve_misconception(subskill, exposed_by, by_question, now)`
+when a later check shows it gone — `resolved_at` when, `resolved_by` which answer dissolved it. A
+reader must treat a missing `resolved_at` as "still stands"; a file that predates `resolved_by` has
+the day but not the question.
 
 ### 9.5 `memory` (VISION P2, FSRS-5)
 
@@ -544,10 +548,8 @@ One line per closed sitting (VISION P1). The sidecar lives beside the transcript
 lesson record) or `abandoned` (Larry closed or crashed mid-sitting). Nothing is written while a
 sitting runs; an abandoned one is never counted as completed.
 
-> **Known issue, worker M/K's call:** `session::read_sessions` lists *every* `.jsonl` in
-> `sessions/`, so this file shows up as a session called `sittings` with one event. Either the store
-> should skip `sittings.jsonl` or the index should live outside `sessions/`. The sample library shows
-> the artifact as it is today, not a prettified version of it.
+`session::read_sessions` skips this file (and any `.jsonl` whose first line is not a meta line), so
+the index never appears as a phantom session; the sample's session list is the transcripts only.
 
 ## 17. `artifacts/`
 
@@ -613,22 +615,26 @@ There is no migration step: a v1 library is a v2 library that has not been grade
 - **No personal paths, no secrets.** Session ids are opaque; a library root is a setting; the sample
   fixture uses `/Users/demo` and nothing else.
 
-## 21. What the writers cannot express (gaps found building `fixtures/larry`)
+## 21. What the writers could not express (gaps found building `fixtures/larry`)
 
 Recorded here rather than worked around silently, because each one forced the sample example to
-touch a file after the writer ran.
+touch a file after the writer ran. Items 1–5 are closed; the example now regenerates the fixture
+without re-stamping anything.
 
-1. **No timestamp parameter.** `record_grade`, `record_told`, `raise`, `save_skill_map`, `save_plan`,
-   `save_problem`, `save_lesson` and the session meta line all stamp the wall clock. A history dated in the past cannot be produced through them, so the example
-   builds `Evidence` values itself and hands them to `SkillMap::apply_evidence` (the crate's own
-   entry writer, after computing `prompted` with `is_spaced`), then re-stamps
-   `Subskill::last_level_change`, `skill-map.json.updated`, `plan.json.updated`,
-   `objective.json.created`, `subject.json.created` and `course-method.json.updated`.
-2. **`ObjectiveMeta.unit` has no setter**, so the unit a curriculum map names cannot be recorded.
-3. **`edge_case` has no field on `record_grade`.** `challenge_defended` and `integrative` are added
-   automatically from the move; the adversarial edge case has to be pushed onto the entry by hand.
-4. **`Misconception::resolved_at` has no writer**, so "this one is gone now" is only expressible by
-   editing the map directly.
-5. **The sitting index is read as a session** (§16), so `Subject::sessions()` reports one phantom
-   session per subject that has sat at least one sitting.
-6. **Empty `artifacts/` does not survive git**, which is why the sample ships no file there.
+1. ~~**No timestamp parameter.**~~ Every stamping writer has an `_at` variant taking `now` (§2):
+   `record_grade_at`, `record_told_at`, `raise_at`, `request_raise_at`, `place_at`,
+   `apply_evidence_at`, `save_skill_map_at`, `save_plan_at`, `step_at` (the assessment run's
+   `started_at`), `append_session_event_titled_at` (the meta line), `create_subject_at`,
+   `create_objective_at`, `conclude_problem_at`, `save_course_methods_at`. `Evidence::new_at`,
+   `told_at` and `imported_at` do the same for a hand-built entry, so nothing is re-stamped after a
+   write.
+2. ~~**`ObjectiveMeta.unit` has no setter.**~~ `ObjectiveMeta::set_unit` (pure) and
+   `Objective::set_unit` (persisting); the sample records the unit each objective sits in.
+3. ~~**`edge_case` has no field on `record_grade`.**~~ `record_grade_at` takes a `Grading`
+   (`result`, `note`, `misconception`, `edge_case`); the tags a move implies stay computed.
+4. ~~**`Misconception::resolved_at` has no writer.**~~ `SkillMap::resolve_misconception` sets
+   `resolved_at` and `resolved_by` from the exposing and the dissolving question ids.
+5. ~~**The sitting index is read as a session.**~~ `read_sessions` skips `sittings.jsonl` and any
+   `.jsonl` that does not open with a meta line (§15–§16).
+6. **Empty `artifacts/` does not survive git**, which is why the sample ships no file there. Still
+   true, and still the only gap: nothing in the crate writes there yet.

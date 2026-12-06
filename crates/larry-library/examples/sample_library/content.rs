@@ -4,29 +4,28 @@
 
 use larry_library::course::{
     Course, CourseMethod, Deadline, DeadlineKind, ProviderModel, QuizStyle, Roles, SubjectProfile,
-    save_course_methods,
+    save_course_methods_at,
 };
 use larry_library::{
-    CodeMode, EDGE_CASE_TAG, Error, EvidenceResult, ExplainReason, Library, Move, NodeState,
-    ObjectiveStatus, Phase, PhaseEvent, Plan, PlanNode, ProblemOutcome, Result, SkillMap, Subject,
-    step,
+    CodeMode, Error, EvidenceResult, ExplainReason, Library, Move, NodeState, ObjectiveStatus,
+    Phase, PhaseEvent, Plan, PlanNode, ProblemOutcome, Result, SkillMap, Subject, step_at,
 };
 
 use super::{
-    LA_OBJECTIVE, Log, RUST_OBJECTIVE, Story, lesson, markdown, problem, save_graph, save_lessons,
-    save_problems, write_curriculum, write_sources,
+    LA_OBJECTIVE, Log, RUST_OBJECTIVE, Story, TODAY_DAY, lesson, markdown, problem, save_graph,
+    save_lessons, save_problems, write_curriculum, write_sources,
 };
 use crate::sessions;
 
 /// Subject 1: a MATH 221-style course.
 pub fn linear_algebra(library: &mut Library, story: &Story) -> Result<Subject> {
     println!("\n== Linear Algebra ==");
-    let mut subject = library.create_subject("Linear Algebra")?;
+    let mut subject = library.create_subject_at("Linear Algebra", &story.at(0, 9, 0))?;
     subject.set_color("blue")?;
     subject.set_icon("sigma")?;
     subject.set_course(Some(la_course(story)))?;
     write_curriculum(&subject, markdown::la_curriculum())?;
-    save_course_methods(
+    save_course_methods_at(
         subject.dir(),
         &[
             CourseMethod {
@@ -43,6 +42,7 @@ pub fn linear_algebra(library: &mut Library, story: &Story) -> Result<Subject> {
                 source: Some("lay-5e-ch4 §4.6".to_owned()),
             },
         ],
+        &story.at(21, 17, 40),
     )?;
     write_sources(&subject, true)?;
     basis_objective(&mut subject, story)?;
@@ -54,7 +54,7 @@ pub fn linear_algebra(library: &mut Library, story: &Story) -> Result<Subject> {
 /// Subject 2: Rust ownership, in `Reviewing` after it reached `Mastered`.
 pub fn rust_ownership(library: &mut Library, story: &Story) -> Result<Subject> {
     println!("\n== Rust ownership & borrowing ==");
-    let mut subject = library.create_subject("Rust ownership & borrowing")?;
+    let mut subject = library.create_subject_at("Rust ownership & borrowing", &story.at(0, 9, 0))?;
     subject.set_color("violet")?;
     subject.set_icon("code")?;
     subject.set_course(Some(rust_course(story)))?;
@@ -67,11 +67,13 @@ pub fn rust_ownership(library: &mut Library, story: &Story) -> Result<Subject> {
 /// Objective 1 of Linear Algebra: seven subskills over levels 0-4, with a telling, a spaced re-test,
 /// a failed review and two misconceptions.
 fn basis_objective(subject: &mut Subject, story: &Story) -> Result<()> {
-    let mut objective = subject.create_objective(
+    let mut objective = subject.create_objective_at(
         "Span, independence, and basis",
         "Decide whether a set spans, is independent, or is a basis, and say why — without pattern-matching the definition.",
         4,
+        &story.at(0, 9, 20),
     )?;
+    objective.set_unit(Some("Unit 2 — Vector spaces"))?;
     let mut map = SkillMap::new("Span, independence, and basis", 4);
     for (id, name, level) in [
         ("span", "Span", 1),
@@ -108,7 +110,7 @@ fn basis_objective(subject: &mut Subject, story: &Story) -> Result<()> {
         )?;
     }
     let mut phase = Phase::Diagnosing;
-    match step(&mut phase, PhaseEvent::FinishDiagnostic, &map) {
+    match step_at(&mut phase, PhaseEvent::FinishDiagnostic, &map, &story.at(1, 19, 0)) {
         Ok(effects) => println!("  diagnostic closed: {effects:?}"),
         Err(refusal) => return Err(Error::Invalid(refusal.to_string())),
     }
@@ -296,10 +298,10 @@ fn basis_objective(subject: &mut Subject, story: &Story) -> Result<()> {
         // `fixtures/larry/socratic-session.json` and has no answer yet, so it records no evidence.
     }
 
-    objective.save_skill_map(&map)?;
+    objective.save_skill_map_at(&map, &story.at(34, 4, 48))?;
     objective.set_phase(phase)?;
     objective.set_status(ObjectiveStatus::Active)?;
-    objective.save_plan(&plan_for(&map, la_nodes()))?;
+    objective.save_plan_at(&plan_for(&map, la_nodes()), &story.at(TODAY_DAY, 4, 30))?;
     save_lessons(
         &objective,
         &[
@@ -379,11 +381,13 @@ fn basis_objective(subject: &mut Subject, story: &Story) -> Result<()> {
 
 /// Objective 2: still `Diagnosing`, with two graded diagnostics — one short of the transition.
 fn eigen_objective(subject: &mut Subject, story: &Story) -> Result<()> {
-    let mut objective = subject.create_objective(
+    let mut objective = subject.create_objective_at(
         "Eigenvalues and diagonalization",
         "Diagonalize a matrix deliberately and say what its eigenvalues mean for the map.",
         4,
+        &story.at(0, 9, 20),
     )?;
+    objective.set_unit(Some("Unit 4 — Eigen"))?;
     let mut map = SkillMap::new("Eigenvalues and diagonalization", 4);
     for (id, name) in [
         ("eigenvalues", "Eigenvalues"),
@@ -403,18 +407,20 @@ fn eigen_objective(subject: &mut Subject, story: &Story) -> Result<()> {
         33, 18, 30, "eigenvectors", Move::Diagnostic, EvidenceResult::Fail,
         "read an eigenvector as any vector the matrix does not turn, including ones it stretches",
     )?;
-    objective.save_skill_map(&map)?;
+    objective.save_skill_map_at(&map, &story.at(33, 18, 31))?;
     objective.set_phase(Phase::Diagnosing)?;
     Ok(())
 }
 
 /// The Rust objective: mastered, then dropped back to `Reviewing` by a failed review.
 fn rust_objective(subject: &mut Subject, story: &Story) -> Result<()> {
-    let mut objective = subject.create_objective(
+    let mut objective = subject.create_objective_at(
         "Ownership, moves, and borrows",
         "Say why the borrow checker rejects a program, and write the version it accepts.",
         4,
+        &story.at(0, 9, 20),
     )?;
+    objective.set_unit(Some("Unit 1 — Ownership"))?;
     let mut map = SkillMap::new("Ownership, moves, and borrows", 4);
     for (id, name) in [
         ("moves", "Move semantics"),
@@ -530,11 +536,10 @@ fn rust_objective(subject: &mut Subject, story: &Story) -> Result<()> {
             29, 18, 30, "smart-pointers", Move::Teachback, EvidenceResult::Pass,
             "taught Rc, RefCell and their composition back, cell by cell, with the drop order",
         )?;
-        log.ask(
+        log.ask_edge(
             29, 18, 50, "smart-pointers", Move::Recall, EvidenceResult::Pass,
             "cold: when Rc<RefCell<T>> turns a compile error into a panic, and what to prefer",
         )?;
-        log.tag("smart-pointers", EDGE_CASE_TAG);
         log.raise("smart-pointers", 5);
     }
 
@@ -569,18 +574,13 @@ fn rust_objective(subject: &mut Subject, story: &Story) -> Result<()> {
     let run = PhaseEvent::StartAssessment {
         run_id: "run_2026-12-03".to_owned(),
     };
-    match step(&mut phase, run, &map) {
-        Ok(effects) => {
-            // `step` stamps the run with the wall clock; the run belongs to the fixture's day, and
-            // `FinishAssessment` counts only the answers inside that window.
-            if let Phase::Assessing { started_at, .. } = &mut phase {
-                *started_at = story.at(32, 18, 0);
-            }
-            println!("  assessment started: {effects:?}");
-        }
+    // The run opens on the fixture's clock: `FinishAssessment` counts only the answers inside that
+    // window.
+    match step_at(&mut phase, run, &map, &story.at(32, 18, 0)) {
+        Ok(effects) => println!("  assessment started: {effects:?}"),
         Err(refusal) => return Err(Error::Invalid(refusal.to_string())),
     }
-    match step(&mut phase, PhaseEvent::FinishAssessment, &map) {
+    match step_at(&mut phase, PhaseEvent::FinishAssessment, &map, &story.at(32, 19, 30)) {
         Ok(effects) => println!("  assessment closed: {effects:?}"),
         Err(refusal) => return Err(Error::Invalid(refusal.to_string())),
     }
@@ -593,15 +593,15 @@ fn rust_objective(subject: &mut Subject, story: &Story) -> Result<()> {
             "a returned reference inherits the lifetime of the only argument that is a reference",
         )?;
     }
-    match step(&mut phase, PhaseEvent::ReviewFailed, &map) {
+    match step_at(&mut phase, PhaseEvent::ReviewFailed, &map, &story.at(33, 19, 5)) {
         Ok(_) => println!("  review failed while mastered -> {phase}"),
         Err(refusal) => println!("  review failed refused: {refusal}"),
     }
 
-    objective.save_skill_map(&map)?;
+    objective.save_skill_map_at(&map, &story.at(33, 19, 1))?;
     objective.set_phase(phase)?;
     objective.set_status(ObjectiveStatus::Mastered)?;
-    objective.save_plan(&plan_for(&map, rust_nodes()))?;
+    objective.save_plan_at(&plan_for(&map, rust_nodes()), &story.at(TODAY_DAY, 4, 30))?;
     save_lessons(
         &objective,
         &[lesson(
