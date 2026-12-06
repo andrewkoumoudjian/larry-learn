@@ -1,8 +1,39 @@
 [package]
 name = "larry-kb"
 version = "0.1.0"
+description = "Larry Learn's per-subject knowledge base: ingest, chunk, embed, retrieve, anchor (research spike)"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]
+blake3 = "1"
+# Primary extractor: position-aware text, multi-column reading order, Markdown with H1-H4, tables,
+# captions, image placeholders, per-page text/scanned classification, and LaTeX for born-digital
+# math regions. MIT. Default features only: 1.27.2's `vision`/`render-pdfium` build is broken
+# without `ocr` (vision/fusion.rs imports an `ocr`-gated item), and we render with firecrawl-pdfium.
+pdf-inspector = "1.27"
+# PDFium wrapper used for the figure and formula crops (and page labels). PDFium itself is a
+# runtime dependency: a shared library downloaded on demand, never linked or bundled.
+firecrawl-pdfium = "0.1"
+# Bookmarks/outline only (pdf-inspector does not expose /Outlines). Same major as pdf-inspector's.
+lopdf = "0.45"
+# Static (model2vec) embeddings: one table lookup per token, no ONNX runtime, no GPU.
+# `fancy-regex` instead of the default `onig` keeps the build free of C++ (oniguruma).
+model2vec-rs = { version = "0.6", default-features = false, features = ["fancy-regex"] }
+# SQLite with FTS5 (bundled; the workspace's LIBSQLITE3_FLAGS keeps FTS5 and drops the rest).
+rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+# Model download on first use (plain HTTPS; no hf-hub, no async runtime).
+ureq = { version = "3", features = ["rustls", "platform-verifier"] }
+
+[dev-dependencies]
+# Comparison baseline only (`examples/extract_eval.rs`): the plain per-page text of a well-known
+# pure-Rust extractor, so the pdf-inspector numbers in the research note have a counterpart.
+pdf-extract = "0.12"
+
+[lints]
+workspace = true

@@ -3321,6 +3321,9 @@ dependencies = [
  "http",
  "larry-codemode",
  "larry-library",
+ "larry-pedagogy",
+ "net-trust",
+ "opencode-plugin-runtime",
  "rmcp",
  "schemars 1.2.3",
  "serde",
@@ -3333,6 +3336,9 @@ dependencies = [
 [[package]]
 name = "larry-pedagogy"
 version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
 
 [[package]]
 name = "lazy_static"
@@ -4422,6 +4428,9 @@ dependencies = [
  "hex-client",
  "image",
  "js-sys",
+ "larry-backend",
+ "larry-mcp",
+ "larry-pedagogy",
  "libc",
  "mimalloc",
  "net-trust",
@@ -4668,11 +4677,13 @@ name = "opencode-feature-larry-ask"
 version = "0.0.1"
 dependencies = [
  "larry-library",
+ "opencode-kit",
  "opencode-ui",
  "rune",
  "rune-kit",
  "rune-theme-opencode",
  "serde_json",
+ "session-view",
 ]
 
 [[package]]
@@ -4683,6 +4694,7 @@ dependencies = [
  "opencode-ui",
  "rune",
  "rune-kit",
+ "rune-theme-opencode",
 ]
 
 [[package]]
