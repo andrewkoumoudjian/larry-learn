@@ -1,13 +1,13 @@
 {
-  "version": 1,
-  "title": "Eigenvalues and diagonalization",
-  "slug": "eigenvalues-and-diagonalization",
-  "goal": "Diagonalize a matrix deliberately and say what its eigenvalues mean for the map.",
-  "target_level": 4,
-  "status": "active",
   "created": "2026-11-01T09:20:00Z",
-  "unit": "Unit 4 — Eigen",
+  "goal": "Diagonalize a matrix deliberately and say what its eigenvalues mean for the map.",
   "phase": {
     "state": "diagnosing"
-  }
+  },
+  "slug": "eigenvalues-and-diagonalization",
+  "status": "active",
+  "target_level": 4,
+  "title": "Eigenvalues and diagonalization",
+  "unit": "Unit 4 — Eigen",
+  "version": 1
 }

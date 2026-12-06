@@ -1,10 +1,10 @@
 {
-  "id": "p_rs_0002",
-  "statement": "This function returns a reference to a local. Explain the error, then write the two versions that compile: one returning an owned value, one borrowing from an argument.",
-  "solution": "Returning &s from a function that owns s is a dangling borrow: the local dies at the closing brace. Return String instead, or take the borrow as an argument and tie the returned reference to that argument's lifetime.",
-  "outcome": "partial",
-  "created": "2026-11-24T19:10:00Z",
   "concluded": "2026-11-24T19:10:00Z",
+  "created": "2026-11-24T19:10:00Z",
+  "id": "p_rs_0002",
   "notes": "found the dangling borrow and the owned version; needed the borrowing signature",
+  "outcome": "partial",
+  "solution": "Returning &s from a function that owns s is a dangling borrow: the local dies at the closing brace. Return String instead, or take the borrow as an argument and tie the returned reference to that argument's lifetime.",
+  "statement": "This function returns a reference to a local. Explain the error, then write the two versions that compile: one returning an owned value, one borrowing from an argument.",
   "subskill": "lifetimes"
 }

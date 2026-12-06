@@ -184,29 +184,6 @@ pub fn read_sessions(dir: &Path) -> Result<Vec<SessionInfo>> {
     Ok(sessions)
 }
 
-/// One file's summary, falling back to the file name and its mtime when it is not a transcript.
-///
-/// The forgiving shape older callers use; [`read_session`] is the one that says no.
-pub fn session_info(path: &Path) -> SessionInfo {
-    read_session(path).unwrap_or_else(|| SessionInfo {
-        id: path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default()
-            .to_owned(),
-        title: path
-            .file_stem()
-            .and_then(|stem| stem.to_str())
-            .unwrap_or_default()
-            .to_owned(),
-        created: file_modified(path).unwrap_or_else(date::now_rfc3339),
-        updated: file_modified(path).unwrap_or_else(date::now_rfc3339),
-        agent: String::new(),
-        events: 0,
-        path: path.to_path_buf(),
-    })
-}
-
 /// One transcript's summary, or `None` when the file does not open with a header line.
 ///
 /// The whole file is read: the store keeps an index for the app, and this is the dashboard's plain

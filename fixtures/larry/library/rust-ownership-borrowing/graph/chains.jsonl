@@ -1,1 +1,1 @@
-{"id":"chain_borrows_01","premises":["prop_moves_01"],"conclusion":"prop_borrows_01","sources":[]}
+{"conclusion":"prop_borrows_01","id":"chain_borrows_01","premises":["prop_moves_01"],"sources":[]}

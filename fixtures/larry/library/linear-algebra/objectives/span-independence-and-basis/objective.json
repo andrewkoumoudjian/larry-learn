@@ -1,13 +1,13 @@
 {
-  "version": 1,
-  "title": "Span, independence, and basis",
-  "slug": "span-independence-and-basis",
-  "goal": "Decide whether a set spans, is independent, or is a basis, and say why — without pattern-matching the definition.",
-  "target_level": 4,
-  "status": "active",
   "created": "2026-11-01T09:20:00Z",
-  "unit": "Unit 2 — Vector spaces",
+  "goal": "Decide whether a set spans, is independent, or is a basis, and say why — without pattern-matching the definition.",
   "phase": {
     "state": "learning"
-  }
+  },
+  "slug": "span-independence-and-basis",
+  "status": "active",
+  "target_level": 4,
+  "title": "Span, independence, and basis",
+  "unit": "Unit 2 — Vector spaces",
+  "version": 1
 }

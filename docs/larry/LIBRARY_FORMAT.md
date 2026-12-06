@@ -57,6 +57,7 @@ no id can escape its directory or hide a file.
 | --- | --- |
 | Every write is atomic: a temporary sibling file, `sync_all`, then a rename over the target. A reader never sees half a file. | `paths::write_atomic` |
 | Every JSON file is pretty-printed with a trailing newline, so it diffs and edits well. | `paths::write_json` |
+| Every JSON writer sorts object keys, recursively, before it serialises; arrays keep their order. The bytes are then the same whether or not the build turned on `serde_json/preserve_order`, so a fixture, a diff and a byte-for-byte comparison stay stable. | `paths::to_json_line`, `paths::to_json_pretty` (`append_json_line`, `write_json`) |
 | A missing file is never an error: it reads as an empty value or a default, so a half-built library still opens. | `paths::read_json_opt`, `Objective::skill_map` |
 | `version` is `1` in every envelope today. | each `default_version` |
 | Timestamps are RFC 3339 UTC (`2026-11-03T19:04:00Z`); days are `YYYY-MM-DD` (`2026-11-03`). Deadlines are days, not instants. | `date` |
@@ -557,8 +558,7 @@ millisecond stamps it never had.
 `session::read_session` reads one file into a `SessionInfo` (`id`, `title`, `created`, `updated`,
 `agent`, `events`, `path`); `updated` is the newest `at`, `title` is the last `rename`, and the
 RFC 3339 strings are the store's milliseconds converted (§2). `read_sessions` lists the directory,
-most recently updated first; `session::session_info` is the forgiving older shape that answers from
-the file name and its mtime when the first line is not a header.
+most recently updated first, and answers `None` for a file whose first line is not a header.
 
 ## 16. `sessions/sittings.jsonl`
 

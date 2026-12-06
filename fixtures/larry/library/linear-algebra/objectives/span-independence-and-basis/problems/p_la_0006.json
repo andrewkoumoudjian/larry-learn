@@ -1,10 +1,10 @@
 {
-  "id": "p_la_0006",
-  "statement": "Let S = {(1,0,1), (0,1,1)}. Is S a basis of the plane z = x + y? If it is, write (2,-1) in it.",
-  "solution": "S is independent: c1 v1 + c2 v2 = 0 forces c1 = c2 = 0. Both vectors satisfy z = x + y, and two independent vectors of a plane through the origin span it, so S is a basis of that plane. (2,-1) = 2(1,0,1) - (0,1,1), so its coordinates in S are (2,-1).",
-  "outcome": "passed",
-  "created": "2026-11-10T19:40:00Z",
   "concluded": "2026-11-10T19:40:00Z",
+  "created": "2026-11-10T19:40:00Z",
+  "id": "p_la_0006",
   "notes": "solved unaided; wrote the spanning argument before the coordinates",
+  "outcome": "passed",
+  "solution": "S is independent: c1 v1 + c2 v2 = 0 forces c1 = c2 = 0. Both vectors satisfy z = x + y, and two independent vectors of a plane through the origin span it, so S is a basis of that plane. (2,-1) = 2(1,0,1) - (0,1,1), so its coordinates in S are (2,-1).",
+  "statement": "Let S = {(1,0,1), (0,1,1)}. Is S a basis of the plane z = x + y? If it is, write (2,-1) in it.",
   "subskill": "basis"
 }

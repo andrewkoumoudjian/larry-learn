@@ -1,589 +1,589 @@
 {
-  "version": 1,
-  "topic": "Span, independence, and basis",
-  "target_level": 4,
+  "ask_seq": 39,
   "subskills": [
     {
-      "id": "span",
-      "name": "Span",
-      "level": 4,
       "evidence": [
         {
           "at": "2026-11-02T18:30:00Z",
           "kind": "diagnostic",
-          "result": "pass",
-          "prompted": false,
+          "move": "diagnostic",
           "note": "read span{(1,0),(0,1)} as the plane without being shown a combination",
-          "session": "ses_01j8v01lad1ag",
+          "prompted": false,
           "question_id": "q_0001",
+          "result": "pass",
           "seq": 1,
-          "move": "diagnostic"
+          "session": "ses_01j8v01lad1ag"
         },
         {
           "at": "2026-11-03T18:50:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "explain_why",
           "note": "explained why two non-parallel vectors fill the plane, before anything was named",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0004",
+          "result": "pass",
           "seq": 4,
-          "move": "explain_why"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-03T19:04:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: span{(1,0,1),(0,1,1)} as a plane through the origin, and why",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0005",
+          "result": "pass",
           "seq": 5,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-06T18:40:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "found a point outside span{(1,0),(1,1)} and justified it with the normal form",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0010",
+          "result": "pass",
           "seq": 10,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-06T18:52:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: named the test for a point being outside a plane through the origin",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0011",
+          "result": "pass",
           "seq": 11,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-15T18:45:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "explain_why",
           "note": "explained why adding a redundant vector leaves the span alone",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0018",
+          "result": "pass",
           "seq": 18,
-          "move": "explain_why"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-15T18:55:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: span as the set of every linear combination, stated exactly",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0019",
+          "result": "pass",
           "seq": 19,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         }
       ],
-      "last_reviewed": "2026-11-03",
-      "next_review": "2026-11-07",
+      "id": "span",
       "last_level_change": "2026-11-15T18:56:00Z",
       "last_level_change_seq": 19,
+      "last_reviewed": "2026-11-03",
+      "level": 4,
       "memory": {
-        "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
-        "last_review": "2026-11-03T18:50:00Z",
         "due": "2026-11-07T18:50:00Z",
-        "reps": 2,
         "lapses": 0,
+        "last_review": "2026-11-03T18:50:00Z",
+        "reps": 2,
+        "stability": 4.350979488306093,
         "state": "review"
-      }
+      },
+      "name": "Span",
+      "next_review": "2026-11-07"
     },
     {
-      "id": "independence",
-      "name": "Linear independence",
-      "level": 3,
       "evidence": [
         {
           "at": "2026-11-02T18:36:00Z",
           "kind": "diagnostic",
-          "result": "partial",
-          "prompted": false,
+          "move": "diagnostic",
           "note": "called (1,0),(2,0) independent because the entries differ",
-          "session": "ses_01j8v01lad1ag",
+          "prompted": false,
           "question_id": "q_0002",
+          "result": "partial",
           "seq": 2,
-          "move": "diagnostic"
+          "session": "ses_01j8v01lad1ag"
         },
         {
           "at": "2026-11-06T18:20:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "find_flaw",
           "note": "ruled out a pair of multiples without comparing entries",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0008",
+          "result": "pass",
           "seq": 8,
-          "move": "find_flaw"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-06T18:30:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: c1 v1 + c2 v2 = 0 has c1 = c2 = 0 as its only solution",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0009",
+          "result": "pass",
           "seq": 9,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-10T18:15:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "tested three vectors in R^3 for dependence by solving the system",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0014",
+          "result": "pass",
           "seq": 14,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-10T18:26:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: the rank test, and what a zero row means",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0015",
+          "result": "pass",
           "seq": 15,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-18T19:10:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold six days later: the linear-combination condition, no notes",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0020",
+          "result": "pass",
           "seq": 20,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-18T19:20:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "challenge",
           "note": "held up when pushed on {(1,1),(1,-1),(3,1)} being dependent",
+          "prompted": false,
+          "question_id": "q_0021",
+          "result": "pass",
+          "seq": 21,
           "session": "ses_01j8v02lad2ba",
           "tags": [
             "challenge_defended"
-          ],
-          "question_id": "q_0021",
-          "seq": 21,
-          "move": "challenge"
+          ]
         },
         {
           "at": "2026-12-02T19:05:00Z",
           "kind": "review",
-          "result": "fail",
-          "prompted": false,
+          "move": "review",
           "note": "re-derived the dependence test backwards after an arithmetic slip, and called a dependent set independent",
-          "session": "ses_01j9w30lad4tx",
+          "prompted": false,
           "question_id": "q_0030",
+          "result": "fail",
           "seq": 30,
-          "move": "review"
+          "session": "ses_01j9w30lad4tx"
         },
         {
           "at": "2026-12-02T19:14:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "repaired on the same sitting: tested a fresh pair and found it dependent, aloud",
-          "session": "ses_01j9w30lad4tx",
+          "prompted": false,
           "question_id": "q_0031",
+          "result": "pass",
           "seq": 31,
-          "move": "apply"
+          "session": "ses_01j9w30lad4tx"
         }
       ],
-      "last_reviewed": "2026-12-02",
-      "next_review": "2026-12-02",
+      "id": "independence",
       "last_level_change": "2026-12-02T19:05:00Z",
       "last_level_change_seq": 30,
+      "last_reviewed": "2026-12-02",
+      "level": 3,
+      "memory": {
+        "difficulty": 7.347388870345075,
+        "due": "2026-12-02T19:10:00Z",
+        "lapses": 0,
+        "last_review": "2026-12-02T19:05:00Z",
+        "reps": 2,
+        "stability": 1.5897885015306676,
+        "state": "learning"
+      },
       "misconceptions": [
         {
-          "text": "a nonzero solution of c1 v1 + c2 v2 = 0 is the error, not the answer",
+          "at": "2026-12-02T19:05:00Z",
           "exposed_by": "q_0030",
-          "at": "2026-12-02T19:05:00Z"
+          "text": "a nonzero solution of c1 v1 + c2 v2 = 0 is the error, not the answer"
         }
       ],
-      "memory": {
-        "stability": 1.5897885015306676,
-        "difficulty": 7.347388870345075,
-        "last_review": "2026-12-02T19:05:00Z",
-        "due": "2026-12-02T19:10:00Z",
-        "reps": 2,
-        "lapses": 0,
-        "state": "learning"
-      }
+      "name": "Linear independence",
+      "next_review": "2026-12-02"
     },
     {
-      "id": "basis",
-      "name": "Basis",
-      "level": 3,
       "evidence": [
         {
           "at": "2026-11-02T18:42:00Z",
           "kind": "diagnostic",
-          "result": "fail",
-          "prompted": false,
+          "move": "diagnostic",
           "note": "no account of why a spanning set can still fail to be a basis",
-          "session": "ses_01j8v01lad1ag",
+          "prompted": false,
           "question_id": "q_0003",
+          "result": "fail",
           "seq": 3,
-          "move": "diagnostic"
+          "session": "ses_01j8v01lad1ag"
         },
         {
           "at": "2026-11-03T19:10:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "connect",
           "note": "recognised the pair as a basis from the plane argument, not by counting vectors",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0006",
+          "result": "pass",
           "seq": 6,
-          "move": "connect"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-03T19:16:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "wrote (3,-1) as 3(1,0,1) - (0,1,1) without a hint",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0007",
+          "result": "pass",
           "seq": 7,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-08T19:05:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "connect",
           "note": "said a basis is spanning plus nothing spare",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0012",
+          "result": "pass",
           "seq": 12,
-          "move": "connect"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-08T19:12:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: rebuilt both conditions from the dimension argument",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0013",
+          "result": "pass",
           "seq": 13,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-12-02T19:20:00Z",
           "kind": "review",
-          "result": "pass",
-          "prompted": false,
+          "move": "review",
           "note": "cold: both conditions, and why a redundant spanning set fails the second",
-          "session": "ses_01j9w30lad4tx",
+          "prompted": false,
           "question_id": "q_0032",
+          "result": "pass",
           "seq": 32,
-          "move": "review"
+          "session": "ses_01j9w30lad4tx"
         },
         {
           "at": "2026-12-05T04:41:00Z",
           "kind": "check",
-          "result": "fail",
-          "prompted": false,
+          "move": "predict",
           "note": "read three vectors as three independent directions",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": false,
           "question_id": "q_0033",
+          "result": "fail",
           "seq": 33,
-          "move": "predict"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:42:00Z",
           "kind": "check",
-          "result": "fail",
-          "prompted": false,
+          "move": "find_flaw",
           "note": "gave the redundant vector a third coordinate it cannot supply",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": false,
           "question_id": "q_0034",
+          "result": "fail",
           "seq": 34,
-          "move": "find_flaw"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:43:00Z",
           "kind": "told",
-          "prompted": true,
           "note": "the third entry of a v1 + b v2 + c v3 is 0 for every choice, so these three never leave the plane z = 0; a set is a basis when it spans and nothing in it is redundant",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": true,
+          "reason": "after_attempts",
           "seq": 35,
-          "reason": "after_attempts"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:44:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": true,
+          "move": "apply",
           "note": "computed 2 v1 + 3 v2 - v3 as (1,2,0)",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": true,
           "question_id": "q_0036",
+          "result": "pass",
           "seq": 36,
-          "move": "apply"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:45:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": true,
+          "move": "apply",
           "note": "7 v3 lands at (7,7,0), so the third coordinate stays 0",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": true,
           "question_id": "q_0037",
+          "result": "pass",
           "seq": 37,
-          "move": "apply"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:46:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: gave the general third entry and ruled out (0,0,1) from it",
-          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "prompted": false,
           "question_id": "q_0038",
+          "result": "pass",
           "seq": 38,
-          "move": "recall"
+          "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t"
         },
         {
           "at": "2026-12-05T04:47:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "challenge",
           "note": "held the redundancy-means-no-unique-coordinates argument under the push",
+          "prompted": false,
+          "question_id": "q_0039",
+          "result": "pass",
+          "seq": 39,
           "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
           "tags": [
             "challenge_defended"
-          ],
-          "question_id": "q_0039",
-          "seq": 39,
-          "move": "challenge"
+          ]
         }
       ],
-      "last_reviewed": "2026-12-05",
-      "next_review": "2026-12-05",
+      "id": "basis",
       "last_level_change": "2026-12-05T04:48:00Z",
       "last_level_change_seq": 39,
+      "last_reviewed": "2026-12-05",
+      "level": 3,
+      "memory": {
+        "difficulty": 7.300959080453166,
+        "due": "2026-12-05T04:46:00Z",
+        "lapses": 1,
+        "last_review": "2026-12-05T04:41:00Z",
+        "reps": 3,
+        "stability": 1.245679516057755,
+        "state": "relearning"
+      },
       "misconceptions": [
         {
-          "text": "a set that spans is a basis, because spanning is the only condition",
+          "at": "2026-11-02T18:42:00Z",
           "exposed_by": "q_0003",
-          "at": "2026-11-02T18:42:00Z"
+          "text": "a set that spans is a basis, because spanning is the only condition"
         },
         {
-          "text": "the vector that was 'new' supplies a coordinate of its own, even when its third entry is 0",
-          "exposed_by": "q_0034",
           "at": "2026-12-05T04:42:00Z",
+          "exposed_by": "q_0034",
           "resolved_at": "2026-12-05T04:50:00Z",
-          "resolved_by": "q_0039"
+          "resolved_by": "q_0039",
+          "text": "the vector that was 'new' supplies a coordinate of its own, even when its third entry is 0"
         }
       ],
-      "memory": {
-        "stability": 1.245679516057755,
-        "difficulty": 7.300959080453166,
-        "last_review": "2026-12-05T04:41:00Z",
-        "due": "2026-12-05T04:46:00Z",
-        "reps": 3,
-        "lapses": 1,
-        "state": "relearning"
-      }
+      "name": "Basis",
+      "next_review": "2026-12-05"
     },
     {
-      "id": "dimension",
-      "name": "Dimension",
-      "level": 2,
       "evidence": [
         {
           "at": "2026-11-12T19:30:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "read dim R^3 = 3 off the standard basis",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0016",
+          "result": "pass",
           "seq": 16,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-12T19:38:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: a plane through the origin is 2-dimensional, with the reason",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0017",
+          "result": "pass",
           "seq": 17,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-20T18:30:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "gave the dimension of the column space of a 3x2 matrix, and which space it is",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0022",
+          "result": "pass",
           "seq": 22,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-20T18:40:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: dimension is the size of any basis, so it cannot depend on the choice",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0023",
+          "result": "pass",
           "seq": 23,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         }
       ],
-      "last_reviewed": "2026-11-12",
-      "next_review": "2026-11-12",
+      "id": "dimension",
       "last_level_change": "2026-11-20T18:41:00Z",
       "last_level_change_seq": 23,
+      "last_reviewed": "2026-11-12",
+      "level": 2,
       "memory": {
-        "stability": 3.1262,
         "difficulty": 5.314577829570867,
-        "last_review": "2026-11-12T19:30:00Z",
         "due": "2026-11-12T19:40:00Z",
-        "reps": 1,
         "lapses": 0,
+        "last_review": "2026-11-12T19:30:00Z",
+        "reps": 1,
+        "stability": 3.1262,
         "state": "learning"
-      }
+      },
+      "name": "Dimension",
+      "next_review": "2026-11-12"
     },
     {
-      "id": "rank-nullity",
-      "name": "Rank-nullity",
-      "level": 2,
       "evidence": [
         {
           "at": "2026-11-22T19:00:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "explain_why",
           "note": "derived rank + nullity = 4 on a 3x4 example before the theorem was named",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0024",
+          "result": "pass",
           "seq": 24,
-          "move": "explain_why"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-22T19:12:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: rank is the pivot count, nullity the free variables",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0025",
+          "result": "pass",
           "seq": 25,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-25T18:40:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "for a 4x6 matrix of rank 3, gave the nullity as 3 with the reasoning",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0026",
+          "result": "pass",
           "seq": 26,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-25T18:52:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: the theorem both ways, and why the nullity cannot be smaller",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0027",
+          "result": "pass",
           "seq": 27,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         }
       ],
-      "last_reviewed": "2026-11-22",
-      "next_review": "2026-11-22",
+      "id": "rank-nullity",
       "last_level_change": "2026-11-25T18:53:00Z",
       "last_level_change_seq": 27,
+      "last_reviewed": "2026-11-22",
+      "level": 2,
       "memory": {
-        "stability": 3.1262,
         "difficulty": 5.314577829570867,
-        "last_review": "2026-11-22T19:00:00Z",
         "due": "2026-11-22T19:10:00Z",
-        "reps": 1,
         "lapses": 0,
+        "last_review": "2026-11-22T19:00:00Z",
+        "reps": 1,
+        "stability": 3.1262,
         "state": "learning"
-      }
+      },
+      "name": "Rank-nullity",
+      "next_review": "2026-11-22"
     },
     {
-      "id": "coordinates",
-      "name": "Coordinates",
-      "level": 1,
       "evidence": [
         {
           "at": "2026-11-28T19:15:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "computed a coordinate pair against a named basis",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0028",
+          "result": "pass",
           "seq": 28,
-          "move": "apply"
+          "session": "ses_01j8v02lad2ba"
         },
         {
           "at": "2026-11-28T19:25:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: coordinates are the coefficients in the basis, so they need the basis",
-          "session": "ses_01j8v02lad2ba",
+          "prompted": false,
           "question_id": "q_0029",
+          "result": "pass",
           "seq": 29,
-          "move": "recall"
+          "session": "ses_01j8v02lad2ba"
         }
       ],
-      "last_reviewed": "2026-11-28",
-      "next_review": "2026-11-28",
+      "id": "coordinates",
       "last_level_change": "2026-11-28T19:26:00Z",
       "last_level_change_seq": 29,
+      "last_reviewed": "2026-11-28",
+      "level": 1,
       "memory": {
-        "stability": 3.1262,
         "difficulty": 5.314577829570867,
-        "last_review": "2026-11-28T19:15:00Z",
         "due": "2026-11-28T19:25:00Z",
-        "reps": 1,
         "lapses": 0,
+        "last_review": "2026-11-28T19:15:00Z",
+        "reps": 1,
+        "stability": 3.1262,
         "state": "learning"
-      }
+      },
+      "name": "Coordinates",
+      "next_review": "2026-11-28"
     },
     {
+      "evidence": [],
       "id": "change-of-basis",
-      "name": "Change of basis",
       "level": 0,
-      "evidence": []
+      "name": "Change of basis"
     }
   ],
-  "ask_seq": 39,
-  "updated": "2026-12-05T04:48:00Z"
+  "target_level": 4,
+  "topic": "Span, independence, and basis",
+  "updated": "2026-12-05T04:48:00Z",
+  "version": 1
 }

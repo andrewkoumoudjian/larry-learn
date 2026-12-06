@@ -148,9 +148,47 @@ pub fn write_atomic_str(path: &Path, text: &str) -> Result<()> {
     write_atomic(path, text.as_bytes())
 }
 
+/// One JSON value with every object's keys in canonical (sorted) order, recursively.
+///
+/// `serde_json`'s `Map` is a sorted map unless some crate in the same build turns on
+/// `serde_json/preserve_order`, in which case it keeps insertion order instead. The same `write_json`
+/// call would then emit a different key order depending on which crates one `cargo` command happened
+/// to unify — the library's fixture changed when a build pulled in a crate that enables the feature.
+/// Every writer in this crate serialises through [`to_json_line`] and [`to_json_pretty`], which sort
+/// here first, so a file's bytes are the same either way and a fixture or a diff stays stable.
+///
+/// Only object keys are ordered; arrays keep the order they were written in.
+fn canonical(value: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Value::Object(map) => {
+            let mut entries: Vec<(String, Value)> = map
+                .into_iter()
+                .map(|(key, value)| (key, canonical(value)))
+                .collect();
+            entries.sort_by(|a, b| a.0.cmp(&b.0));
+            Value::Object(entries.into_iter().collect())
+        }
+        Value::Array(items) => Value::Array(items.into_iter().map(canonical).collect()),
+        other => other,
+    }
+}
+
+/// [`canonical`] as one compact line: what every `.jsonl` writer in this crate emits.
+pub fn to_json_line<T: serde::Serialize>(value: &T) -> std::result::Result<String, serde_json::Error> {
+    serde_json::to_value(value).and_then(|value| serde_json::to_string(&canonical(value)))
+}
+
+/// [`canonical`], pretty-printed: the shape of every whole-file JSON the library owns.
+pub fn to_json_pretty<T: serde::Serialize>(
+    value: &T,
+) -> std::result::Result<String, serde_json::Error> {
+    serde_json::to_value(value).and_then(|value| serde_json::to_string_pretty(&canonical(value)))
+}
+
 /// Write JSON atomically, pretty-printed with a trailing newline so it diffs and edits well.
 pub fn write_json<T: serde::Serialize>(path: &Path, value: &T) -> Result<()> {
-    let mut text = serde_json::to_string_pretty(value).map_err(|e| Error::json(path, e))?;
+    let mut text = to_json_pretty(value).map_err(|e| Error::json(path, e))?;
     text.push('\n');
     write_atomic_str(path, &text)
 }
@@ -161,7 +199,7 @@ pub fn append_json_line<T: serde::Serialize>(path: &Path, value: &T) -> Result<(
     if let Some(dir) = path.parent() {
         ensure_dir(dir)?;
     }
-    let mut line = serde_json::to_string(value).map_err(|e| Error::json(path, e))?;
+    let mut line = to_json_line(value).map_err(|e| Error::json(path, e))?;
     line.push('\n');
     let mut file = std::fs::OpenOptions::new()
         .create(true)

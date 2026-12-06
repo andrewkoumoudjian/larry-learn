@@ -1,441 +1,441 @@
 {
-  "version": 1,
-  "topic": "Ownership, moves, and borrows",
-  "target_level": 4,
+  "ask_seq": 29,
   "subskills": [
     {
-      "id": "moves",
-      "name": "Move semantics",
-      "level": 4,
       "evidence": [
         {
           "at": "2026-11-07T18:30:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "explain_why",
           "note": "explained why a moved String cannot be used afterwards, from the drop point",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0001",
+          "result": "pass",
           "seq": 1,
-          "move": "explain_why"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-07T18:45:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: the same argument for a struct that owns a String",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0002",
+          "result": "pass",
           "seq": 2,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-19T19:00:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "found the move that invalidated a later use in a 20-line program",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0011",
+          "result": "pass",
           "seq": 11,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-19T19:12:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: clone, borrow or restructure, and which one this case needs",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0012",
+          "result": "pass",
           "seq": 12,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-12-03T18:00:00Z",
           "kind": "assessment",
-          "result": "pass",
-          "prompted": false,
+          "move": "assessment",
           "note": "mixed assessment: one question per subskill, no feedback until the end",
-          "session": "ses_01ja40rs4assess",
+          "prompted": false,
           "question_id": "q_0023",
+          "result": "pass",
           "seq": 23,
-          "move": "assessment"
+          "session": "ses_01ja40rs4assess"
         },
         {
           "at": "2026-12-03T18:40:00Z",
           "kind": "integrative",
-          "result": "pass",
-          "prompted": false,
+          "move": "integrative",
           "note": "the integrative problem: moved a struct into a thread, then found the borrow that broke it",
+          "prompted": false,
+          "question_id": "q_0028",
+          "result": "pass",
+          "seq": 28,
           "session": "ses_01ja40rs4assess",
           "tags": [
             "integrative"
-          ],
-          "question_id": "q_0028",
-          "seq": 28,
-          "move": "integrative"
+          ]
         }
       ],
-      "last_reviewed": "2026-12-03",
-      "next_review": "2026-12-07",
+      "id": "moves",
       "last_level_change": "2026-11-19T19:13:00Z",
       "last_level_change_seq": 12,
+      "last_reviewed": "2026-12-03",
+      "level": 4,
       "memory": {
-        "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
-        "last_review": "2026-12-03T18:00:00Z",
         "due": "2026-12-07T18:00:00Z",
-        "reps": 2,
         "lapses": 0,
+        "last_review": "2026-12-03T18:00:00Z",
+        "reps": 2,
+        "stability": 4.350979488306093,
         "state": "review"
-      }
+      },
+      "name": "Move semantics",
+      "next_review": "2026-12-07"
     },
     {
-      "id": "borrows",
-      "name": "Borrowing",
-      "level": 4,
       "evidence": [
         {
           "at": "2026-11-09T19:00:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "find_flaw",
           "note": "found the double mutable borrow in a ten-line example",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0003",
+          "result": "pass",
           "seq": 3,
-          "move": "find_flaw"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-09T19:12:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: one mutable or many shared, and why the rule is not arbitrary",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0004",
+          "result": "pass",
           "seq": 4,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-21T18:30:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "split a borrow so the mutable one ends before the shared one starts",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0013",
+          "result": "pass",
           "seq": 13,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-21T18:45:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: NLL ends a borrow at its last use, with an example",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0014",
+          "result": "pass",
           "seq": 14,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-12-03T18:06:00Z",
           "kind": "assessment",
-          "result": "pass",
-          "prompted": false,
+          "move": "assessment",
           "note": "mixed assessment: one question per subskill, no feedback until the end",
-          "session": "ses_01ja40rs4assess",
+          "prompted": false,
           "question_id": "q_0024",
+          "result": "pass",
           "seq": 24,
-          "move": "assessment"
+          "session": "ses_01ja40rs4assess"
         }
       ],
-      "last_reviewed": "2026-12-03",
-      "next_review": "2026-12-07",
+      "id": "borrows",
       "last_level_change": "2026-11-21T18:46:00Z",
       "last_level_change_seq": 14,
+      "last_reviewed": "2026-12-03",
+      "level": 4,
       "memory": {
-        "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
-        "last_review": "2026-12-03T18:06:00Z",
         "due": "2026-12-07T18:06:00Z",
-        "reps": 2,
         "lapses": 0,
+        "last_review": "2026-12-03T18:06:00Z",
+        "reps": 2,
+        "stability": 4.350979488306093,
         "state": "review"
-      }
+      },
+      "name": "Borrowing",
+      "next_review": "2026-12-07"
     },
     {
-      "id": "lifetimes",
-      "name": "Lifetimes",
-      "level": 3,
       "evidence": [
         {
           "at": "2026-11-11T18:40:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "explain_why",
           "note": "tied the lifetime parameter to the reference it outlives, not to the owner",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0005",
+          "result": "pass",
           "seq": 5,
-          "move": "explain_why"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-11T18:55:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: why 'static is the wrong answer for a borrow of a local",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0006",
+          "result": "pass",
           "seq": 6,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-23T19:00:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "added the lifetime that makes a two-reference return type compile",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0015",
+          "result": "pass",
           "seq": 15,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-23T19:12:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: why the compiler cannot elide it here",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0016",
+          "result": "pass",
           "seq": 16,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-12-03T18:12:00Z",
           "kind": "assessment",
-          "result": "pass",
-          "prompted": false,
+          "move": "assessment",
           "note": "mixed assessment: one question per subskill, no feedback until the end",
-          "session": "ses_01ja40rs4assess",
+          "prompted": false,
           "question_id": "q_0025",
+          "result": "pass",
           "seq": 25,
-          "move": "assessment"
+          "session": "ses_01ja40rs4assess"
         },
         {
           "at": "2026-12-04T19:00:00Z",
           "kind": "review",
-          "result": "fail",
-          "prompted": false,
+          "move": "review",
           "note": "elided a lifetime the compiler cannot elide, and could not say why",
-          "session": "ses_01ja50rs5review",
+          "prompted": false,
           "question_id": "q_0029",
+          "result": "fail",
           "seq": 29,
-          "move": "review"
+          "session": "ses_01ja50rs5review"
         }
       ],
-      "last_reviewed": "2026-12-04",
-      "next_review": "2026-12-04",
+      "id": "lifetimes",
       "last_level_change": "2026-12-04T19:00:00Z",
       "last_level_change_seq": 29,
+      "last_reviewed": "2026-12-04",
+      "level": 3,
+      "memory": {
+        "difficulty": 7.300959080453166,
+        "due": "2026-12-04T19:05:00Z",
+        "lapses": 1,
+        "last_review": "2026-12-04T19:00:00Z",
+        "reps": 3,
+        "stability": 1.1607203215491597,
+        "state": "relearning"
+      },
       "misconceptions": [
         {
-          "text": "a returned reference inherits the lifetime of the only argument that is a reference",
+          "at": "2026-12-04T19:00:00Z",
           "exposed_by": "q_0029",
-          "at": "2026-12-04T19:00:00Z"
+          "text": "a returned reference inherits the lifetime of the only argument that is a reference"
         }
       ],
-      "memory": {
-        "stability": 1.1607203215491597,
-        "difficulty": 7.300959080453166,
-        "last_review": "2026-12-04T19:00:00Z",
-        "due": "2026-12-04T19:05:00Z",
-        "reps": 3,
-        "lapses": 1,
-        "state": "relearning"
-      }
+      "name": "Lifetimes",
+      "next_review": "2026-12-04"
     },
     {
-      "id": "smart-pointers",
-      "name": "Smart pointers",
-      "level": 5,
       "evidence": [
         {
           "at": "2026-11-13T19:05:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "connect",
           "note": "said which of Box, Rc and Arc shares ownership and which moves it",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0007",
+          "result": "pass",
           "seq": 7,
-          "move": "connect"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-13T19:15:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: Rc is not thread-safe, and what the compiler says when you try",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0008",
+          "result": "pass",
           "seq": 8,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-26T18:40:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "chose Rc<RefCell<T>> for a shared mutable node, and said what it costs",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0017",
+          "result": "pass",
           "seq": 17,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-26T18:55:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: the run-time borrow panic, and the single-threaded assumption",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0018",
+          "result": "pass",
           "seq": 18,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-30T18:30:00Z",
           "kind": "teachback",
-          "result": "pass",
-          "prompted": false,
+          "move": "teachback",
           "note": "taught Rc, RefCell and their composition back, cell by cell, with the drop order",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0021",
+          "result": "pass",
           "seq": 21,
-          "move": "teachback"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-30T18:50:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: when Rc<RefCell<T>> turns a compile error into a panic, and what to prefer",
+          "prompted": false,
+          "question_id": "q_0022",
+          "result": "pass",
+          "seq": 22,
           "session": "ses_01ja10rs1ownr",
           "tags": [
             "edge_case"
-          ],
-          "question_id": "q_0022",
-          "seq": 22,
-          "move": "recall"
+          ]
         },
         {
           "at": "2026-12-03T18:18:00Z",
           "kind": "assessment",
-          "result": "pass",
-          "prompted": false,
+          "move": "assessment",
           "note": "mixed assessment: one question per subskill, no feedback until the end",
-          "session": "ses_01ja40rs4assess",
+          "prompted": false,
           "question_id": "q_0026",
+          "result": "pass",
           "seq": 26,
-          "move": "assessment"
+          "session": "ses_01ja40rs4assess"
         }
       ],
-      "last_reviewed": "2026-12-03",
-      "next_review": "2026-12-07",
+      "id": "smart-pointers",
       "last_level_change": "2026-11-30T18:51:00Z",
       "last_level_change_seq": 22,
+      "last_reviewed": "2026-12-03",
+      "level": 5,
       "memory": {
-        "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
-        "last_review": "2026-12-03T18:18:00Z",
         "due": "2026-12-07T18:18:00Z",
-        "reps": 2,
         "lapses": 0,
+        "last_review": "2026-12-03T18:18:00Z",
+        "reps": 2,
+        "stability": 4.350979488306093,
         "state": "review"
-      }
+      },
+      "name": "Smart pointers",
+      "next_review": "2026-12-07"
     },
     {
-      "id": "interior-mutability",
-      "name": "Interior mutability",
-      "level": 4,
       "evidence": [
         {
           "at": "2026-11-16T18:30:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "rewrote a &mut borrow as a RefCell in the right place",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0009",
+          "result": "pass",
           "seq": 9,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-16T18:45:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: borrow_mut panics at run time where the checker would have refused",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0010",
+          "result": "pass",
           "seq": 10,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-28T19:05:00Z",
           "kind": "check",
-          "result": "pass",
-          "prompted": false,
+          "move": "apply",
           "note": "replaced a RefCell with a Mutex where the value crosses a thread",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0019",
+          "result": "pass",
           "seq": 19,
-          "move": "apply"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-11-28T19:15:00Z",
           "kind": "recall",
-          "result": "pass",
-          "prompted": false,
+          "move": "recall",
           "note": "cold: what UnsafeCell actually promises, in one sentence",
-          "session": "ses_01ja10rs1ownr",
+          "prompted": false,
           "question_id": "q_0020",
+          "result": "pass",
           "seq": 20,
-          "move": "recall"
+          "session": "ses_01ja10rs1ownr"
         },
         {
           "at": "2026-12-03T18:24:00Z",
           "kind": "assessment",
-          "result": "pass",
-          "prompted": false,
+          "move": "assessment",
           "note": "mixed assessment: one question per subskill, no feedback until the end",
-          "session": "ses_01ja40rs4assess",
+          "prompted": false,
           "question_id": "q_0027",
+          "result": "pass",
           "seq": 27,
-          "move": "assessment"
+          "session": "ses_01ja40rs4assess"
         }
       ],
-      "last_reviewed": "2026-12-03",
-      "next_review": "2026-12-07",
+      "id": "interior-mutability",
       "last_level_change": "2026-11-28T19:16:00Z",
       "last_level_change_seq": 20,
+      "last_reviewed": "2026-12-03",
+      "level": 4,
       "memory": {
-        "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
-        "last_review": "2026-12-03T18:24:00Z",
         "due": "2026-12-07T18:24:00Z",
-        "reps": 2,
         "lapses": 0,
+        "last_review": "2026-12-03T18:24:00Z",
+        "reps": 2,
+        "stability": 4.350979488306093,
         "state": "review"
-      }
+      },
+      "name": "Interior mutability",
+      "next_review": "2026-12-07"
     }
   ],
-  "ask_seq": 29,
-  "updated": "2026-12-04T19:01:00Z"
+  "target_level": 4,
+  "topic": "Ownership, moves, and borrows",
+  "updated": "2026-12-04T19:01:00Z",
+  "version": 1
 }

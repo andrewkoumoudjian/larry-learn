@@ -1,5 +1,5 @@
-{"id":"prop_basis_01","text":"A set is a basis of a space when it spans that space and is linearly independent.","sources":["lay-5e-ch4 §4.3, p. 203"],"created":"2026-12-05T08:00:00Z"}
-{"id":"prop_basis_02","text":"Every combination of (1,0,0), (0,1,0) and (1,1,0) has third entry 0, so the three span only the plane z = 0.","sources":["lesson 2026-11-21"],"created":"2026-12-05T08:00:00Z"}
-{"id":"prop_basis_03","text":"A spanning set with a redundant vector gives one point two coordinate pairs, so coordinates need a minimal spanning set.","sources":["lesson 2026-11-21"],"created":"2026-12-05T08:00:00Z"}
-{"id":"prop_independence_01","text":"Vectors v1..vk are independent exactly when c1 v1 + ... + ck vk = 0 forces every ci = 0.","sources":["lay-5e-ch4 §4.3, p. 196"],"created":"2026-12-05T08:00:00Z"}
-{"id":"prop_rank_01","text":"rank A + nullity A is the number of columns of A.","sources":["lay-5e-ch4 §4.6, p. 251"],"created":"2026-12-05T08:00:00Z"}
+{"created":"2026-12-05T08:00:00Z","id":"prop_basis_01","sources":["lay-5e-ch4 §4.3, p. 203"],"text":"A set is a basis of a space when it spans that space and is linearly independent."}
+{"created":"2026-12-05T08:00:00Z","id":"prop_basis_02","sources":["lesson 2026-11-21"],"text":"Every combination of (1,0,0), (0,1,0) and (1,1,0) has third entry 0, so the three span only the plane z = 0."}
+{"created":"2026-12-05T08:00:00Z","id":"prop_basis_03","sources":["lesson 2026-11-21"],"text":"A spanning set with a redundant vector gives one point two coordinate pairs, so coordinates need a minimal spanning set."}
+{"created":"2026-12-05T08:00:00Z","id":"prop_independence_01","sources":["lay-5e-ch4 §4.3, p. 196"],"text":"Vectors v1..vk are independent exactly when c1 v1 + ... + ck vk = 0 forces every ci = 0."}
+{"created":"2026-12-05T08:00:00Z","id":"prop_rank_01","sources":["lay-5e-ch4 §4.6, p. 251"],"text":"rank A + nullity A is the number of columns of A."}

@@ -1,7 +1,7 @@
-{"type":"header","sessionId":"ses_01ja50rs5review","cwd":"~/LarryLearn/rust-ownership-borrowing","agent":"review","model":"claude-opus-5-5","provider":"anthropic","created":1796413195000,"title":"Rust ownership › Review, lifetimes"}
-{"type":"event","ty":"session.created","data":{"agent":"review","sessionID":"ses_01ja50rs5review"},"at":1796413195000}
-{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01ja50rs5review","text":"review sitting, 30 minutes"},"at":1796413196000}
-{"type":"event","ty":"session.step.started","data":{"agent":"review","model":{"id":"claude-opus-5-5","providerID":"anthropic"},"sessionID":"ses_01ja50rs5review"},"at":1796413197000}
-{"type":"event","ty":"session.tool.called","data":{"id":"call_review_9","input":{"kind":"free","move":"review","prompt":"Why can the compiler not elide the lifetime on this signature?","subskill":"lifetimes"},"name":"learn_ask","sessionID":"ses_01ja50rs5review"},"at":1796413198000}
-{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"graded fail; lifetimes 4 -> 3; mastered -> reviewing","type":"text"}],"id":"call_review_9","sessionID":"ses_01ja50rs5review"},"at":1796413199000}
-{"type":"event","ty":"session.execution.succeeded","data":{"reason":"end_turn","sessionID":"ses_01ja50rs5review"},"at":1796413200000}
+{"agent":"review","created":1796413195000,"cwd":"~/LarryLearn/rust-ownership-borrowing","model":"claude-opus-5-5","provider":"anthropic","sessionId":"ses_01ja50rs5review","title":"Rust ownership › Review, lifetimes","type":"header"}
+{"at":1796413195000,"data":{"agent":"review","sessionID":"ses_01ja50rs5review"},"ty":"session.created","type":"event"}
+{"at":1796413196000,"data":{"sessionID":"ses_01ja50rs5review","text":"review sitting, 30 minutes"},"ty":"session.prompted","type":"event"}
+{"at":1796413197000,"data":{"agent":"review","model":{"id":"claude-opus-5-5","providerID":"anthropic"},"sessionID":"ses_01ja50rs5review"},"ty":"session.step.started","type":"event"}
+{"at":1796413198000,"data":{"id":"call_review_9","input":{"kind":"free","move":"review","prompt":"Why can the compiler not elide the lifetime on this signature?","subskill":"lifetimes"},"name":"learn_ask","sessionID":"ses_01ja50rs5review"},"ty":"session.tool.called","type":"event"}
+{"at":1796413199000,"data":{"content":[{"text":"graded fail; lifetimes 4 -> 3; mastered -> reviewing","type":"text"}],"id":"call_review_9","sessionID":"ses_01ja50rs5review"},"ty":"session.tool.success","type":"event"}
+{"at":1796413200000,"data":{"reason":"end_turn","sessionID":"ses_01ja50rs5review"},"ty":"session.execution.succeeded","type":"event"}

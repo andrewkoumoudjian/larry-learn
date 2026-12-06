@@ -54,34 +54,12 @@ pub fn write_session(
         let event = SessionEvent {
             kind: "event",
             ty,
-            data: sorted(data),
+            data,
             at: (first + step as i64) * 1_000,
         };
         paths::append_json_line(&path, &event)?;
     }
     Ok(())
-}
-
-/// A JSON value with every object's keys in one order.
-///
-/// The fixture's bytes must not depend on how the crate was built: the workspace turns on
-/// `serde_json/preserve_order`, a lone `-p larry-library` build does not, and the two disagree about
-/// a `json!` object's key order. Sorting here writes the same line either way.
-pub fn sorted(value: Value) -> Value {
-    match value {
-        Value::Object(map) => {
-            let mut entries: Vec<(String, Value)> = map
-                .into_iter()
-                .map(|(key, value)| (key, sorted(value)))
-                .collect();
-            entries.sort_by(|a, b| a.0.cmp(&b.0));
-            Value::Object(entries.into_iter().collect())
-        }
-        Value::Array(items) => {
-            Value::Array(items.into_iter().map(sorted).collect())
-        }
-        other => other,
-    }
 }
 
 /// The first value of `pointer` in any event's payload, or `""`: the header names the mode and model

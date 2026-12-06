@@ -1,7 +1,7 @@
-{"type":"header","sessionId":"ses_01j9w30lad4tx","cwd":"~/LarryLearn/linear-algebra","agent":"review","model":"claude-sonnet-5-5","provider":"anthropic","created":1796240695000,"title":"Linear Algebra › Review, due subskills"}
-{"type":"event","ty":"session.created","data":{"agent":"review","sessionID":"ses_01j9w30lad4tx"},"at":1796240695000}
-{"type":"event","ty":"session.prompted","data":{"sessionID":"ses_01j9w30lad4tx","text":"review sitting, 30 minutes"},"at":1796240696000}
-{"type":"event","ty":"session.step.started","data":{"agent":"review","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j9w30lad4tx"},"at":1796240697000}
-{"type":"event","ty":"session.tool.called","data":{"id":"call_review_1","input":{"kind":"free","move":"review","prompt":"Cold: which condition makes a set independent?","subskill":"independence"},"name":"learn_ask","sessionID":"ses_01j9w30lad4tx"},"at":1796240698000}
-{"type":"event","ty":"session.tool.success","data":{"content":[{"text":"graded fail; independence 4 -> 3","type":"text"}],"id":"call_review_1","sessionID":"ses_01j9w30lad4tx"},"at":1796240699000}
-{"type":"event","ty":"session.execution.succeeded","data":{"reason":"end_turn","sessionID":"ses_01j9w30lad4tx"},"at":1796240700000}
+{"agent":"review","created":1796240695000,"cwd":"~/LarryLearn/linear-algebra","model":"claude-sonnet-5-5","provider":"anthropic","sessionId":"ses_01j9w30lad4tx","title":"Linear Algebra › Review, due subskills","type":"header"}
+{"at":1796240695000,"data":{"agent":"review","sessionID":"ses_01j9w30lad4tx"},"ty":"session.created","type":"event"}
+{"at":1796240696000,"data":{"sessionID":"ses_01j9w30lad4tx","text":"review sitting, 30 minutes"},"ty":"session.prompted","type":"event"}
+{"at":1796240697000,"data":{"agent":"review","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j9w30lad4tx"},"ty":"session.step.started","type":"event"}
+{"at":1796240698000,"data":{"id":"call_review_1","input":{"kind":"free","move":"review","prompt":"Cold: which condition makes a set independent?","subskill":"independence"},"name":"learn_ask","sessionID":"ses_01j9w30lad4tx"},"ty":"session.tool.called","type":"event"}
+{"at":1796240699000,"data":{"content":[{"text":"graded fail; independence 4 -> 3","type":"text"}],"id":"call_review_1","sessionID":"ses_01j9w30lad4tx"},"ty":"session.tool.success","type":"event"}
+{"at":1796240700000,"data":{"reason":"end_turn","sessionID":"ses_01j9w30lad4tx"},"ty":"session.execution.succeeded","type":"event"}

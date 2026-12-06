@@ -1,67 +1,67 @@
 {
-  "version": 1,
-  "topic": "Eigenvalues and diagonalization",
-  "target_level": 4,
+  "ask_seq": 2,
   "subskills": [
     {
-      "id": "eigenvalues",
-      "name": "Eigenvalues",
-      "level": 0,
       "evidence": [
         {
           "at": "2026-12-04T18:20:00Z",
           "kind": "diagnostic",
-          "result": "partial",
-          "prompted": false,
+          "move": "diagnostic",
           "note": "found one eigenvalue of a reflection by guessing, not from det(A - lambda I) = 0",
-          "session": "ses_01j9x01eig5diag",
+          "prompted": false,
           "question_id": "q_0001",
+          "result": "partial",
           "seq": 1,
-          "move": "diagnostic"
+          "session": "ses_01j9x01eig5diag"
         }
       ],
+      "id": "eigenvalues",
       "last_reviewed": "2026-12-04",
+      "level": 0,
+      "name": "Eigenvalues",
       "next_review": "2026-12-05"
     },
     {
-      "id": "eigenvectors",
-      "name": "Eigenvectors",
-      "level": 0,
       "evidence": [
         {
           "at": "2026-12-04T18:30:00Z",
           "kind": "diagnostic",
-          "result": "fail",
-          "prompted": false,
+          "move": "diagnostic",
           "note": "read an eigenvector as any vector the matrix does not turn, including ones it stretches",
-          "session": "ses_01j9x01eig5diag",
+          "prompted": false,
           "question_id": "q_0002",
+          "result": "fail",
           "seq": 2,
-          "move": "diagnostic"
+          "session": "ses_01j9x01eig5diag"
         }
       ],
+      "id": "eigenvectors",
       "last_reviewed": "2026-12-04",
+      "level": 0,
+      "name": "Eigenvectors",
       "next_review": "2026-12-05"
     },
     {
+      "evidence": [],
       "id": "characteristic-polynomial",
-      "name": "Characteristic polynomial",
       "level": 0,
-      "evidence": []
+      "name": "Characteristic polynomial"
     },
     {
+      "evidence": [],
       "id": "diagonalization",
-      "name": "Diagonalization",
       "level": 0,
-      "evidence": []
+      "name": "Diagonalization"
     },
     {
+      "evidence": [],
       "id": "multiplicity",
-      "name": "Algebraic and geometric multiplicity",
       "level": 0,
-      "evidence": []
+      "name": "Algebraic and geometric multiplicity"
     }
   ],
-  "ask_seq": 2,
-  "updated": "2026-12-04T18:31:00Z"
+  "target_level": 4,
+  "topic": "Eigenvalues and diagonalization",
+  "updated": "2026-12-04T18:31:00Z",
+  "version": 1
 }
