@@ -5,4 +5,14 @@ edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
+# Workers: to add a dependency, append ONE line below with a one-line edit; never rewrite this file
+# (WP-B and WP-C share it).
 [dependencies]
+opencode-kit = { path = "../opencode-kit" }
+larry-acp = { path = "../larry-acp" }
+larry-library = { path = "../larry-library" }
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+
+[lints]
+workspace = true
