@@ -732,6 +732,9 @@ dock for an agent that offered two options is the regression to look for.
 
 ### WP-E — prune the opencode-only surfaces, rebrand the vocabulary
 
+> **Superseded by `docs/larry/PRUNE.md` (WP-E1 audit).** Do not `#[cfg]` the `with_feature` lines: `StateSlots::get`
+> panics on an unregistered slot. Wrap the *contributions* in `if !cfg!(feature = "larry")` and keep every `register_slot`.
+
 **Owns:** `apps/desktop/src/kernel.rs` (feature list), `apps/desktop/src/surfaces/{terminal,review,office,updater}.rs`,
 `apps/desktop/src/dialogs/{connect,mcp}`, `features/{terminal-surface,review,office,mcp}/`,
 `plugins/{terminal,review,browser,microsoft-office,file}/plugin.toml`,
