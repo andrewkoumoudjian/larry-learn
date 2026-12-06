@@ -20,6 +20,13 @@ const STROKE: f32 = 1.25;
 const GRID: f32 = 0.75;
 const TICK: f32 = 4.0;
 
+/// The width a `UI_SMALL` label of `words` takes: 12 pt type at about 0.55 em a glyph. Nothing in a
+/// node measures text, so an axis name's room is reserved from the words themselves, and it never
+/// draws outside the card it hangs in.
+fn text_width(words: &str) -> f32 {
+    words.chars().count().max(1) as f32 * 6.6
+}
+
 /// One series of the figure, in data coordinates.
 enum Series {
     Area { points: Vec<[f32; 2]>, fill: Color },
@@ -93,6 +100,12 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
         return Err("ui.plot needs at least one series with data".into());
     }
     let ticks = a.number("ticks").map_or(5, |t| t as usize).clamp(2, 9);
+    // A y axis name is set to the left of the tick gutter, so the gutter grows by its width.
+    let y_label = a.string("yLabel");
+    let left = match y_label {
+        Some(words) => LEFT + text_width(words) + 6.0,
+        None => LEFT,
+    };
     let xs = axis(range(a, "x"), data_range(&series, 0), ticks);
     let ys = axis(range(a, "y"), data_range(&series, 1), ticks);
     let grid = !a.get("grid").is_some_and(|_| !a.flag("grid"));
@@ -125,7 +138,7 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
         let place = Place::at(1.0, 1.0).nudge(0.0, BOTTOM - 19.0).align(Across::End, Down::Top);
         area = area.child(label("x-label".to_owned(), place, words.to_owned(), font, weak));
     }
-    if let Some(words) = a.string("yLabel") {
+    if let Some(words) = y_label {
         let place = Place::at(0.0, 0.0).nudge(-(TICK + 3.0), -TOP + 2.0).align(Across::End, Down::Top);
         area = area.child(label("y-label".to_owned(), place, words.to_owned(), font, weak));
     }
@@ -147,7 +160,7 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
         .w_full()
         .aspect_ratio(aspect)
         .role("img")
-        .child(area.pin(Some(LEFT), Some(TOP), Some(RIGHT), Some(BOTTOM))))
+        .child(area.pin(Some(left), Some(TOP), Some(RIGHT), Some(BOTTOM))))
 }
 
 /// One axis: its range, its label's step, and the values it ticks.
@@ -193,18 +206,49 @@ fn axis(range: Option<[f32; 2]>, data: Option<[f32; 2]>, ticks: usize) -> Axis {
     let n = ticks.max(2) as f32;
     match range {
         Some([min, max]) => {
-            let step = (max - min) / (n - 1.0);
-            Axis { min, max, values: (0..ticks).map(|k| min + step * k as f32).collect(), step }
+            // A range the script named still ticks at a step a textbook would pick (1, 2, 2.5 or 5
+            // times a power of ten), and in whole numbers when its ends are whole numbers: counts
+            // read 0, 2, 4, 6, never 0, 1.2, 2.4.
+            let raw = ((max - min) / (n - 1.0)).max(1e-9);
+            let mut step = nice(raw);
+            if whole(min) && whole(max) {
+                step = step.max(1.0);
+            }
+            let first = (min / step).ceil() * step;
+            let mut values = Vec::new();
+            while values.len() < MAX_TICKS {
+                let value = first + step * values.len() as f32;
+                if value > max + step * 1e-3 {
+                    break;
+                }
+                values.push(value);
+            }
+            if values.len() < 2 {
+                values = vec![min, max];
+                step = max - min;
+            }
+            Axis { min, max, values, step }
         }
         None => {
             let [low, high] = data.unwrap_or([-1.0, 1.0]);
             let (low, high) = if high - low > 1e-6 { (low, high) } else { (low - 1.0, low + 1.0) };
-            let step = nice((high - low) / (n - 1.0));
+            let mut step = nice((high - low) / (n - 1.0));
+            if whole(low) && whole(high) {
+                step = step.max(1.0);
+            }
             let min = (low / step).floor() * step;
             let rounds = ((high - min) / step - 1e-4).ceil().max(n - 1.0);
             Axis { min, max: min + step * rounds, values: (0..ticks).map(|k| min + step * k as f32).collect(), step }
         }
     }
+}
+
+/// Most ticks one axis labels, however the step falls out.
+const MAX_TICKS: usize = 9;
+
+/// Whether `value` is a whole number, as a count or a year is.
+fn whole(value: f32) -> bool {
+    (value - value.round()).abs() < 1e-4
 }
 
 /// The step a textbook axis uses at or above `step`: 1, 2, 2.5 or 5 times a power of ten.

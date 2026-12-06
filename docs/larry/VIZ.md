@@ -35,7 +35,9 @@ All three are reusable primitives, which ARCHITECTURE's contract-surface rule al
   - Each shape takes `stroke`/`fill` tone, `width` in logical px and `dash`.
   - Built on `rune::canvas_with` (rune `el.rs`), which redraws on resize.
 - **`plot`:** axes and data.
-  - `x: [min, max]`, `y: [min, max]` (or `"auto"`), optional `grid`, axis labels and tick count.
+  - `x: [min, max]`, `y: [min, max]` (or `"auto"`), optional `grid`, axis labels and a tick count. Ticks take a
+    textbook step (1, 2, 2.5 or 5 times a power of ten), whole numbers when the domain is whole numbers, so counts read
+    0, 2, 4, 6 and never 0, 1.2, 2.4. A y axis name reserves its own width, so no label draws outside the card.
   - Series: `fn` (a JS function sampled adaptively by the host, at most 512 samples), `points`, `vectors` (origin → tip arrows),
     `area` (fill between a series and 0) and `marker` (one emphasised point with a label).
   - Text uses the app's tokens, ticks in `UI_SMALL` weak ink. It's quiet, in the style of a good textbook figure, not a dashboard.
@@ -57,7 +59,8 @@ never decorative.
 - **Chrome:** none of its own. The visual sits on the reply's column at `content_w()`, with the same quiet surface and radius
   rune uses for Mermaid diagrams (`opencode_ui::style::DIAGRAM_*`), plus a hover-revealed "View source" toggle that shows
   the fence as a code block.
-- **When it fails:** one weak line, "This visual didn't run", plus the error in the source view. Never a red box.
+- **When it fails:** one weak line, "This visual didn't run", and the error under it. The source stays shut until the
+  reader opens it behind the same hover-revealed toggle, so a learner never gets a code dump. Never a red box.
 - **Sandbox:** `opencode_plugin_runtime::inline`'s `sandbox`: the module gets `@rune/ui` and `view` only. No services,
   network, files, timers beyond `ui.now()` or `require` of other modules (a `require` of anything but `@rune/ui` is a check
   error). There's a per-call watchdog (the runtime's 250 ms), a 16 MiB memory cap and the §4 node budget, counted by the

@@ -7,8 +7,9 @@
 //! runtime that hosts the script.
 //!
 //! Chrome is a diagram's: the same quiet surface and radius at the reply's column
-//! (`style::DIAGRAM_*`), a hover-revealed "View source" toggle, and, when it fails, one weak line and
-//! the error in the source view — never a red box.
+//! (`style::DIAGRAM_*`) and a hover-revealed "View source" toggle. When it fails, one weak line and
+//! the error show at once and the source stays behind that toggle — never a red box, and never a
+//! code dump on a learner.
 
 pub mod machine;
 
@@ -68,6 +69,11 @@ pub trait VizHost {
     fn saved(&self, name: &str) -> Option<String>;
     /// The scripts the timeline's fences hold: a script outlives the frame that drew it.
     fn vizzes(&self) -> &Vizzes;
+    /// Whether a fence's source starts open. A learner gets it shut; a demo scene, or a build that
+    /// shows a script off, answers `true` and every card starts as the code it arrived as.
+    fn source_open(&self) -> bool {
+        false
+    }
 }
 
 /// One ```` ```viz ```` fence found in a reply.
@@ -154,7 +160,7 @@ pub fn fence<S: TimelineHost>(s: &S, p: &Pal, scope: &str, line: usize, body: &s
 /// place.
 fn missing<S: TimelineHost>(s: &S, p: &Pal, scope: &str, key: u64, message: String) -> El {
     let state = VizState::Failed { errors: vec![VizError { line: 0, message }] };
-    part::<S>(s, p, scope, key, "", &state, Live::new([0.0; 4]), true)
+    part::<S>(s, p, scope, key, "", &state, Live::new([0.0; 4]), false)
 }
 
 /// The visuals the timeline's fences hold, by fence.
@@ -196,6 +202,7 @@ impl Vizzes {
     #[allow(clippy::too_many_arguments)]
     pub fn frame<S: TimelineHost>(&self, s: &S, p: &Pal, scope: &str, key: u64, source: &str) -> Option<El> {
         let host = s.viz()?;
+        let source_open = host.source_open();
         let mut slots = self.slots.borrow_mut();
         let slot = match slots.entry(key) {
             Entry::Occupied(slot) => slot.into_mut(),
@@ -207,9 +214,9 @@ impl Vizzes {
         };
         slot.seen.set(self.frame.get());
         step(&mut slot.state, VizEvent::Motion(!s.reduced_motion()));
-        // A failure shows its source, so the error reads where the reader looks; the toggle still
-        // opens and shuts it.
-        let open = disclosure::is_open(s, &source_key(key), slot.state.errors().is_some());
+        // The source stays shut until the reader asks for it: a learner gets the reason, and whoever
+        // needs the script is one hover away.
+        let open = disclosure::is_open(s, &source_key(key), source_open);
         let rect = slot.rect.clone();
         Some(part::<S>(s, p, scope, key, source, &slot.state, rect, open))
     }
@@ -296,11 +303,12 @@ fn part<S: TimelineHost>(s: &S, p: &Pal, scope: &str, key: u64, source: &str, st
         // Pinned like a diagram's expand button: quiet over the card's top right, in the flow of
         // nothing, so it never moves what the script drew.
         .child(toggle::<S>(p, key).pin(None, Some(6.0), Some(6.0), None));
+    // The reason always shows, one weak line under the body; the code that caused it only when the
+    // reader opens the source.
+    for error in state.errors().unwrap_or_default() {
+        card = card.child(text(error.to_string()).font(style::UI_SMALL).color(p.faint).w_full());
+    }
     if source_open {
-        // The error belongs with the source that caused it, not in a box of its own.
-        for error in state.errors().unwrap_or_default() {
-            card = card.child(text(error.to_string()).font(style::UI_SMALL).color(p.faint).w_full());
-        }
         card = card.child(source_view::<S>(p, key, source, width));
     }
     card

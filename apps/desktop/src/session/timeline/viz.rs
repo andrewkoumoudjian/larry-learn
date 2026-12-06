@@ -2,7 +2,8 @@
 //! two replies that show one (`docs/larry/VIZ.md` §3).
 //!
 //! `--scene viz` puts a working visual in the fixture session; `--scene viz-fail` one whose module
-//! throws, with its source open, so both halves of the failure path are on screen.
+//! throws, as a learner meets it (the reason, and the source shut); `--scene viz-fail-open` the same
+//! card with the source open, which is what one click away looks like.
 
 use std::rc::Rc;
 
@@ -17,6 +18,8 @@ thread_local! {
     /// The host a window draws its ```` ```viz ```` fences through. A script is an `Rc` of this
     /// thread's VM, so the host lives on the thread that draws the timeline that owns it.
     static HOST: Rc<Host> = Rc::new(Host::default());
+    /// Set by a scene that wants the source view open from the first frame. Learners get it shut.
+    static SOURCES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// [`TimelineHost::viz`](session_view::TimelineHost::viz): one clone of the window's host per fence,
@@ -49,6 +52,10 @@ impl VizHost for Host {
     fn vizzes(&self) -> &Vizzes {
         &self.vizzes
     }
+
+    fn source_open(&self) -> bool {
+        SOURCES.with(|open| open.get())
+    }
 }
 
 /// The compiler's errors, as the timeline draws them.
@@ -79,24 +86,26 @@ impl VizScript for Visual {
 /// The question above both replies.
 const ASK: &str = "Why does the sum of two dice peak at 7?";
 
-/// A working visual: the distribution of a sum of two six-sided dice, as one `ui.plot` figure
-/// (`docs/larry/VIZ.md` §2.1) — an area, its exact points, and the mode marked in the accent.
+/// A working visual: how many ways each sum of two six-sided dice comes up, as one `ui.plot` figure
+/// (`docs/larry/VIZ.md` §2.1) — the exact counts joined by a line, the seven alone in the accent.
+/// No curve is fitted: nothing here draws a shape the dice don't make.
 pub const SHAPE: &str = r#"const ui = require("@rune/ui");
 
-// 2..12, the ways each sum comes up out of 36.
+// Sums 2..12, and the ways each one comes up out of 36: 1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1.
 const WAYS = [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1];
+const POINTS = WAYS.map((ways, i) => [i + 2, ways]);
 
 module.exports = {
   render(view) {
     return ui.plot({
       x: [2, 12],
       y: [0, 6],
-      ticks: 6,
+      ticks: 7,
       xLabel: "sum of two dice",
+      yLabel: "ways",
       series: [
-        { kind: "area", fn: (x) => 6 * Math.exp(-((x - 7) * (x - 7)) / 4.8), fill: "grid" },
-        { kind: "points", points: WAYS.map((ways, i) => [i + 2, ways]), dots: true, stroke: "ink" },
-        { kind: "marker", at: [7, 6], label: "7 is made six ways", stroke: "accent" },
+        { kind: "points", points: POINTS, dots: true, stroke: "ink", width: 1.5 },
+        { kind: "marker", at: [7, 6], label: "six ways", stroke: "accent" },
       ],
     });
   },
@@ -118,7 +127,7 @@ module.exports = {
 /// The working reply: one paragraph, the visual, one line after it.
 pub fn reply() -> String {
     format!(
-        "Because 7 is the sum that the most pairs of faces make: six of the thirty-six.\n\n```viz\n{SHAPE}```\n\nThe dots are the exact ways out of 36; the curve is the shape they make.\n"
+        "Because 7 is the sum that the most pairs of faces make: six of the thirty-six.\n\n```viz\n{SHAPE}```\n\nSeven is made six ways out of 36.\n"
     )
 }
 
@@ -146,6 +155,14 @@ rune_register::register!(crate::scenes::SCENE_LIST: crate::scenes::Scene = [
         }
     }),
     ("viz-fail", |s| {
+        crate::open_scene(s);
+        s.finish_stream();
+        if let crate::Route::Session { id, .. } = (*s.route).clone() {
+            add(s, &id, &broken_reply());
+        }
+    }),
+    ("viz-fail-open", |s| {
+        SOURCES.with(|open| open.set(true));
         crate::open_scene(s);
         s.finish_stream();
         if let crate::Route::Session { id, .. } = (*s.route).clone() {
