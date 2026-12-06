@@ -540,8 +540,28 @@ pub fn since_last_change(subskill: &Subskill) -> Vec<&Evidence> {
         .collect()
 }
 
-/// The spaced-review interval in days for a level: 1, 2, 4, 7, 14, 30.
+/// The fixed spaced-review interval in days for a level: 1, 2, 4, 7, 14, 30.
+///
+/// The pre-FSRS table. Review timing now comes from the memory model ([`crate::memory`]), which
+/// schedules from stability rather than from the level, so this is the fallback for a subskill with
+/// no graded evidence yet and the reader for files written before memory existed; ask a subskill's
+/// [`crate::skillmap::Subskill::memory`], its `retrievability`, or [`crate::skillmap::SkillMap::due`]
+/// instead wherever a memory exists.
 pub fn review_interval(level: u8) -> i64 {
+    legacy_interval(level)
+}
+
+/// The date of the next review for a level, counted from `today`.
+///
+/// The fallback for a subskill with no graded evidence, kept for the tools and views that only know a
+/// subskill's level; once something is graded, `next_review` is a projection of the memory instead
+/// ([`crate::memory::refresh`]).
+pub fn next_review_date(level: u8, today: &str) -> Option<String> {
+    date::add_days(today, legacy_interval(level))
+}
+
+/// The pre-FSRS interval table, used only where the memory model has nothing to say.
+fn legacy_interval(level: u8) -> i64 {
     match level {
         0 => 1,
         1 => 2,
@@ -550,9 +570,4 @@ pub fn review_interval(level: u8) -> i64 {
         4 => 14,
         _ => 30,
     }
-}
-
-/// The date of the next review for a level, counted from `today`.
-pub fn next_review_date(level: u8, today: &str) -> Option<String> {
-    date::add_days(today, review_interval(level))
 }

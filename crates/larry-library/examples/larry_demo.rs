@@ -175,12 +175,10 @@ fn main() -> Result<()> {
         "due reviews today: {}",
         reloaded.due_reviews(&larry_library::date::today()).len()
     );
-    println!(
-        "review intervals 0-5: {:?}",
-        (0..=5)
-            .map(larry_library::review_interval)
-            .collect::<Vec<_>>()
-    );
+    let legacy_intervals = (0..=5)
+        .map(larry_library::review_interval)
+        .collect::<Vec<_>>();
+    println!("review intervals 0-5 (legacy fallback): {legacy_intervals:?}");
     print!("{}", reloaded.render_ascii());
 
     section("shared question types and the learner-safe view");

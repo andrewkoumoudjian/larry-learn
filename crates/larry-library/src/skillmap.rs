@@ -15,6 +15,7 @@ use crate::evidence::{
     self, CHALLENGE_DEFENDED_TAG, Evidence, EvidenceResult, ExplainReason, INTEGRATIVE_TAG,
     LevelChange, REVEALED_TAG, Refusal,
 };
+use crate::memory::{self, Memory};
 
 /// Level names, indexed by level. The doctrine's own wording.
 pub const LEVEL_LABELS: [&str; 6] = [
@@ -32,7 +33,7 @@ pub fn level_label(level: u8) -> &'static str {
 }
 
 /// One subskill of the objective, at the level the evidence supports.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct Subskill {
     /// Stable id inside the map, used by every writer.
     pub id: String,
@@ -60,6 +61,11 @@ pub struct Subskill {
     /// Errors the learner actually made, kept so review can attack them (SOCRATIC.md §3.1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub misconceptions: Vec<Misconception>,
+    /// The FSRS memory state: when this falls due, and how well it is remembered (VISION P2).
+    /// Absent until something is graded, so a §3.1 file still parses; `last_reviewed`/`next_review`
+    /// above are then a projection of it. A cache of `memory::replay(&evidence)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub memory: Option<Memory>,
 }
 
 /// One misconception the learner exposed, and when it was dissolved.
@@ -107,6 +113,7 @@ impl Subskill {
             next_review: None,
             last_level_change: None,
             misconceptions: Vec::new(),
+            memory: None,
         }
     }
 
@@ -119,6 +126,18 @@ impl Subskill {
     /// Whether the subskill has reached `target`.
     pub fn is_mastered(&self, target: u8) -> bool {
         self.level >= target
+    }
+
+    /// The chance the learner still recalls this subskill at `now` (RFC 3339, or `YYYY-MM-DD`).
+    ///
+    /// This is the memory model's answer, not the level's: a level 4 subskill reviewed a month ago
+    /// can sit well under [`memory::DESIRED_RETENTION`] and need another review, while a level 1
+    /// one reviewed yesterday does not. `0.0` when nothing was ever graded.
+    pub fn retrievability(&self, now: &str) -> f64 {
+        match (&self.memory, memory::instant(now)) {
+            (Some(memory), Some(now)) => memory.retrievability(now),
+            _ => 0.0,
+        }
     }
 }
 
@@ -242,7 +261,11 @@ impl SkillMap {
                 .all(|subskill| subskill.is_mastered(self.target_level))
     }
 
-    /// Subskills whose review is due on or before `today`, oldest due first.
+    /// Subskills whose stored `next_review` day has arrived, oldest due first.
+    ///
+    /// The date-granularity view older readers use; [`SkillMap::due`] is the memory model's answer
+    /// and the one a review queue should ask for. `next_review` is a projection of the memory, so
+    /// the two agree on the day unless a subskill has no graded evidence yet.
     pub fn due_reviews(&self, today: &str) -> Vec<&Subskill> {
         let mut due: Vec<&Subskill> = self
             .subskills
@@ -258,9 +281,46 @@ impl SkillMap {
         due
     }
 
+    /// The subskills the memory model says are due at `now`, most overdue first.
+    ///
+    /// `now` is RFC 3339, or a bare `YYYY-MM-DD` for midnight UTC. This is the FSRS queue: a
+    /// subskill falls due when its memory does, and [`Memory::overdue_days`] says how far past that
+    /// moment it is (`0` while it is due today). A subskill with no graded evidence has no memory,
+    /// so it is new rather than late and is never listed. A map written before the memory model
+    /// falls back to its own `next_review` day, so an old file still answers.
+    pub fn due(&self, now: &str) -> Vec<&Subskill> {
+        let Some(now_secs) = memory::instant(now) else {
+            return Vec::new();
+        };
+        let mut rows: Vec<(&Subskill, i64, i64)> = Vec::new();
+        for subskill in &self.subskills {
+            let due_secs = match &subskill.memory {
+                Some(memory) => memory.due_secs(),
+                None => subskill
+                    .next_review
+                    .as_deref()
+                    .and_then(date::parse_ymd)
+                    .map(|day| day * memory::SECS_PER_DAY),
+            };
+            let Some(due_secs) = due_secs.filter(|due| *due <= now_secs) else {
+                continue;
+            };
+            rows.push((
+                subskill,
+                (now_secs - due_secs) / memory::SECS_PER_DAY,
+                due_secs,
+            ));
+        }
+        rows.sort_by(|a, b| b.1.cmp(&a.1).then(a.2.cmp(&b.2)).then(a.0.id.cmp(&b.0.id)));
+        rows.into_iter().map(|(subskill, _, _)| subskill).collect()
+    }
+
     /// Record an attempt and apply the review rule: a failed `review` lowers the level by one.
     ///
-    /// `last_reviewed` becomes today and `next_review` follows the interval for the resulting level.
+    /// The entry is also folded into the subskill's memory ([`memory::refresh`]): a graded entry
+    /// moves the FSRS card and sets the review dates, while a `told` or imported entry leaves memory
+    /// exactly where it was. A subskill with no graded evidence keeps the legacy interval for its
+    /// level until the first check lands.
     pub fn apply_evidence(&mut self, subskill_id: &str, entry: Evidence) -> Result<LevelChange> {
         let today = date::today();
         let subskill = self
@@ -274,14 +334,21 @@ impl SkillMap {
             subskill.last_level_change = Some(entry.at.clone());
         }
         subskill.evidence.push(entry);
-        subskill.last_reviewed = Some(today.clone());
-        subskill.next_review = evidence::next_review_date(subskill.level, &today);
+        memory::refresh(subskill);
+        if subskill.next_review.is_none() {
+            subskill.last_reviewed = Some(today.clone());
+            subskill.next_review = evidence::next_review_date(subskill.level, &today);
+        }
         let to = subskill.level;
         self.updated = date::now_rfc3339();
         Ok(LevelChange { from, to })
     }
 
     /// Raise a subskill to `to`, if the evidence earns it (see [`evidence::can_raise`]).
+    ///
+    /// A raise is a level event, not a memory event: the memory model is untouched (no new evidence
+    /// was recorded), only its date projection is kept in step. A subskill with no memory falls back
+    /// to the legacy interval for its new level.
     pub fn raise(&mut self, subskill_id: &str, to: u8) -> std::result::Result<(), Refusal> {
         let now = date::now_rfc3339();
         let today = date::today();
@@ -291,8 +358,11 @@ impl SkillMap {
         evidence::can_raise(subskill, to)?;
         subskill.level = to;
         subskill.last_level_change = Some(now);
-        subskill.last_reviewed = Some(today.clone());
-        subskill.next_review = evidence::next_review_date(to, &today);
+        memory::refresh(subskill);
+        if subskill.next_review.is_none() {
+            subskill.last_reviewed = Some(today.clone());
+            subskill.next_review = evidence::next_review_date(to, &today);
+        }
         self.updated = date::now_rfc3339();
         Ok(())
     }
@@ -302,7 +372,9 @@ impl SkillMap {
     /// The move chooses the evidence kind; `prompted` is computed by [`evidence::is_spaced`], never
     /// taken from the caller; a challenge that survived the push is tagged `challenge_defended` and
     /// the assessment's integrative problem `integrative`. A failed `review` lowers the level by one,
-    /// and an exposed misconception is logged (SOCRATIC.md §3.1–§3.2).
+    /// and an exposed misconception is logged (SOCRATIC.md §3.1–§3.2). The entry also moves the
+    /// subskill's memory once ([`memory::refresh`]), so the level and the review date are decided
+    /// from the same question.
     pub fn record_grade(
         &mut self,
         question: &Question,
@@ -338,9 +410,13 @@ impl SkillMap {
                 .push(Misconception::new(text, Some(question.question_id.clone())));
         }
         let map_ascii = self.render_ascii();
+        let memory = self
+            .subskill(&question.subskill)
+            .and_then(|subskill| subskill.memory.clone());
         Ok(GradeOutcome {
             evidence: entry,
             level_change,
+            memory,
             map_ascii,
         })
     }
@@ -436,14 +512,16 @@ impl SkillMap {
     }
 }
 
-/// What one graded question did to the map: the evidence as recorded, the level move, and the
-/// re-rendered ASCII map for the tool result and the UI.
+/// What one graded question did to the map: the evidence as recorded, the level move, the memory it
+/// left behind, and the re-rendered ASCII map for the tool result and the UI.
 #[derive(Debug, Clone, PartialEq)]
 pub struct GradeOutcome {
     /// The entry, with its computed `prompted`, its `seq` and its move.
     pub evidence: Evidence,
     /// Level before and after the entry.
     pub level_change: LevelChange,
+    /// The subskill's memory after the entry, absent only when nothing was ever graded.
+    pub memory: Option<Memory>,
     /// The map, re-rendered after the entry.
     pub map_ascii: String,
 }

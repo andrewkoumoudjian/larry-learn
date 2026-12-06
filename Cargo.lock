@@ -1065,8 +1065,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
+ "js-sys",
  "num-traits",
  "serde",
+ "wasm-bindgen",
  "windows-link",
 ]
 
@@ -3263,6 +3265,7 @@ dependencies = [
  "larry-acp",
  "larry-library",
  "opencode-kit",
+ "rune",
  "serde",
  "serde_json",
 ]
@@ -3271,6 +3274,7 @@ dependencies = [
 name = "larry-codemode"
 version = "0.1.0"
 dependencies = [
+ "larry-library",
  "oxc_allocator",
  "oxc_ast",
  "oxc_ast_visit",
@@ -3291,6 +3295,7 @@ dependencies = [
  "model2vec-rs",
  "pdf-extract",
  "pdf-inspector",
+ "png 0.18.1",
  "rusqlite",
  "serde",
  "serde_json",
@@ -3302,6 +3307,7 @@ dependencies = [
 name = "larry-library"
 version = "0.1.0"
 dependencies = [
+ "rs-fsrs",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
@@ -6405,6 +6411,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9da7f59328b09405b181fee1018925fad50f157afb43c0c0f5c522c256dd5907"
 dependencies = [
  "memchr",
+]
+
+[[package]]
+name = "rs-fsrs"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "65a7e7d53c16e720833aa109509f46d4d6cc0c4c820f95b865df72c6118e9124"
+dependencies = [
+ "chrono",
 ]
 
 [[package]]

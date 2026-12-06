@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::course::{self, Course, Feasibility};
 use crate::curriculum::{self, Curriculum};
 use crate::date;
 use crate::error::{Error, Result};
@@ -15,6 +16,7 @@ use crate::graph::{self, Chain, Graph, Proposition};
 use crate::objective::Objective;
 use crate::paths;
 use crate::session::{self, SessionInfo};
+use crate::skillmap::SkillMap;
 use crate::templates;
 
 /// `subject.json`.
@@ -39,6 +41,11 @@ pub struct SubjectMeta {
     /// The objective the subject opens on.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub active_objective: Option<String>,
+    /// The course the subject is taught against (VISION P3): syllabus, exams and deadlines, the
+    /// study budget and the subject's own profile. Absent in a `subject.json` written before the
+    /// course object existed, so those files parse unchanged.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub course: Option<Course>,
 }
 
 fn default_version() -> u32 {
@@ -107,6 +114,7 @@ impl Subject {
             color: pick(&COLORS, slug),
             icon: pick(&ICONS, slug),
             active_objective: None,
+            course: None,
         };
         let subject = Self { dir, meta };
         subject.save()?;
@@ -177,6 +185,36 @@ impl Subject {
     pub fn set_icon(&mut self, icon: &str) -> Result<()> {
         self.meta.icon = icon.to_owned();
         self.save()
+    }
+
+    /// The course, when the subject has one.
+    pub fn course(&self) -> Option<&Course> {
+        self.meta.course.as_ref()
+    }
+
+    /// Set or clear the course and write `subject.json`, checking its dates and budget first.
+    pub fn set_course(&mut self, course: Option<Course>) -> Result<()> {
+        if let Some(course) = course.as_ref() {
+            course.validate()?;
+        }
+        self.meta.course = course;
+        self.save()
+    }
+
+    /// Every deadline's feasibility against the skill maps on disk, when there is a course.
+    ///
+    /// This is [`course::feasibility`] with the subject's objectives filled in; it reads, so nothing
+    /// is written. `None` when the subject has no course.
+    pub fn feasibility(&self, today: &str) -> Result<Option<Feasibility>> {
+        let Some(course) = self.meta.course.as_ref() else {
+            return Ok(None);
+        };
+        let mut maps: Vec<SkillMap> = Vec::new();
+        for objective in self.objectives()? {
+            maps.push(objective.skill_map()?);
+        }
+        let refs: Vec<&SkillMap> = maps.iter().collect();
+        Ok(Some(course::feasibility(course, &refs, today)))
     }
 
     /// Regenerate `AGENTS.md` from the current meta.

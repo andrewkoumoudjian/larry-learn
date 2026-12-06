@@ -20,7 +20,8 @@
 //! `evidence[].tags` (`edge_case`, `challenge_defended`, `integrative`, `revealed`),
 //! `evidence[].question_id`/`seq`/`move`/`reason`, `evidence[].result` (absent on a `told` or
 //! imported entry), `subskills[].last_level_change` (RFC 3339, which defines "after the last level
-//! change" — §3.1 has no field that could mean it), `subskills[].misconceptions`, `ask_seq`, and
+//! change" — §3.1 has no field that could mean it), `subskills[].misconceptions`,
+//! `subskills[].memory` (the FSRS memory state, absent until something is graded), `ask_seq`, and
 //! `objective.json`'s `phase` and `diagnostic_skipped`.
 
 #![forbid(unsafe_code)]
@@ -63,6 +64,7 @@ pub use fingerprint::fingerprint;
 pub use graph::{Chain, Graph, Proposition};
 pub use lesson::LessonRecord;
 pub use library::{Library, LibraryFile};
+pub use memory::{CardState, DESIRED_RETENTION, Memory, ReviewRating, replay};
 pub use objective::{Objective, ObjectiveMeta, ObjectiveStatus};
 pub use phase::{LevelGap, Phase, PhaseEffect, PhaseEvent, PhaseRefusal, step};
 pub use plan::{NodeState, Plan, PlanNode};
@@ -71,3 +73,11 @@ pub use session::SessionInfo;
 pub use skillmap::{GradeOutcome, LEVEL_LABELS, Misconception, SkillMap, Subskill, level_label};
 pub use state::{ImportedState, STATE_HEADER, export_state, import_state, render_state};
 pub use subject::{COLORS, ICONS, SourceRow, Sources, Subject, SubjectMeta};
+pub use course::{
+    CodeMode, Course, CourseMethod, Deadline, DeadlineFeasibility, DeadlineKind, Feasibility,
+    ProviderModel, QuizStyle, Roles, SubjectProfile, Verdict, feasibility,
+};
+pub use sitting::{
+    Sitting, SittingEffect, SittingEvent, SittingMode, SittingOutcome, SittingRecord, SittingState,
+    WrapReason, placement_probe, prereqs_unplaced, warmup,
+};
