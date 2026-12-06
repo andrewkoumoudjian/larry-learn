@@ -53,7 +53,24 @@ pub(super) struct AgentRows {
 pub(super) fn agents(v: &Value) -> AgentRows {
     let mut out = AgentRows::default();
     for row in rows(v) {
+        // §7: OpenCode names no `modes` — its mode is a `configOptions` entry — so an option's own
+        // choices are read first, and they are the agent picker's rows.
+        if is_option(row) {
+            for choice in row["options"].as_array().into_iter().flatten() {
+                let Some(id) = choice["value"].as_str().filter(|id| !id.is_empty()) else { continue };
+                if out.ids.iter().any(|seen| seen == id) {
+                    continue;
+                }
+                out.labels.extend(choice["name"].as_str().filter(|name| !name.is_empty()).map(|name| (id.to_owned(), name.to_owned())));
+                out.notes.extend(choice["description"].as_str().filter(|note| !note.is_empty()).map(|note| (id.to_owned(), note.to_owned())));
+                out.ids.push(id.to_owned());
+            }
+            continue;
+        }
         let Some(id) = row["id"].as_str().filter(|id| !id.is_empty()) else { continue };
+        if out.ids.iter().any(|seen| seen == id) {
+            continue;
+        }
         // OpenCode's `/api/agent` lists subagents and hidden agents too; the picker's is not theirs.
         if row["mode"].as_str() == Some("subagent") || row["hidden"].as_bool() == Some(true) {
             continue;

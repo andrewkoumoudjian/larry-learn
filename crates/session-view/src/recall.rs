@@ -176,7 +176,12 @@ impl Marks {
                 shape: None,
             });
         }
-        let mark = rows.get_mut(key).unwrap();
+        // The mark is there now, from the insert above or an earlier call: no `unwrap` on the way
+        // to it (`clippy::unwrap_used`). A row that lost its mark gets a fresh identity instead of
+        // a panic, which is what a missing mark means to a memoized row anyway.
+        let Some(mark) = rows.get_mut(key) else {
+            return NEXT_MARK_ID.fetch_add(1, Ordering::Relaxed);
+        };
         mark.touched = at;
         if mark.shape != shape { mark.target.set([0.0; 4]); }
         mark.shape = shape;

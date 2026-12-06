@@ -5,12 +5,14 @@
 //! its live and fixture transcripts.
 
 use std::cell::RefCell;
+use std::collections::HashMap;
 
-use opencode_kit::model::{Attachment, Message, Part, Transcript};
+use opencode_kit::model::{Attachment, Message, Part, Pending, Transcript};
 use rune::{Cx, El, Key, KeyEvent, Play, TextEdit, Tx, Waker, col, el};
 use rune_knobs::Knobs;
 
 use crate::composer::attachments::push_unique;
+use crate::pickers::{self, Kind, PickerHost, Pickers, Selection};
 use crate::composer::history::{Entry, PromptHistory, arrow_up};
 use crate::composer::{ComposerHost, dock, is_stop_shortcut_tx, land};
 use crate::arrivals::{Arrivals, Seen};
@@ -40,6 +42,15 @@ pub struct Host {
     pub waker: Option<Waker>,
     pub view: ViewState,
     pub arrivals: Arrivals,
+    /// The dock that stands in the composer's place while a request waits (`dock::face`).
+    pub dock: crate::dock::question::Dock,
+    /// The requests this story's session waits on, as `DockHost::dock_pending` answers them.
+    pub pending: Vec<Pending>,
+    /// The answers each pending request's agent offered, by request id
+    /// (`DockHost::dock_permission_offers`).
+    pub offers: HashMap<String, Vec<String>>,
+    /// The composer's agent, model and effort, so a story can show a picker's lists.
+    pub pickers: Pickers,
 }
 
 impl Default for Host {
@@ -63,6 +74,10 @@ impl Default for Host {
             waker: None,
             view: ViewState::default(),
             arrivals: Arrivals::default(),
+            dock: crate::dock::question::Dock::default(),
+            pending: Vec::new(),
+            offers: HashMap::new(),
+            pickers: Pickers::default(),
         }
     }
 }
@@ -190,6 +205,71 @@ impl ComposerHost for Host {
         }
         false
     }
+    /// The pickers' triggers, so a story can show the agent, model and effort buttons.
+    fn composer_toolbar_items(&self, p: &Pal, _scope: &str, _queues: bool) -> Vec<El> {
+        pickers::view::triggers(self, p)
+    }
+    /// A waiting request takes the composer's place, as it does in the app.
+    fn composer_face(&self, p: &Pal) -> Option<Vec<El>> {
+        crate::dock::face(self, p)
+    }
+    fn composer_face_transition(&self) -> rune::Transition {
+        crate::dock::face_transition(&self.knobs)
+    }
+    fn composer_face_bare(&self) -> bool {
+        crate::dock::bare(self)
+    }
+}
+
+/// A story waits on what [`open_permission`] puts in `pending`, and answers it by dropping it: no
+/// server to reply to, so the dock's own transition is what the frame shows.
+impl crate::dock::DockHost for Host {
+    fn dock(&self) -> &crate::dock::question::Dock {
+        &self.dock
+    }
+    fn dock_mut(&mut self) -> &mut crate::dock::question::Dock {
+        &mut self.dock
+    }
+    fn dock_pending(&self, id: &str) -> Vec<Pending> {
+        self.pending.iter().filter(|p| p.session() == id).cloned().collect()
+    }
+    fn dock_parent(&self, _id: &str) -> Option<String> {
+        None
+    }
+    fn dock_reply_permission(&mut self, id: &str, _decision: &str) {
+        self.pending.retain(|p| p.id() != id);
+    }
+    fn dock_submit_form(&mut self, id: &str) {
+        self.pending.retain(|p| p.id() != id);
+    }
+    fn dock_dismiss_form(&mut self, id: &str) {
+        self.pending.retain(|p| p.id() != id);
+    }
+    fn dock_waiting(&self, id: &str) -> bool {
+        self.pending.iter().any(|p| p.id() == id)
+    }
+    /// The answers a story's request offered, as an ACP agent would have named them
+    /// (`docs/larry/BACKEND_SEAM.md` §3.4); none is the OpenCode HTTP world's.
+    fn dock_permission_offers(&self, id: &str) -> Vec<String> {
+        self.offers.get(id).cloned().unwrap_or_default()
+    }
+}
+
+/// A story's picks live in its own [`Pickers`] and belong to the fixture session: nothing runs
+/// over a server, so no session is ever running with them.
+impl PickerHost for Host {
+    fn pickers(&self) -> &Pickers {
+        &self.pickers
+    }
+    fn pickers_mut(&mut self) -> &mut Pickers {
+        &mut self.pickers
+    }
+    fn picker_scope(&self) -> String {
+        SESSION_ID.to_owned()
+    }
+    fn picker_running(&self) -> Option<Selection> {
+        None
+    }
 }
 
 pub fn setup(s: &mut Host, waker: Waker) {
@@ -254,7 +334,9 @@ pub fn view(s: &Host, cx: &mut Cx<Host>) -> El {
         .padding(16.0)
         .center()
         .child(card)
-        .children(crate::overlays(s, p, cx));
+        .children(crate::overlays(s, p, cx))
+        // The open picker draws over everything, as its own layer in the app does.
+        .children(pickers::view::layer(s, p));
     el().key("zoom")
         .w_full()
         .h_full()
@@ -297,6 +379,52 @@ pub fn open_diagram_story(s: &mut Host, tx: &mut Play<Host>) {
     tx.after(0.4, |s, tx| {
         crate::diagram::open_source(s, DIAGRAM_SRC, tx);
     });
+}
+
+/// The permission dock where the composer was, waiting on one request that offered two answers —
+/// an agent that named `allow_once` and `reject_once` and nothing else. Dropping the offers shows
+/// the OpenCode HTTP world instead, with its three buttons (Allow always hidden, nothing to save).
+pub fn open_permission(s: &mut Host) {
+    s.reload(false);
+    s.show_composer = true;
+    s.edit = TextEdit::new("");
+    let offers: Vec<String> = PERMISSION_OFFERS.iter().map(|kind| (*kind).to_owned()).collect();
+    s.offers.clear();
+    s.offers.insert(PERMISSION_REQUEST.to_owned(), offers.clone());
+    s.pending = vec![Pending::Permission {
+        id: PERMISSION_REQUEST.to_owned(),
+        session: SESSION_ID.to_owned(),
+        action: "edit".to_owned(),
+        resources: vec!["crates/session-view/src/pickers/worlds.rs".to_owned()],
+        message: "Edit crates/session-view/src/pickers/worlds.rs".to_owned(),
+        input: vec!["filePath: crates/session-view/src/pickers/worlds.rs".to_owned()],
+        can_save: false,
+        required: true,
+        options: offers,
+    }];
+}
+
+/// The agent picker over a configOptions-only answer: an ACP agent that names no
+/// `availableModes` and offers its modes as one `select`, so the rows are that option's choices —
+/// each with the name and the line its own world gave it (`docs/larry/BACKEND_SEAM.md` §7).
+pub fn open_agent_picker(s: &mut Host) {
+    s.reload(false);
+    s.show_composer = true;
+    s.edit = TextEdit::new("");
+    s.pickers.load_agents(&serde_json::json!({
+        "data": [{
+            "id": "mode",
+            "name": "Session Mode",
+            "category": "mode",
+            "type": "select",
+            "currentValue": "build",
+            "options": [
+                { "value": "build", "name": "Build", "description": "Reads and writes files" },
+                { "value": "plan", "name": "Plan", "description": "Reads and plans; writes nothing" },
+            ],
+        }],
+    }));
+    s.open_picker(Kind::Agent);
 }
 
 pub fn open_composer_story(s: &mut Host, _tx: &mut Play<Host>) {
@@ -352,6 +480,13 @@ pub fn open_motion(s: &mut Host, tx: &mut Play<Host>) {
 
 pub type Scene = (&'static str, fn(&mut Host));
 
+/// The ACP request the permission story waits on.
+pub const PERMISSION_REQUEST: &str = "per_acp_story_1";
+
+/// The answers that request offered, in the agent's own words: Allow once and Deny, so the dock
+/// draws two buttons rather than its three (`docs/larry/BACKEND_SEAM.md` §3.4).
+pub const PERMISSION_OFFERS: [&str; 2] = ["allow_once", "reject_once"];
+
 pub const SCENES: &[Scene] = &[
     ("read-only", |s| s.reload(false)),
     ("composer", |s| s.open_composer()),
@@ -360,6 +495,8 @@ pub const SCENES: &[Scene] = &[
     ("Session view/Composer", |s| s.open_composer()),
     ("Session view/Scroll bar", |s| s.reload(false)),
     ("Session view/Diagram", |s| s.reload(false)),
+    ("Session view/Permission", open_permission),
+    ("Session view/Agent picker", open_agent_picker),
 ];
 
 fn arg(flag: &str) -> Option<String> {

@@ -84,18 +84,33 @@ pub fn view<S: PickerHost>(s: &S, p: &Pal) -> Option<El> {
         let check = icon(&ic::CHECK, pop::SLOT).color(p.icon);
         let indicator = row().key("indicator").size(pop::SLOT, pop::SLOT).center().children(is_checked.then_some(check));
         let key = flyout.to_owned();
-        list = list.child(item::<S>(p, lit, &id, "menuitemradio", Some(is_checked), &label, indicator, move |s: &mut S, tx: &mut Tx| s.choose_effort(&key, &effort, tx)));
+        list = list.child(item::<S, _>(
+            p,
+            lit,
+            Row { id: &id, role: "menuitemradio", checked: Some(is_checked), label: &label, end: indicator, press: move |s: &mut S, tx: &mut Tx| s.choose_effort(&key, &effort, tx) },
+        ));
     }
     list = list.child(separator(p, "effort-separator"));
     let favorite = if pk.prefs.is_favorite(flyout) { opencode_i18n::t!("dialog.model.unfavorite") } else { opencode_i18n::t!("dialog.model.favorite") };
     let key = flyout.to_owned();
     let fav_lit = lit == Some("effort-favorite");
-    list = list.child(item::<S>(p, lit, "effort-favorite", "menuitem", None, favorite, keycaps(p, fav_lit), move |s: &mut S, tx: &mut Tx| {
-        tx.instant();
-        // The row moves between Favorites and its group, so the flyout would be left beside nothing.
-        s.toggle_favorite(&key, true);
-        s.model_flyout_dismissed(tx);
-    }));
+    list = list.child(item::<S, _>(
+        p,
+        lit,
+        Row {
+            id: "effort-favorite",
+            role: "menuitem",
+            checked: None,
+            label: favorite,
+            end: keycaps(p, fav_lit),
+            press: move |s: &mut S, tx: &mut Tx| {
+                tx.instant();
+                // The row moves between Favorites and its group, so the flyout would be left beside nothing.
+                s.toggle_favorite(&key, true);
+                s.model_flyout_dismissed(tx);
+            },
+        },
+    ));
     list = list.child(separator(p, "details-separator"));
     list = list.child(details(p, &model.group, pk.catalog.limits.get(&model.key).copied().unwrap_or(0), &model.inputs, model.tools));
     let menu = super::hover::flyout::<S>(pop::surface::<S>(p, MENU, "effort-flyout", opencode_i18n::t!("ui.promptInput.chooseVariant")).w(W).child(list));
@@ -134,18 +149,24 @@ fn slide_inward_dx() -> Option<f32> {
     (dx.abs() >= 0.5).then_some(dx)
 }
 
-/// A `menu-v2-item` (`menu.css:35-161`): 28 pt, 12 pt before its words and 6 after, 4 pt
-/// corners, on the hover overlay while the pointer is on it, inside the flyout's 2 pt inset.
-fn item<S: PickerHost>(
-    p: &Pal,
-    lit: Option<&str>,
-    id: &str,
+/// One row of the flyout, before it is placed: an effort, or Favorite, with what the row says and
+/// what pressing it does.
+struct Row<'a, F> {
+    /// Its key, and the key of the inset around it.
+    id: &'a str,
     role: &'static str,
     checked: Option<bool>,
-    label: &str,
+    label: &'a str,
+    /// Trailing content: the check that marks the effort in use, or Favorite's keys.
     end: El,
-    press: impl Fn(&mut S, &mut Tx) + 'static,
-) -> El {
+    press: F,
+}
+
+/// A `menu-v2-item` (`menu.css:35-161`): 28 pt, 12 pt before its words and 6 after, 4 pt
+/// corners, on the hover overlay while the pointer is on it, inside the flyout's 2 pt inset. `lit`
+/// is the option the flyout lights, beside the row's own key.
+fn item<S: PickerHost, F: Fn(&mut S, &mut Tx) + 'static>(p: &Pal, lit: Option<&str>, spec: Row<'_, F>) -> El {
+    let Row { id, role, checked, label, end, press } = spec;
     let option = id.to_owned();
     let lit = lit == Some(id);
     let mut r = row().key(id.to_owned()).role(role).label(label.to_owned()).h(MENU.row_h).w_full().pl(MENU.pad_l).pr(MENU.pad_r).gap(8.0).center_y().radius(MENU.row_radius)

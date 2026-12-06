@@ -214,7 +214,10 @@ pub fn triggers<S: PickerHost>(s: &S, p: &Pal) -> Vec<El> {
     let model = selected.model;
     let mut out = Vec::new();
     if s.picker_show_agent() {
-        out.push(trigger(s, p, Kind::Agent, &capitalize(&selected.agent), p.muted, true));
+        // Its own name, where the world names one: an ACP mode is "Design curriculum", not
+        // "Design_curriculum" (`PickerCatalog::agent_label`).
+        let agent = s.pickers().catalog.agent_label(&selected.agent);
+        out.push(trigger(s, p, Kind::Agent, &agent, p.muted, true));
     }
     let name = s.pickers().composer_model_name(&model);
     let provider = s.pickers().provider_label(&model);

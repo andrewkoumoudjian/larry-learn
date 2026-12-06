@@ -9,6 +9,11 @@ pub enum Pending {
     /// `key: value` lines, when the request carries them (`metadata.input`, an MCP tool's).
     /// `can_save` reflects a non-empty `save` list (`session-permission-dock.tsx:55`), and
     /// `required` reflects `metadata.required === true` (`opencode#67687`).
+    ///
+    /// `options` is what an ACP agent offered, in ACP's own words and its own order — `allow_once`,
+    /// `allow_always`, `reject_once`, `reject_always` — because such an agent may offer a
+    /// different set than the dock's three answers (`docs/larry/BACKEND_SEAM.md` §3.4). It is
+    /// empty for the OpenCode HTTP world, which names none.
     Permission {
         id: String,
         session: String,
@@ -18,6 +23,7 @@ pub enum Pending {
         input: Vec<String>,
         can_save: bool,
         required: bool,
+        options: Vec<String>,
     },
     /// A form, such as the question tool's or a global MCP elicitation (`session == "global"`).
     /// `directory` preserves `eventLocation.directory` (or the queried `GET /api/form` directory)
@@ -94,6 +100,14 @@ pub fn parse_permission(v: &Value) -> Option<Pending> {
             .collect(),
         can_save: v["save"].as_array().is_some_and(|a| !a.is_empty()),
         required: v["metadata"]["required"].as_bool() == Some(true),
+        // An ACP-backed answer names the options it offered; the HTTP world's carries none, and
+        // the dock then draws its own three (§3.4).
+        options: v["options"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|kind| kind.as_str().map(str::to_owned))
+            .collect(),
     })
 }
 
