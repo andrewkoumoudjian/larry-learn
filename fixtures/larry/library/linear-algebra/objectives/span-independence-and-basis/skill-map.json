@@ -89,6 +89,7 @@
       "last_reviewed": "2026-11-03",
       "next_review": "2026-11-07",
       "last_level_change": "2026-11-15T18:56:00Z",
+      "last_level_change_seq": 19,
       "memory": {
         "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
@@ -210,6 +211,7 @@
       "last_reviewed": "2026-12-02",
       "next_review": "2026-12-02",
       "last_level_change": "2026-12-02T19:05:00Z",
+      "last_level_change_seq": 30,
       "misconceptions": [
         {
           "text": "a nonzero solution of c1 v1 + c2 v2 = 0 is the error, not the answer",
@@ -380,6 +382,7 @@
       "last_reviewed": "2026-12-05",
       "next_review": "2026-12-05",
       "last_level_change": "2026-12-05T04:48:00Z",
+      "last_level_change_seq": 39,
       "misconceptions": [
         {
           "text": "a set that spans is a basis, because spanning is the only condition",
@@ -457,6 +460,7 @@
       "last_reviewed": "2026-11-12",
       "next_review": "2026-11-12",
       "last_level_change": "2026-11-20T18:41:00Z",
+      "last_level_change_seq": 23,
       "memory": {
         "stability": 3.1262,
         "difficulty": 5.314577829570867,
@@ -520,6 +524,7 @@
       "last_reviewed": "2026-11-22",
       "next_review": "2026-11-22",
       "last_level_change": "2026-11-25T18:53:00Z",
+      "last_level_change_seq": 27,
       "memory": {
         "stability": 3.1262,
         "difficulty": 5.314577829570867,
@@ -561,6 +566,7 @@
       "last_reviewed": "2026-11-28",
       "next_review": "2026-11-28",
       "last_level_change": "2026-11-28T19:26:00Z",
+      "last_level_change_seq": 29,
       "memory": {
         "stability": 3.1262,
         "difficulty": 5.314577829570867,

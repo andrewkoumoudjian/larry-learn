@@ -28,6 +28,16 @@ impl SkillMap {
         now: &str,
     ) -> Result<LevelChange> {
         let today = day_of(now);
+        let previous = self
+            .subskill(subskill_id)
+            .and_then(|subskill| subskill.last_level_change_seq)
+            .unwrap_or(0);
+        let change_seq = Some(
+            entry
+                .seq
+                .unwrap_or_else(|| met_seq(self))
+                .max(previous),
+        );
         let subskill = self
             .subskill_mut(subskill_id)
             .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
@@ -37,6 +47,7 @@ impl SkillMap {
         if lowers {
             subskill.level = subskill.level.saturating_sub(1);
             subskill.last_level_change = Some(entry.at.clone());
+            subskill.last_level_change_seq = change_seq;
         }
         subskill.evidence.push(entry);
         memory::refresh(subskill);
@@ -62,6 +73,7 @@ impl SkillMap {
         if level > 5 {
             return Err(Error::Invalid(format!("level {level} is outside 0-5")));
         }
+        let edge = met_seq(self);
         let subskill = self
             .subskill_mut(subskill_id)
             .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
@@ -92,6 +104,7 @@ impl SkillMap {
         entry.session = session.map(str::to_owned);
         subskill.level = level;
         subskill.last_level_change = Some(entry.at.clone());
+        subskill.last_level_change_seq = Some(edge);
         subskill.evidence.push(entry.clone());
         memory::refresh(subskill);
         if subskill.next_review.is_none() {
@@ -114,12 +127,14 @@ impl SkillMap {
         now: &str,
     ) -> std::result::Result<(), Refusal> {
         let today = day_of(now);
+        let edge = met_seq(self);
         let subskill = self
             .subskill_mut(subskill_id)
             .ok_or_else(|| Refusal::UnknownSubskill(subskill_id.to_owned()))?;
         evidence::can_raise(subskill, to)?;
         subskill.level = to;
         subskill.last_level_change = Some(now.to_owned());
+        subskill.last_level_change_seq = Some(edge);
         memory::refresh(subskill);
         if subskill.next_review.is_none() {
             subskill.last_reviewed = Some(today.clone());
@@ -287,6 +302,24 @@ impl SkillMap {
         self.updated = now.to_owned();
         Ok(())
     }
+}
+
+/// The newest question the learner has met: the objective's counter, or the newest `seq` in the
+/// trail, whichever is further along.
+///
+/// The counter is the honest answer for a library-written history ([`crate::SkillMap::next_seq`]
+/// hands out every question). The trail keeps a caller that builds its evidence by hand — a fixture,
+/// an import, a replay — from opening the window by forgetting to advance the counter: a level
+/// change still lands after everything already recorded.
+fn met_seq(map: &SkillMap) -> u64 {
+    let trail = map
+        .subskills
+        .iter()
+        .flat_map(|subskill| &subskill.evidence)
+        .filter_map(|entry| entry.seq)
+        .max()
+        .unwrap_or(0);
+    map.ask_seq.max(trail)
 }
 
 /// `YYYY-MM-DD` for an RFC 3339 instant: the day-granular dates a review schedule is kept in.

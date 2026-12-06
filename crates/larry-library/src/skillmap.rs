@@ -55,6 +55,17 @@ pub struct Subskill {
     /// level change"; the value stays absent in a file that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_level_change: Option<String>,
+    /// The `ask_seq` the level change happened at, which is the exact window edge
+    /// ([`crate::evidence::since_last_change`]).
+    ///
+    /// RFC 3339 here is whole seconds, so a pass graded in the same second as the change compares
+    /// equal to `last_level_change` and would sit inside the next level's window. A question's `seq`
+    /// has no such tie: evidence counts only when its own `seq` is strictly greater. Written by every
+    /// level change ([`SkillMap::place`], [`SkillMap::raise`], a failed review in
+    /// [`SkillMap::record_grade`]); absent in a file that predates it, which falls back to the
+    /// timestamp.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_level_change_seq: Option<u64>,
     /// Errors the learner actually made, kept so review can attack them (SOCRATIC.md §3.1).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub misconceptions: Vec<Misconception>,
@@ -126,6 +137,7 @@ impl Subskill {
             last_reviewed: None,
             next_review: None,
             last_level_change: None,
+            last_level_change_seq: None,
             misconceptions: Vec::new(),
             memory: None,
         }

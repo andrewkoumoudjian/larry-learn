@@ -336,6 +336,6 @@ fn refusal_tail(refusal: &Refusal) -> String {
         Refusal::OneStepAtATime { from, .. } => {
             format!(" Earn level {} first, with fresh evidence for that step", from + 1)
         }
-        _ => " Keep checking with learn_grade — a pass needs a distinct question id and one answered cold (not right after an explanation) — then retry".to_owned(),
+        _ => " Keep checking with learn_grade — a pass needs a distinct question id and one answered cold (not right after an explanation), and diagnostic probes never count because they place the learner rather than prove the level — then retry".to_owned(),
     }
 }

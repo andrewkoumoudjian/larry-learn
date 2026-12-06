@@ -570,9 +570,22 @@ fn distinct_checks(passes: &[&Evidence]) -> usize {
 
 /// The evidence recorded after the subskill's last level change.
 ///
-/// When an entry has no readable timestamp it counts as recent: dropping it would silently deny a
-/// pass the tutor did record.
+/// The window is the question stream whenever the file records it
+/// ([`crate::skillmap::Subskill::last_level_change_seq`]): an entry counts only if its own `seq` is
+/// strictly greater, because the timestamp beside it is whole seconds and a pass graded in the same
+/// second as the change would otherwise still earn the next level. An entry with no `seq` cannot be
+/// placed after the change, so it is outside the window; a file written before the seq was recorded
+/// falls back to the timestamp, where an entry at or after the instant counts (and one with no
+/// readable timestamp counts as recent, since dropping it would silently deny a pass the tutor did
+/// record).
 pub fn since_last_change(subskill: &Subskill) -> Vec<&Evidence> {
+    if let Some(changed_seq) = subskill.last_level_change_seq {
+        return subskill
+            .evidence
+            .iter()
+            .filter(|entry| entry.seq.is_some_and(|seq| seq > changed_seq))
+            .collect();
+    }
     let Some(changed_at) = subskill
         .last_level_change
         .as_deref()

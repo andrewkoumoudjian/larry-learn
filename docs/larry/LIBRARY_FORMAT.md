@@ -295,6 +295,7 @@ Everything hangs off a subskill id: evidence, memory, plan nodes, problems, grap
       "last_reviewed": "2026-11-03",
       "next_review": "2026-11-07",
       "last_level_change": "2026-11-15T18:56:00Z",
+      "last_level_change_seq": 31,
       "misconceptions": [],
       "memory": {
         "stability": 4.35,
@@ -335,7 +336,8 @@ levels move only through `raise` (which enforces §9.3) or a failed review.
 | `evidence` | array | oldest first; §9.2 |
 | `last_reviewed` | `YYYY-MM-DD`? | a projection of `memory`, not an independent schedule |
 | `next_review` | `YYYY-MM-DD`? | the same; the legacy 1/2/4/7/14/30-day fallback fills it until a first graded check |
-| `last_level_change` | RFC 3339? | **added after PLAN §3.1**: without it "evidence since the last level change" cannot mean anything. Only evidence at or after this instant can earn the next level |
+| `last_level_change` | RFC 3339? | **added after PLAN §3.1**: without it "evidence since the last level change" cannot mean anything. The fallback window edge for a file that predates `last_level_change_seq` |
+| `last_level_change_seq` | u64? | **added after PLAN §3.1**: the `ask_seq` the level change happened at, and the window edge when present. RFC 3339 is whole seconds, so a pass graded in the same second as the change would compare equal to `last_level_change` and still earn the next level; a `seq` has no such tie. Written by every level change (`place`, `raise`, a failed `review`, and a failed assessment run's lowering); a file without it falls back to the timestamp |
 | `misconceptions` | array | §9.4 |
 | `memory` | object? | §9.5; absent until something is graded |
 
@@ -369,8 +371,10 @@ evidence) falls back to its stored flag.
 
 ### 9.3 The level rules (`evidence::can_raise`)
 
-A raise from L to L+1 — always one step, never two — requires, among worth-passing evidence **at or
-after `last_level_change`**:
+A raise from L to L+1 — always one step, never two — requires, among worth-passing evidence **after
+the last level change**: with `last_level_change_seq` present, an entry counts only when its own `seq`
+is strictly greater (so the same-second tie cannot let a pass through), and an entry with no `seq` is
+outside the window; without it, an entry at or after `last_level_change` counts:
 
 1. at least two `pass` entries with **distinct `question_id`s** (the same question asked twice is one
    check);

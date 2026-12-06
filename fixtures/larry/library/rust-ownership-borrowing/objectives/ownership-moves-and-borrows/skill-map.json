@@ -81,6 +81,7 @@
       "last_reviewed": "2026-12-03",
       "next_review": "2026-12-07",
       "last_level_change": "2026-11-19T19:13:00Z",
+      "last_level_change_seq": 12,
       "memory": {
         "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
@@ -155,6 +156,7 @@
       "last_reviewed": "2026-12-03",
       "next_review": "2026-12-07",
       "last_level_change": "2026-11-21T18:46:00Z",
+      "last_level_change_seq": 14,
       "memory": {
         "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
@@ -240,6 +242,7 @@
       "last_reviewed": "2026-12-04",
       "next_review": "2026-12-04",
       "last_level_change": "2026-12-04T19:00:00Z",
+      "last_level_change_seq": 29,
       "misconceptions": [
         {
           "text": "a returned reference inherits the lifetime of the only argument that is a reference",
@@ -346,6 +349,7 @@
       "last_reviewed": "2026-12-03",
       "next_review": "2026-12-07",
       "last_level_change": "2026-11-30T18:51:00Z",
+      "last_level_change_seq": 22,
       "memory": {
         "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,
@@ -420,6 +424,7 @@
       "last_reviewed": "2026-12-03",
       "next_review": "2026-12-07",
       "last_level_change": "2026-11-28T19:16:00Z",
+      "last_level_change_seq": 20,
       "memory": {
         "stability": 4.350979488306093,
         "difficulty": 5.267035550345074,

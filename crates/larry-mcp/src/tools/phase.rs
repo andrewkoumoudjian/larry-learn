@@ -109,9 +109,13 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
                 }));
             }
             PhaseEffect::LowerLevel { subskill, from, to } => {
+                // A lowering is a level change like any other: it moves the window edge, seq included,
+                // so the answers that failed the run cannot earn the level back.
+                let ask_seq = map.ask_seq;
                 if let Some(entry) = map.subskill_mut(subskill) {
                     entry.level = *to;
                     entry.last_level_change = Some(larry_library::date::now_rfc3339());
+                    entry.last_level_change_seq = Some(ask_seq);
                     entry.next_review = larry_library::evidence::next_review_date(*to, &today);
                     lowered.push((subskill.clone(), *from, *to));
                     applied.push(json!({
