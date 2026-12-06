@@ -327,7 +327,7 @@ whatever URLs a learner clicks.
 | --- | --- |
 | `apps/desktop/src/workspace/lifecycle/launch/boot.rs` | `PRODUCT_NAME = "Larry Learn"`, `PRODUCT_ID = "dev.larrylearn.app"`; `window_title()` returns the name; `--version` prints `larry-learn <version> (<channel>)`; `rune::set_app_id(PRODUCT_ID)` |
 | `apps/desktop/src/workspace/lifecycle/launch/mod.rs` | re-exports `PRODUCT_NAME`, `PRODUCT_ID` |
-| `apps/desktop/src/shell/view/draft.rs` | `wordmark()` now returns `larry_mark::mark(p, width)`: OpenCode's 234×42 block logo is replaced by the app's cat drawn as a cell grid (§9), centred in the logo's box at the same 16 % ink. The logo's Easter egg stays compiled but nothing carries its grip |
+| `apps/desktop/src/shell/view/draft.rs` | `wordmark()` now returns `larry_mark::mark(p, width)`: OpenCode's 234×42 block logo is replaced by the app's cat reading a book, drawn as a hand-laid cell grid (§9), centred in the logo's box in the wordmark's own stem ink at five steps of it (dark panel 0.26 to 0.74 of the stem, light 0.88 to 0.30). The logo's Easter egg stays compiled but nothing carries its grip |
 | `apps/desktop/src/shell/view/settings_window.rs` | the popped-out Settings title is `Settings · Larry Learn` |
 | `apps/desktop/src/plugin_host/services/diag.rs`, `plugin_host/aux_windows/host.rs`, `workspace/system/export_logs.rs` | exported manifest/aux-window/manifest names use `PRODUCT_NAME` |
 | `apps/desktop/src/shell/perf/export.rs` | the perf export's `app` id is `larry-learn` |
@@ -416,19 +416,36 @@ macOS icon gets a real shadow from the same grid Apple's own icons use.
 ### The mark in the app
 
 The same cat stands where the new-session page used to draw a text wordmark, and the Library home
-draws it above its page. It is not an image at runtime: `apps/desktop/src/shell/view/larry_mark.rs`
-holds a 56 × 55 grid of shade cells (one character per cell, `1` faintest to `4` strongest) and
-`mark()` paints each run of equal shades as one rect in the wordmark's own ink at 16 %, so it needs
-no asset, decodes nothing at startup and stays crisp at any window size. Regenerate the grid from
-the icon source when the art changes:
+draws it above its page. It is not an image at runtime: `crates/opencode-ui/src/larry_mark.rs` holds
+a 25 × 24 grid of shade cells (one character per cell, `1` the darkest fur to `5` the pages) and
+`mark()` paints each run of one shade as a single rect, so it needs no asset, decodes nothing at
+startup and stays crisp at any window size.
+
+The grid is drawn by hand, not sampled from the icon. The icon is a shaded render with no lattice of
+its own — the autocorrelation of its edge profiles has no period, its silhouette's stair-steps run
+from 3 to 50 source pixels, and the reconstruction error of a block average rises monotonically with
+block size — so reading it automatically at 25 cells gives a smudge, however carefully the plate and
+the pages are separated. The icon is the reference; the grid is the drawing: two ear triangles 12
+cells apart, a rounded head, a lit rim one cell down the left side, two-cell eye slits on the head's
+axis, a one-cell muzzle, and below it an open book whose pages rise at their outer corners, split by
+a one-cell gutter, over a page-edge line and a two-cell cover.
+
+The five levels are steps of the wordmark's own stem ink, and the order turns over with the
+appearance, because the ink is one colour and the panel is not: on the dark panel the fur takes the
+least of it and the pages the most (`DARK`, 0.26 / 0.34 / 0.44 / 0.58 / 0.74 of the stem), on the
+light panel the fur takes the most (`LIGHT`, 0.88 / 0.72 / 0.55 / 0.38 / 0.30). Either way the mark
+is a dark cat on light pages, quiet enough to sit behind the composer and still legible at a glance.
+Regenerate the Rust from the grid the script holds:
 
 ```sh
 npm install --prefix target/brand pngjs && node scripts/brand/mark.mjs
-node scripts/brand/mark.mjs --preview   # also writes target/larry-shots/mark-flat-{dark,light}.png
+node scripts/brand/mark.mjs --preview   # also writes target/larry-shots/mark-vs-icon.png
 ```
 
-`--dump` prints the grid and the tone histogram and writes nothing. `target/larry-shots/new-session.png`
-(`--scene draft`) is the headless proof that it lands where the wordmark was.
+`--preview` puts the icon at the mark's size beside the drawing in both appearances, so the read can
+be judged without a build. `--dump` prints the grid and the shade histogram and writes nothing.
+`target/larry-shots/new-session.png` (`--scene draft`) is the headless proof that it lands where the
+wordmark was.
 
 ---
 
