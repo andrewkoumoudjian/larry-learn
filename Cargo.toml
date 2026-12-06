@@ -65,6 +65,10 @@ members = [
     "crates/update-delta",
     "crates/ureq-web",
     "crates/win-install",
+    "crates/larry-library",
+    "crates/larry-acp",
+    "crates/larry-mcp",
+    "crates/larry-pedagogy",
 ]
 exclude = ["apps/browser-engine", "apps/office-engine", "crates/office-preview"]
 

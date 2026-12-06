@@ -11,43 +11,47 @@ doctrine into the app (skill map, strict evidence, spaced review, mastery).
 Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learnharness`, `codex-learn`,
 `opencode-rune`, `rune`, `rune.recipes`, `socratic-SKILL.md`).
 
-## 1. Architecture (decided)
+## 1. Architecture (decided, revised: ACP)
 
 ```
 ┌──────────────────────── Larry Learn desktop (Rust, Rune) ────────────────────────┐
-│ opencode-rune shell (verbatim, rebranded)                                        │
+│ opencode-rune interface, copied wholesale, then modified freely and rebranded    │
 │   session timeline · composer · question/permission docks · panels · settings    │
-│ + Larry features: Library home · Subject dashboard · Lesson panel · Skill map    │
-│   · Curriculum map · Knowledge graph · Learn-tool renderers · New-session modes  │
-│ + crates/larry-library  (pure Rust: library/subject/objective files, read model) │
-└───────────────┬──────────────────────────────────────────────────────────────────┘
-                │ HTTP/SSE (existing opencode client, unchanged)
-┌───────────────▼──────────────── opencode sidecar (spawned by the app) ───────────┐
-│ OPENCODE_CONFIG_DIR = <app data>/pack/<version>   ← the Larry "learning pack"     │
-│   agents: teacher (primary), prober, practitioner, socratic, curriculum-designer, │
-│           lesson-researcher, source-indexer, graph-extractor                      │
-│   skills: teach, socratic-tutor, curriculum, curriculum-designer,                 │
-│           curriculum-sources, practice                                            │
-│   commands: /teach /drill /practice /placement /design-curriculum /progress ...   │
-│   plugin tools: learn_* (evidence-gated skill map, plan DAG, lessons, graph ...)  │
-│   cwd = the subject directory (an opencode "project")                             │
+│ + Larry views: Library home · Subject dashboard · Lesson panel · Skill map ·     │
+│   Curriculum map · Knowledge graph · learn-tool renderers · mode picker          │
+├──────────────────────────────────────────────────────────────────────────────────┤
+│ Backend seam: the opencode-server client is replaced or abstracted by an ACP backend │
+│ crates/larry-acp       ACP client (JSON-RPC over stdio to an agent subprocess)    │
+│ crates/larry-mcp       in-app MCP server (learn_* tools, learn_ask blocks on UI)  │
+│ crates/larry-pedagogy  embedded doctrine + per-mode prompts + AGENTS.md template  │
+│ crates/larry-library   the §3 files on disk: read model and atomic writers        │
+└──────────────┬───────────────────────────────────────────────────────────────────┘
+               │ ACP (stdio): initialize · session/new{cwd, mcpServers:[larry]} · session/prompt
+┌──────────────▼──────────── any ACP agent = "agent provider" (like t3code) ───────┐
+│ opencode (`opencode acp`) · Claude Code (claude-code-acp) · Codex (codex-acp) ·   │
+│ Gemini CLI (--experimental-acp) · Mistral Vibe · … ; cwd = the subject directory  │
 └───────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-* **Agent runtime = opencode**, not a reimplementation of LearnHarness's Pi runtime. We get
-  providers, tools, subagents, MCP, compaction, permissions and the built-in `question` tool for free.
-  LearnHarness's quiz/probe/recall docks map onto opencode's `question` tool, which opencode-rune
-  already renders and answers.
-* **The pedagogy lives in the pack** (`pack/`, plain Markdown + one TypeScript opencode plugin). The
-  desktop app embeds it and extracts it to `<app data>/pack/<version>/`, then spawns its own sidecar
-  with `OPENCODE_CONFIG_DIR` pointing there. This keeps the user's normal opencode config untouched.
-* **Persistent learning state is plain files in the subject directory** (see §3). The agents write them
-  through the `learn_*` tools, and the app reads them through `crates/larry-library` and re-renders when
-  they change. No database.
-* **The UI is the opencode-rune shell plus Larry layers.** Follow opencode-rune's progressive disclosure:
-  Psychoscript JS plugins in `plugins/` first, then Rust `features/larry-*` crates, with
-  `crates/larry-library` underneath. Existing opencode-rune conventions apply: no automated tests,
-  ≤800-line files, `scripts/guardrails.sh`, and no cross-feature dependencies.
+* **Agent providers via ACP.** Larry is an ACP *client*, the same model t3code uses. opencode is one
+  provider among several. The user picks a provider and model per session. Providers bring their own
+  auth, models, file tools, compaction and subagents.
+* **The pedagogy is Larry's, not the provider's.** It is injected three ways, each provider-agnostic:
+  (1) the generated `AGENTS.md` in the subject dir (most agents read it); (2) a mode preamble
+  (Learn/Drill/Practice/Placement/Design/Ask) prepended to the first prompt of each session, from
+  `larry-pedagogy`; (3) the `larry` MCP server, passed in `session/new.mcpServers`, whose `learn_*` tools
+  carry the rules. The strict level rules live in the tool, so they hold under any model.
+* **Questions to the learner** use `learn_ask`, an MCP tool served by the app. The call blocks until the
+  learner answers in Larry's question dock (multiple choice, free recall, confidence, thinking field), which
+  is LearnHarness's question mechanic. ACP `session/request_permission` stays for tool permissions.
+* **Persistence is plain files in the subject dir** (§3). Larry also stores each session transcript
+  (ACP updates) under `<subject>/sessions/<id>.jsonl` so sessions survive provider restarts. It uses ACP
+  `session/load` when the agent supports it, and replays the transcript into context when it doesn't.
+* **UI:** keep opencode-rune's components (timeline, composer, docks, panels, settings, design system,
+  motion) and repoint their data source at the ACP backend. Opencode-only surfaces (terminal, review, office,
+  browser engine, worktrees) are hidden first and pruned later.
+* opencode-rune conventions still apply: no automated tests, ≤800-line files, explicit state machines
+  (AGENTS.md), and verification by building and rendering headless.
 
 ## 2. Pedagogy (one doctrine, three sources)
 
@@ -57,7 +61,7 @@ Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learn
 | Measure | LearnHarness prober + socratic diagnostic | Break the objective into 4–10 subskills (two-level tree if broad). Run a 3–5 question diagnostic, or a 6–10 question placement for a curriculum with an unknown start. No teaching yet | `skill-map.json` (levels 0–5), `progress.md` placement table |
 | Plan | LearnHarness planner | Dependency DAG from the current state to the goal; the learner can see and override it | `plan.json` (+ mermaid) |
 | Teach | LearnHarness teacher + codex-learn + socratic | Genuinely new material gets a *short* explanation (explanation-first, codex-learn), then question-driven building (predict → explain → check). One question at a time. Wrong → a narrower question exposing the contradiction; explain directly only after 2–3 misses, then re-test from a new angle. Devil's advocate on right answers | evidence entries, lesson record |
-| Evaluate | socratic (strict) | Levels are earned: raise only after 2+ independent checks, one of them unprompted recall. Level 5 needs an edge case plus teach-back. No flattery. **Enforced by the `learn_skillmap_update` tool**, not just prompt doctrine | `skill-map.json` evidence |
+| Evaluate | socratic (strict) | Levels are earned: raise only after 2+ independent checks, one of them unprompted recall. Level 5 needs an edge case plus teach-back. No flattery. **Enforced by the `learn_skillmap_update` MCP tool**, not just prompt doctrine | `skill-map.json` evidence |
 | Review | socratic | Spaced review: re-test earlier subskills unannounced; a failure lowers the level | `next_review` per subskill |
 | Practice | LearnHarness practitioner | Varied problems where the needed idea is not named first. The solution is committed before the attempt (`learn_problem`) and revealed on `learn_conclude` | evidence, lesson record |
 | Master | socratic | When every subskill reaches its target (default 4), a final mixed assessment with one question per subskill and one integrative problem | `progress.md`, final map |
@@ -71,7 +75,7 @@ Modes (chosen when starting a session; each is an opencode agent or command):
 **Placement** (prober) · **Design curriculum** (curriculum-designer, approval-gated) · **Ask**
 (plain side questions, no tutoring loop: the socratic guard).
 
-## 3. Library on disk (contract shared by the pack and `larry-library`)
+## 3. Library on disk (contract shared by `larry-mcp` tools and `larry-library`)
 
 ```
 <library root>/                       default ~/LarryLearn (setting: larry.libraryRoot)
@@ -94,6 +98,7 @@ Modes (chosen when starting a session; each is an opencode agent or command):
       problems/<id>.json              practice problems: statement, committed solution, outcome
     sources/                          learner materials + catalog.md + index.md (locators only)
     graph/propositions.jsonl          {"id","text","sources":[...],"created"}
+    sessions/<id>.jsonl               Larry-side transcript of ACP updates per session
     graph/chains.jsonl                {"id","premises":[ids],"conclusion":id,"sources":[...]}
     artifacts/                        visuals/demos the teacher made
 ```
@@ -125,31 +130,29 @@ recorded *after* the last level change, with at least one `prompted:false` (unpr
 Level 5 also requires a `teachback` pass and an edge-case pass. A `fail` on `review` lowers the level by 1.
 Spaced review intervals by level: 1d, 2d, 4d, 7d, 14d, 30d.
 
-## 4. Work breakdown
+## 4. Work breakdown (swarm, parallel)
 
-Phase 1 runs in parallel:
-* **W0 build** — toolchain 1.99.1, a Linux `dev-fast` build of the desktop, a headless render recipe,
-  and `docs/larry/BUILDING.md`.
-* **W1 pack** — `pack/` (agents, skills, commands, `plugin/larry.ts` with the `learn_*` tools,
-  `PEDAGOGY.md`), verified against opencode 1.19.6.
-* **W2 library** — `crates/larry-library` (the §3 contract: scaffold, read model, validation,
-  embedded-pack installer).
-* **W3 guide** — `docs/larry/EXTENSION_GUIDE.md`: exact extension points in the shell (views, features,
-  plugins, tool-part rendering, sidecar env/spawn) and every branding, updater and telemetry touchpoint.
+| Worker | Owns | Deliverable |
+| --- | --- | --- |
+| A seam | docs/larry/BACKEND_SEAM.md (read-only otherwise) | Every touchpoint of the opencode server client and the proposed `Backend` seam for ACP |
+| B acp | crates/larry-acp | ACP client, provider registry, a live example against `opencode acp` |
+| C mcp | crates/larry-mcp | In-app MCP server (streamable HTTP on loopback) with the learn_* tools and a blocking learn_ask |
+| D library | crates/larry-library | §3 read model and writers, evidence rules, ASCII skill map |
+| E pedagogy | crates/larry-pedagogy | Doctrine, mode prompts, subagent briefs and the AGENTS.md template, embedded |
+| F brand | apps/, crates/opencode-i18n, assets, docs/larry/BUILDING.md | Rebrand to Larry Learn, neutralise upstream updater and telemetry, Linux build plus headless screenshots |
 
-Phase 2 (after Phase 1 is reviewed): rebrand and neutralise the upstream updater and telemetry; spawn the
-sidecar with the pack; Library home and Subject dashboard; Lesson panel (skill map and plan above the
-composer); `learn_*` tool-part renderers; new-session mode picker; Curriculum map view.
-
-Phase 3: knowledge-graph view, sources import, practice polish, packaging (AppImage), prune unused
-upstream features (office, browser engine, egg …).
+Next wave: the ACP backend behind the seam, the Library home, the Subject dashboard, the lesson panel, the
+question dock for learn_ask, learn_* tool renderers, the provider and mode picker, then the graph view and pruning.
 
 ## 5. Rules for every worker
 
 * Shared checkout at `/home/drewclaw/larry-learn`. **Do not** commit, branch, push or reset git. Touch
   only the paths your task owns. The orchestrator commits.
-* Disk is tight (about 23 GB free) and the machine has 4 cores and 15 GB RAM. Only W0 or a task that says
-  so builds `opencode-desktop`. Others build small crates with their own `CARGO_TARGET_DIR` as told.
+* Disk is tight (about 24 GB free) and the machine has 4 cores and 15 GB RAM. Only the worker that owns the
+  desktop build (F) builds `opencode-desktop`. The others check only their own crate, with
+  `CARGO_TARGET_DIR=/home/drewclaw/larry-learn/target/<crate>`. Never use /tmp (a full tmpfs).
+* The four `crates/larry-*` crates are already registered in the root Cargo.toml. Do not edit the root
+  Cargo.toml; add dependencies only in your own crate's Cargo.toml, preferring versions already in Cargo.lock.
 * Licensing: Larry Learn is AGPL-3.0 (derived from LearnHarness). Keep MIT notices for opencode-rune,
   Rune, codex-learn and janestreet/agent_skills in `THIRD_PARTY_NOTICES.md`.
 * Never guess silently. When something is genuinely ambiguous, pick the option most consistent with this
