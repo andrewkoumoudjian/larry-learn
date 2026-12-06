@@ -4,9 +4,12 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Code mode for Larry's MCP server: one tool that runs a sandboxed script against a typed host API"
+description = "Code mode for Larry's MCP server: one tool that runs a sandboxed script against the real library"
 
 [dependencies]
+# The one gate: every rule code mode enforces is a call into this crate, so there is no second,
+# weaker copy of the level rules anywhere (CODEMODE.md §11.1).
+larry-library = { path = "../larry-library" }
 # PsychoScript, the sandboxed JS engine behind Rune's plugins: the bare VM crate at the rev the workspace
 # already locks. `rune-psychoscript` wraps this same crate with the `@rune/ui` runtime and `Script`; code
 # mode wants the VM alone (no window, no GPU, no Rune dependency in the graph).

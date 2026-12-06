@@ -1,20 +1,28 @@
-//! Code mode itself: one tool, one sandbox, one script. `CodeMode` owns the engine, the binding
-//! registry and the limits; `run` turns a model-written script into a JSON result plus logs.
+//! Code mode itself: one tool, one sandbox, one script. `CodeMode` owns the engine's budgets and the
+//! knowledge-base seam; `run` binds a subject, runs the script, and turns it into a JSON result.
+//!
+//! Every run builds its own [`Runtime`], because the globals it installs close over one subject: the
+//! alternative is a shared runtime whose globals consult mutable state, which is a race waiting to be
+//! found. A fresh VM costs a fraction of a millisecond (CODEMODE.md §3), and the model's own latency
+//! dominates by four orders of magnitude.
 
+use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use psychoscript::{Clock, Diagnostic, Limits, Runtime};
 use serde_json::{Value, json};
 
-use crate::binding::Registry;
+use crate::decls;
 use crate::host::LarryHost;
+use crate::kb::{KbProvider, NoKb};
 use crate::strip;
 
-/// The name the sandbox gives the API: `larry.kb.search("...")`.
+/// The name the sandbox gives the API: `larry.skillmap.get()`.
 pub const API_GLOBAL: &str = "larry";
 
-/// The one MCP tool code mode exposes.
+/// The one MCP tool code mode exposes. `larry-mcp` registers exactly this.
 pub const TOOL_NAME: &str = "learn_code";
 
 /// What the sandbox allows a script, per run.
@@ -22,8 +30,8 @@ pub const TOOL_NAME: &str = "learn_code";
 pub struct Budget {
     /// Active wall time a run may take, host calls included. Fires as `TimeoutExceeded`.
     pub time_ms: u64,
-    /// The longest a script may compute between host calls (or from its start) before it is
-    /// stopped as `SliceExceeded`: what stops `while (true) {}` even when it never calls the host.
+    /// The longest a script may compute between host calls (or from its start) before it is stopped
+    /// as `SliceExceeded`: what stops `while (true) {}` even when it never calls the host.
     pub slice_ms: u64,
     /// Reachable heap of the run, in bytes. Fires as `MemoryLimitExceeded`.
     pub memory_bytes: u64,
@@ -35,8 +43,8 @@ pub struct Budget {
 
 impl Default for Budget {
     fn default() -> Self {
-        // A tutor's script filters a few hundred search hits and records a handful of evidence
-        // entries; a second is generous for that, and short enough that a stuck run is a hiccup.
+        // A tutor's script filters a few dozen rows and drafts one record; a second is generous for
+        // that, and short enough that a stuck run is a hiccup rather than a hang.
         Budget {
             time_ms: 1_000,
             slice_ms: 1_000,
@@ -56,7 +64,7 @@ impl Budget {
             max_heap_bytes: Some(self.memory_bytes.max(1)),
             max_source_bytes: Some(self.source_bytes.max(1)),
             max_output_bytes: Some(self.output_bytes.max(1)),
-            // Wall time, not CPU: a host call that blocks the learner's UI must still run out.
+            // Wall time, not CPU: a binding that blocks must still run out.
             clock: Clock::Wall,
             ..Default::default()
         }
@@ -82,7 +90,7 @@ impl RunReport {
         self.value.is_ok()
     }
 
-    /// The tool result as the model receives it: the value, the logs, and nothing else.
+    /// The tool result as the model receives it: the value or the refusal, the logs, and nothing else.
     pub fn to_json(&self) -> Value {
         match &self.value {
             Ok(value) => json!({
@@ -107,20 +115,22 @@ impl RunReport {
 #[derive(Clone, Debug)]
 pub struct RunError {
     /// The engine's diagnostic kind (`ParseError`, `TimeoutExceeded`, `MemoryLimitExceeded`,
-    /// `ExecutionFailure`) or the kind a host failure named (`LarryRule`).
+    /// `ExecutionFailure`) or the kind a binding named (`LarryRule`, `LarryHost`).
     pub kind: String,
     /// What Node would print for it: `name: message` and the stack, so the model sees the line it
     /// wrote.
     pub message: String,
     /// The innermost frame, when the engine knows it.
     pub line: Option<u32>,
+    /// The innermost frame's column.
     pub column: Option<u32>,
-    /// What to do instead, when a host function offered it.
+    /// What to do instead, when a binding offered it.
     pub suggestions: Vec<String>,
 }
 
 impl RunError {
-    fn to_json(&self) -> Value {
+    /// The tool result's `error` object.
+    pub fn to_json(&self) -> Value {
         json!({
             "kind": self.kind,
             "message": self.message,
@@ -155,68 +165,63 @@ impl RunError {
     }
 }
 
-/// Code mode: the registry the model is shown, the sandbox that runs what it writes.
+/// Code mode: the API the model is shown, the sandbox that runs what it writes.
+///
+/// `Send + Sync`, so `larry-mcp` can hold one in its shared server state and run scripts from any
+/// request: the only mutable state is two counters.
 pub struct CodeMode {
-    runtime: Runtime,
-    registry: Arc<Registry>,
+    kb: Arc<dyn KbProvider>,
     budget: Budget,
-    /// Scripts run so far, and total time spent in them: what the app shows in a status line.
-    runs: std::cell::Cell<u64>,
-    spent_ms: std::cell::Cell<f64>,
+    /// Scripts run so far, and the total time they took in microseconds: what a status line shows.
+    runs: AtomicU64,
+    spent_us: AtomicU64,
 }
 
 impl CodeMode {
-    /// A code mode over the sample Larry host.
+    /// A code mode with no knowledge base and the default budget.
     pub fn new() -> Self {
-        Self::with_budget(Budget::default())
-    }
-
-    pub fn with_budget(budget: Budget) -> Self {
-        let host = LarryHost::new();
-        Self::with_host(host, budget)
-    }
-
-    /// A code mode over `host`, with `budget` enforced per run.
-    pub fn with_host(host: LarryHost, budget: Budget) -> Self {
-        let registry = Arc::new(host.registry());
-        let per_run = Arc::clone(&registry);
-        let runtime = Runtime::make()
-            .limits(budget.engine())
-            // Rebuilt per run, so a run can keep state in the run's metadata; the functions
-            // themselves are the same ones.
-            .globals(move |_run| [(API_GLOBAL, per_run.host_object())]);
         CodeMode {
-            runtime,
-            registry,
-            budget,
-            runs: std::cell::Cell::new(0),
-            spent_ms: std::cell::Cell::new(0.0),
+            kb: Arc::new(NoKb),
+            budget: Budget::default(),
+            runs: AtomicU64::new(0),
+            spent_us: AtomicU64::new(0),
         }
     }
 
+    /// A code mode that searches `kb`.
+    pub fn with_kb(kb: Arc<dyn KbProvider>) -> Self {
+        CodeMode {
+            kb,
+            ..CodeMode::new()
+        }
+    }
+
+    /// The budget a run gets when the caller does not choose one.
     pub fn budget(&self) -> Budget {
         self.budget
     }
 
-    /// The contract the model reads: the generated `.d.ts`.
+    /// The contract the model reads: the generated `.d.ts`, independent of any subject.
     pub fn dts(&self) -> String {
-        self.registry.dts()
+        decls::registry().dts()
     }
 
-    /// The single MCP tool, as `rmcp` would register it: name, description, JSON schema.
+    /// The single MCP tool, as `rmcp` registers it: name, description, JSON schema.
     ///
-    /// The description carries the whole API, which is the cost code mode trades against ~15
-    /// separate tool definitions; `crates/larry-mcp` can split it into a short description plus a
-    /// `learn_code_help("larry.d.ts")` binding if the model prefers progressive disclosure.
+    /// The description is a short contract paragraph first — so a client that truncates a long
+    /// description still shows the point — then the whole `larry.d.ts`, which is the cost code mode
+    /// trades against a dozen separate tool definitions.
     pub fn tool(&self) -> Value {
         json!({
             "name": TOOL_NAME,
             "description": format!(
-                "Runs one script against the Larry API in a sandbox and returns what the script \
-                 returns. Write TypeScript against the API below; the script's final value is the \
-                 result, and `console.log(...)` lines come back as logs. Nothing else reaches you, \
-                 so filter in the script: `const hits = larry.kb.search(q); return hits.slice(0,3)` \
-                 costs three hits, not fifty.\n\n{}",
+                "Runs one TypeScript script against Larry's library and returns what the script \
+                 returns. One call reads the map, the due reviews and the plan, filters them, and \
+                 logs two lines: the result and the logs are the only things that come back, so \
+                 filter here instead of returning rows. Top-level `await` and `return` work. Bindings \
+                 are read-only or validated writes: nothing here grades, records evidence, tells the \
+                 learner something, raises a level or changes a phase — those are the direct tools. \
+                 A refused call throws a `LarryRule` error whose message says what to write instead.\n\n{}",
                 self.dts()
             ),
             "inputSchema": {
@@ -237,10 +242,27 @@ impl CodeMode {
         })
     }
 
-    /// Runs `script` (TypeScript or JavaScript) and returns what it produced.
-    pub fn run(&self, script: &str) -> RunReport {
+    /// Runs `script` (TypeScript or JavaScript) against `subject_dir` and returns what it produced.
+    pub fn run(&self, subject_dir: &Path, script: &str, budget: Budget) -> RunReport {
         let started = Instant::now();
-        if script.len() > self.budget.source_bytes {
+        if let Err(refusal) = LarryHost::open(subject_dir) {
+            return self.finish(
+                started,
+                script.len(),
+                script.len(),
+                Err(RunError {
+                    kind: refusal.kind.to_owned(),
+                    message: refusal.message,
+                    line: None,
+                    column: None,
+                    suggestions: refusal.suggestions,
+                }),
+                Vec::new(),
+                false,
+            );
+        }
+        let host = LarryHost::with_kb(subject_dir, Arc::clone(&self.kb));
+        if script.len() > budget.source_bytes {
             return self.finish(
                 started,
                 script.len(),
@@ -250,7 +272,7 @@ impl CodeMode {
                     format!(
                         "the script is {} bytes; the limit is {} bytes",
                         script.len(),
-                        self.budget.source_bytes
+                        budget.source_bytes
                     ),
                 )),
                 Vec::new(),
@@ -279,7 +301,13 @@ impl CodeMode {
                 );
             }
         };
-        let outcome = self.runtime.execute(javascript.as_str());
+        // Bound once per run: the globals close over this subject and this registry, and the
+        // registry is what makes the API the same text the model was shown.
+        let registry = decls::registry();
+        let runtime = Runtime::make()
+            .limits(budget.engine())
+            .globals(move |_run| [(API_GLOBAL, host.global(&registry))]);
+        let outcome = runtime.execute(javascript.as_str());
         let value = match outcome.result {
             Ok(ref data) => Ok(data.to_json()),
             Err(ref diagnostic) => Err(RunError::from_diagnostic(diagnostic)),
@@ -303,9 +331,11 @@ impl CodeMode {
         logs: Vec<String>,
         truncated: bool,
     ) -> RunReport {
-        let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-        self.runs.set(self.runs.get() + 1);
-        self.spent_ms.set(self.spent_ms.get() + elapsed_ms);
+        let elapsed = started.elapsed();
+        let elapsed_ms = elapsed.as_secs_f64() * 1000.0;
+        self.runs.fetch_add(1, Ordering::Relaxed);
+        self.spent_us
+            .fetch_add(elapsed.as_micros() as u64, Ordering::Relaxed);
         RunReport {
             value,
             logs,
@@ -316,9 +346,12 @@ impl CodeMode {
         }
     }
 
-    /// Runs so far and the total time they took.
+    /// Runs so far and the total time they took, in milliseconds.
     pub fn stats(&self) -> (u64, f64) {
-        (self.runs.get(), self.spent_ms.get())
+        (
+            self.runs.load(Ordering::Relaxed),
+            self.spent_us.load(Ordering::Relaxed) as f64 / 1000.0,
+        )
     }
 }
 
