@@ -2,7 +2,7 @@
 //! last line off as a killed app leaves it, reopen, and print the pages the backend answers.
 //!
 //! ```text
-//! CARGO_TARGET_DIR=/home/drewclaw/larry-learn/target/larry-backend \
+//! CARGO_TARGET_DIR=target/larry-backend \
 //!     cargo run -q -p larry-backend --example store_roundtrip
 //! ```
 //!
@@ -16,7 +16,7 @@ use larry_backend::store::{Clock, Header, Order, Store};
 use serde_json::{json, Value};
 
 /// Where the run keeps its library: under the crate's build directory, never `/tmp`.
-const SCRATCH: &str = "/home/drewclaw/larry-learn/target/larry-backend/scratch-c/library";
+const SCRATCH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-backend/scratch-c/library");
 
 fn main() {
     let root = PathBuf::from(SCRATCH);

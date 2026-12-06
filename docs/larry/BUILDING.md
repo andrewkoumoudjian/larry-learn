@@ -3,7 +3,7 @@
 Larry Learn is `anomalyco/opencode-rune@a997e30` copied wholesale and rebranded. This page is the
 Linux build, the headless render loop, the upstream endpoints this fork silences, and the pitfalls
 that cost time on the first build. It was written from a real build on Arch Linux (x86_64, 4 cores,
-15 GB RAM) in `/home/drewclaw/larry-learn`.
+15 GB RAM) in a checkout of this repo.
 
 Everything here writes inside the repository (`target/`) or the user cache
 (`~/.cache/seer/ghostty-vt/`). **Never use `/tmp`**: on this machine it is a nearly full tmpfs.
@@ -19,7 +19,7 @@ Everything here writes inside the repository (`target/`) or the user cache
 command in the checkout; check it first:
 
 ```sh
-cd /home/drewclaw/larry-learn
+cd larry-learn   # the repo root
 rustc --version    # rustc 1.99.1
 cargo --version    # cargo 1.99.1
 rustup show active-toolchain   # 1.99.1-x86_64-unknown-linux-gnu (active)
@@ -72,7 +72,7 @@ df -h /home
 Exactly what `scripts/dev-fast.sh` compiles, without the `cargo run`:
 
 ```sh
-cd /home/drewclaw/larry-learn
+cd larry-learn   # the repo root
 nice -n 19 cargo build -p opencode-desktop --profile dev-fast --no-default-features --features knobs
 ```
 
@@ -155,7 +155,7 @@ script looks — these are the commands `crates/terminal/build.rs` would have ru
 ```sh
 CACHE=${GHOSTTY_VT_CACHE_DIR:-$HOME/.cache/seer/ghostty-vt}
 ZIG=$CACHE/zig-x86_64-linux-0.17.0/zig          # bootstrapped by the first, failed build
-W=/home/drewclaw/larry-learn/target/ghostty-build   # never /tmp
+W=$PWD/target/ghostty-build   # never /tmp
 mkdir -p "$W" && cd "$W"
 
 # Ghostty v1.4.0 source (32 MiB cap, SHA-256 checked by build.rs)
@@ -208,7 +208,7 @@ Debug builds carry Rune's headless CLI (`--fixture`, `--scene`, `--snap`, `--tre
 deterministic virtual clock and needs **no display server**.
 
 ```sh
-cd /home/drewclaw/larry-learn
+cd larry-learn   # the repo root
 mkdir -p target/larry-shots
 B=target/dev-fast/opencode-desktop
 

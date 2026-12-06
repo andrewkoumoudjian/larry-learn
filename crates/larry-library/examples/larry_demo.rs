@@ -16,7 +16,7 @@ use larry_library::{
 };
 
 fn main() -> Result<()> {
-    let sandbox = PathBuf::from("/home/drewclaw/larry-learn/target/larry-lib-sandbox");
+    let sandbox = PathBuf::from(concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-lib-sandbox"));
     if sandbox.exists() {
         std::fs::remove_dir_all(&sandbox).map_err(|e| larry_library::Error::io(&sandbox, e))?;
     }

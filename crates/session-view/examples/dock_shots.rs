@@ -16,7 +16,7 @@ use rune::{Cx, El, Env, Runtime};
 use session_view::story::{self, Host};
 
 /// Where the shots land.
-const SHOTS: &str = "/home/drewclaw/larry-learn/target/larry-shots";
+const SHOTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-shots");
 /// Device pixels per point: a HiDPI window.
 const SCALE: f32 = 2.0;
 /// The window these frames are laid out for, in points.

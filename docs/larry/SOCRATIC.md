@@ -3,7 +3,7 @@
 Larry *is* a Socratic tutor. It is not an app with a Socratic mode. This document is binding for the
 doctrine (`larry-pedagogy`), the data model and rules (`larry-library`), the tools (`larry-mcp`) and the UI.
 Source: [janestreet/agent_skills socratic-tutor](https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md)
-(MIT); a local copy is at `/home/drewclaw/larry-learn-refs/socratic-SKILL.md`. LearnHarness and codex-learn serve this method
+(MIT); a local copy is at `../larry-learn-refs/socratic-SKILL.md`. LearnHarness and codex-learn serve this method
 as instruments; they do not compete with it.
 
 ## 1. The philosophy (our reading)

@@ -9,7 +9,7 @@
 //!
 //! let code = larry_codemode::CodeMode::new();
 //! let report = code.run(
-//!     Path::new("/home/drewclaw/larry-learn/target/subjects/rust"),
+//!     Path::new("target/subjects/rust"),
 //!     "const map = larry.skillmap.get(); return map.subskills.filter((s) => s.level < map.targetLevel);",
 //!     larry_codemode::Budget::default(),
 //! );

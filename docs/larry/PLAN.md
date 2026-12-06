@@ -8,7 +8,7 @@ shell is copied verbatim from [opencode-rune](https://github.com/anomalyco/openc
 [Jane Street socratic-tutor](https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md)
 doctrine into the app (skill map, strict evidence, spaced review, mastery).
 
-Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learnharness`, `codex-learn`,
+Read-only reference checkouts live at `../larry-learn-refs/` (beside the checkout) (`learnharness`, `codex-learn`,
 `opencode-rune`, `rune`, `rune.recipes`, `socratic-SKILL.md`).
 
 ## 1. Architecture (decided, revised: ACP)
@@ -157,11 +157,11 @@ question dock for learn_ask, learn_* tool renderers, the provider and mode picke
 
 ## 5. Rules for every worker
 
-* Shared checkout at `/home/drewclaw/larry-learn`. **Do not** commit, branch, push or reset git. Touch
+* One shared checkout. **Do not** commit, branch, push or reset git. Touch
   only the paths your task owns. The orchestrator commits.
 * Disk is tight (about 24 GB free) and the machine has 4 cores and 15 GB RAM. Only the worker that owns the
   desktop build (F) builds `opencode-desktop`. The others check only their own crate, with
-  `CARGO_TARGET_DIR=/home/drewclaw/larry-learn/target/<crate>`. Never use /tmp (a full tmpfs).
+  `CARGO_TARGET_DIR=target/<crate>`. Never use /tmp (a full tmpfs).
 * The four `crates/larry-*` crates are already registered in the root Cargo.toml. Do not edit the root
   Cargo.toml; add dependencies only in your own crate's Cargo.toml, preferring versions already in Cargo.lock.
 * Licensing: Larry Learn is AGPL-3.0 (derived from LearnHarness). Keep MIT notices for opencode-rune,
