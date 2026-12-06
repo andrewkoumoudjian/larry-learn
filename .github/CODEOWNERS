@@ -1,3 +1,4 @@
-# Release workflows and their locked scripts (.github/release/) hold the
-# release credentials; changing them needs Dax. See docs/releasing.md.
-/.github/ @thdxr
+# Release workflows, their helper scripts and the release signing assets
+# hold the publish credentials; changing them needs the repository owner.
+# See docs/larry/RELEASING.md.
+/.github/ @andrewkoumoudjian

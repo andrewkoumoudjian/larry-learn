@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Reclaims disk on a GitHub-hosted runner before a release build of the app.
+#
+# A `release`/`release-quick` build of this workspace writes more into `target/` than an
+# `ubuntu-24.04` (14 GB) or `macos-15` (14 GB) runner has free, beside the SDKs its image
+# preinstalls. The removals here are toolchains and SDK copies no step of the build uses.
+set -euo pipefail
+
+before=$(df -h / | awk 'NR == 2 { print $4 }')
+echo "free before: $before" >&2
+
+case "$(uname -s)" in
+  Linux)
+    # Hosted tool cache, Android, .NET, GHC and CodeQL: none is on the build's path.
+    # Not /usr/lib/llvm-*: the apt-installed clang lives there.
+    sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL \
+      /usr/local/share/boost /usr/local/lib/node_modules /opt/az 2>/dev/null || true
+    sudo apt-get clean 2>/dev/null || true
+    ;;
+  Darwin)
+    # Simulator runtimes and old Xcodes dominate a macOS image; the build needs one Xcode's
+    # clang and the SDK.
+    rm -rf ~/Library/Developer/CoreSimulator/Caches ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
+    sudo rm -rf /Applications/Xcode_1[0-4]*.app /Library/Developer/CoreSimulator/Profiles/Runtimes 2>/dev/null || true
+    ;;
+esac
+
+after=$(df -h / | awk 'NR == 2 { print $4 }')
+echo "free after: $after" >&2

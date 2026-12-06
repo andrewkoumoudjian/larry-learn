@@ -1,0 +1,98 @@
+name: CI
+
+# Every push to main and every pull request: the cheap guardrails, then one `cargo check` of the
+# whole workspace. Releases are .github/workflows/release.yml.
+#
+# Runs on GitHub-hosted runners only: this repository has no Blacksmith runners, no Azure
+# Artifact Signing and no OpenCode infrastructure. Actions are pinned to full commit SHAs.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  guardrails:
+    name: Guardrails
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # scripts/guardrails.sh needs Bun or Node 18+ (the image's own Node is enough).
+      - name: Node
+        run: node --version
+
+      # rust-toolchain.toml picks the toolchain; `cargo metadata` (scripts/arch-check.sh) needs it.
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      # The registry and the git checkouts are the slow part of a cold `cargo metadata`; the
+      # build's own target directory does not fit beside a runner's image (see the check job).
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          key: guardrails-linux
+          cache-targets: false
+
+      - name: Cheap guardrails
+        run: bash scripts/guardrails.sh
+
+  check:
+    name: cargo check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Free disk
+        run: bash scripts/release/free-disk.sh
+
+      # What the app's Linux build links against, plus the C toolchain its C dependencies build
+      # with. `.cargo/config.toml` links x86_64 Linux through apps/desktop/scripts/link-order-linux.sh,
+      # which hands the link to `cc` and only takes a symbol order when the flags ask for lld.
+      - name: Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang lld cmake pkg-config nasm \
+            libfontconfig1-dev libxkbcommon-dev libwayland-dev libx11-dev libxcb1-dev \
+            libdbus-1-dev libudev-dev libssl-dev
+
+      - name: Rust toolchain
+        run: rustup toolchain install
+
+      # An ubuntu-24.04 runner has about 14 GB free: the compiled artifacts of this workspace do
+      # not fit beside its image and a restored target directory, so only the registry and the git
+      # checkouts are cached. The guardrails job explains the same trade.
+      - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
+        with:
+          key: check-linux
+          cache-targets: false
+
+      - name: cargo check --workspace --locked
+        run: cargo check --workspace --locked
+
+      - name: Disk after the check
+        if: always()
+        run: df -h /

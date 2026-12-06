@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # write-checksums.sh <dir>: writes <dir>/SHA256SUMS for every file under <dir>
-# and prints that manifest's digest. Every release artifact carries this
-# manifest, and the job that made it reports the digest as a job output; the
-# jobs that use the artifact check both (verify-artifacts.sh).
+# and prints that manifest's digest. Every artifact a build job uploads carries
+# this manifest, so a downloaded artifact can be checked on its own; the release
+# itself ships one SHA256SUMS over all platforms (scripts/release/publish.sh).
 . "$(dirname "$0")/lib.sh"
 
-cd "$(posix "$1")"
+cd "$(posix "$1")" || exit 1
 manifest=$(mktemp)
 find . -type f ! -name SHA256SUMS | sed 's|^\./||' | LC_ALL=C sort | while IFS= read -r file; do sha256 "$file"; done > "$manifest"
 [ -s "$manifest" ] || die "Nothing to upload in $1"
