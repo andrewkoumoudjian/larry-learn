@@ -89,7 +89,7 @@ pub(crate) fn agent_for(base: &str) -> ureq::Agent {
 /// rather than reading an identity as a URL.
 fn unattached_agent() -> &'static ureq::Agent {
     static LONE: OnceLock<ureq::Agent> = OnceLock::new();
-    LONE.get_or_init(|| ureq::Agent::config_builder().http_status_as_error(false).max_redirects(0).build().into())
+    LONE.get_or_init(|| net_trust::agent_config().http_status_as_error(false).max_redirects(0).build().into())
 }
 
 /// A call a backend that isn't a URL can't make.
