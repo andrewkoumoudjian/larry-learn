@@ -19,10 +19,27 @@ const OPS: [&str; 5] = ["add_node", "remove_node", "add_edge", "remove_edge", "r
 
 /// The plan, with the dependency order and the mermaid the learner can be shown.
 pub fn get(host: &LarryHost, args: &[HostValue]) -> Result<Value, Refused> {
-    let options = Args::optional_object("plan.get", args, 0)?;
-    let objective = host.objective(options.get_str("objective").as_deref())?;
+    let objective = host.objective(objective_arg("plan.get", args)?.as_deref())?;
     let plan = objective.plan()?;
     Ok(plan_json(objective.slug(), &plan, &[]))
+}
+
+/// The objective selector at argument 0, in the shapes a script may pass it: absent or `null` (the
+/// subject's active objective), a bare slug string, or an options object `{ objective }`.
+///
+/// `larry.d.ts` promises `get(objective?: string)`, so a string is the documented form; the object
+/// form is still read because the other option reads take `{ objective }` and a model that carries
+/// that habit over should get its objective, not a type error about the shape. An empty or
+/// whitespace-only string is the same request as no argument.
+pub fn objective_arg(origin: &str, args: &[HostValue]) -> Result<Option<String>, Refused> {
+    match args.first() {
+        None | Some(HostValue::Null) => Ok(None),
+        Some(argument) => match argument.as_str().map(str::trim) {
+            Some(slug) if !slug.is_empty() => Ok(Some(slug.to_owned())),
+            Some(_) => Ok(None),
+            None => Ok(Args::object(origin, args)?.get_str("objective")),
+        },
+    }
 }
 
 /// Applies the ops in order, validates, writes, and returns the new plan.

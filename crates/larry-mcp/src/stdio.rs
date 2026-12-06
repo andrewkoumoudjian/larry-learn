@@ -14,14 +14,21 @@ use crate::session::SessionKey;
 use crate::state::Server;
 
 /// Serves MCP on stdin/stdout until the agent closes the stream. Blocks the calling thread.
-pub fn serve(server: Arc<Server>, session: SessionKey) -> Result<()> {
+///
+/// When `proxy_base` is `Some`, every `tools/list` and `tools/call` is forwarded to the parent
+/// app's loopback HTTP `LarryMcp` server so stdio-only agents share the exact same `Server`,
+/// session bindings, `Sources` ingest registry, and `QuestionRegistry` as HTTP agents.
+pub fn serve(server: Arc<Server>, session: SessionKey, proxy_base: Option<String>) -> Result<()> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .worker_threads(2)
         .enable_all()
         .build()
         .map_err(|e| Error::new(format!("stdin/stdout MCP: could not start its runtime: {e}")))?;
     runtime.block_on(async move {
-        let handler = Handler::stdio(server, session);
+        let handler = match proxy_base {
+            Some(base) => Handler::stdio_proxy(base, session.token),
+            None => Handler::stdio(server, session),
+        };
         let running = handler
             .serve(stdio_pipes())
             .await

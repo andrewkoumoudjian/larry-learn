@@ -218,6 +218,13 @@ pub enum Transition {
         /// The mode to switch to.
         mode_id: SessionModeId,
     },
+    /// The agent confirmed `session/set_mode`.
+    ModeChanged {
+        /// The session whose mode changed.
+        session_id: SessionId,
+        /// The mode now in force.
+        mode_id: SessionModeId,
+    },
     /// The app wants `session/set_config_option` sent.
     SetConfigOptionRequested {
         /// The session whose option changes.
@@ -229,6 +236,8 @@ pub enum Transition {
     },
     /// The agent reported new config options (the reply to `session/set_config_option`).
     ConfigOptionsChanged {
+        /// The session whose options changed.
+        session_id: SessionId,
         /// The options now in force.
         options: Vec<SessionConfigOption>,
     },
@@ -487,14 +496,22 @@ pub fn step(state: &mut State, transition: Transition) -> Result<Vec<Effect>, Ph
             session_id,
             mode_id,
         } => {
-            let current = session_mut(state, &session_id)?;
-            if let Some(modes) = current.modes.as_mut() {
-                modes.current_mode_id = mode_id.clone();
-            }
+            session_mut(state, &session_id)?;
             Ok(vec![Effect::SetMode {
                 session_id,
                 mode_id,
             }])
+        }
+        Transition::ModeChanged {
+            session_id,
+            mode_id,
+        } => {
+            if let Ok(current) = session_mut(state, &session_id)
+                && let Some(modes) = current.modes.as_mut()
+            {
+                modes.current_mode_id = mode_id;
+            }
+            Ok(Vec::new())
         }
         Transition::SetConfigOptionRequested {
             session_id,
@@ -508,11 +525,19 @@ pub fn step(state: &mut State, transition: Transition) -> Result<Vec<Effect>, Ph
                 value,
             }])
         }
-        Transition::ConfigOptionsChanged { options } => {
+        Transition::ConfigOptionsChanged {
+            session_id,
+            options,
+        } => {
             if let Some(session) = session_mut_current(state) {
-                session.config_options = Some(options);
+                session.config_options = Some(options.clone());
             }
-            Ok(Vec::new())
+            Ok(vec![Effect::Emit(AcpEvent::SessionUpdate {
+                session_id,
+                update: SessionUpdate::ConfigOptionUpdate(
+                    agent_client_protocol::v1::schema::ConfigOptionUpdate::new(options),
+                ),
+            })])
         }
         Transition::PermissionRequested { request_id, request } => Ok(vec![Effect::Emit(
             AcpEvent::PermissionRequest {
@@ -528,11 +553,20 @@ pub fn step(state: &mut State, transition: Transition) -> Result<Vec<Effect>, Ph
             outcome,
         }]),
         Transition::Update { session_id, update } => {
-            if let SessionUpdate::CurrentModeUpdate(current) = &update
-                && let Some(session) = session_mut_current(state)
-                && let Some(modes) = session.modes.as_mut()
-            {
-                modes.current_mode_id = current.current_mode_id.clone();
+            match &update {
+                SessionUpdate::CurrentModeUpdate(current) => {
+                    if let Some(session) = session_mut_current(state)
+                        && let Some(modes) = session.modes.as_mut()
+                    {
+                        modes.current_mode_id = current.current_mode_id.clone();
+                    }
+                }
+                SessionUpdate::ConfigOptionUpdate(changed) => {
+                    if let Some(session) = session_mut_current(state) {
+                        session.config_options = Some(changed.config_options.clone());
+                    }
+                }
+                _ => {}
             }
             Ok(vec![Effect::Emit(AcpEvent::SessionUpdate {
                 session_id,

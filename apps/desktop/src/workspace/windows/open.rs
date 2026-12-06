@@ -278,11 +278,11 @@ fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
             // Stream batches wake the window for a quiet poll, which draws only what they change.
             let wake = crate::launch::inbox_waker(ready.clone());
             // The web has no browser engine: nothing for its messages to wake.
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             let browser = crate::launch::browser_waker(ready.clone());
             ready.update_if(move |s, tx| {
                 s.launch.inbox_wake = Some(wake);
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 s.workspace_panes.browser.host.set_message_waker(browser);
                 if s.window.is_settings() {
                     tx.set_title(crate::view::settings_window_title());
@@ -351,7 +351,7 @@ fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
                 crate::plugin_host::on_app_before_quit(Some(s));
                 crate::background_notice::on_quit(s);
                 // Before the state is saved: the engine's download has that long to leave its write.
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 browser_pane::installer::quit();
             }
             crate::plugin_host::dispose_window(s, opencode_plugin_spec::DisposeReason::Quit);

@@ -32,6 +32,21 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, width: f32) -> El {
     let dir = s.draft_dir();
     let project = s.draft_project();
     let name = project_or_dir(project, dir);
+    // Larry: the draft belongs to a subject, picked on its dashboard. The row names the subject by
+    // its title, with no project switcher (a subject's server lists that one folder) and no path
+    // (it is the library's own folder, not one the learner chose).
+    if cfg!(feature = "larry") {
+        let title = crate::surfaces::larry::library::subject_title(s, dir).unwrap_or(name);
+        return row()
+            .key("location")
+            .w_full()
+            .min_h(36.0)
+            .pl(14.0)
+            .gap(6.0)
+            .center_y()
+            .child(icon(&ic::FOLDER, 16.0).color(p.icon_muted))
+            .child(text(title).font(UI).color(p.muted).truncate_fade());
+    }
     // Desktop's `TRIGGER`: 28 tall, 6 in and 8 from the end, 4 pt corners, muted words that
     // turn base under the pointer with the hover overlay. It opens the location dialog on its
     // projects (`view.tsx:127`).
@@ -52,7 +67,10 @@ pub(in crate::shell::view) fn location(s: &App, p: &Pal, width: f32) -> El {
     let settled = !s.live() || s.sidebar_inbox.branches.settled(server, dir);
     // `workspace/selector.tsx`: the checkout branch opens the location dialog. Local is a
     // destination in the dialog, not a second button next to the branch.
-    let branch = project.filter(|p| project_git(&p.id) || branch.is_some()).map(|project| {
+    // Larry: a subject is a folder, not a checkout. `/api/vcs`, `/api/worktree` and the branch
+    // picker are OpenCode-server surfaces (`docs/larry/BACKEND_SEAM.md` §3.5, `PRUNE.md` §1 row 7),
+    // so the row shows the project and the folder with no branch button beside them.
+    let branch = project.filter(|_| !cfg!(feature = "larry")).filter(|p| project_git(&p.id) || branch.is_some()).map(|project| {
         if s.draft_creates() {
             return crate::new_worktree::trigger(s, p, branch.unwrap_or_else(|| t!("session.location.noBranch")));
         }

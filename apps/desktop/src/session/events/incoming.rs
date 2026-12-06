@@ -132,7 +132,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             s.resync_view();
             crate::settings::pages::extensions::on_server_reconnected(s, &active_server);
             crate::session::meta::flags::reset_server(s);
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
             // A restarted server forgets its file watches (`server.connected` in Desktop), and a
             // change made meanwhile went unreported.
@@ -148,7 +148,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::start_location::ask(s);
             s.reconnected_starts(tx);
             crate::files::watch::connected(s);
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             crate::surfaces::browser::rpc::on_sse_connected(s, &active_server);
         }
         Incoming::Status(e) => status_toast::from_server(s, e),
@@ -156,7 +156,7 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
         Incoming::ActiveFailed(e) => reconnect::active_failed(s, &e, tx),
         Incoming::StreamDown(e) => {
             let active_server = crate::servers::runtime::active(s).clone();
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             crate::surfaces::browser::rpc::on_sse_disconnected(s, &active_server);
             crate::plugin_host::bridge::servers::on_stream_down(s, &active_server, tx);
             reconnect::stream_down(s, e, tx);
@@ -166,7 +166,12 @@ fn message(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             crate::plugin_host::bridge::servers::on_stream_down(s, &active_server, tx);
             reconnect::unanswered(s, e, tx);
         }
-        _ => {}
+        // A backend that is not OpenCode's HTTP server (an ACP tutor) answers its writes on the
+        // stream, not on this window's own inbox (`opencode_kit::client::hub::connect_workers`):
+        // the delivery receipt, a failed send, a settled ticket. Dropping them here left the
+        // first prompt's bubble on "Sending · the server hasn't answered yet" for the whole turn.
+        // OpenCode's stream never carries these, so nothing changes for it.
+        other => return reply(s, other, tx),
     }
     true
 }
@@ -437,9 +442,15 @@ fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             s.list_unlisted_worktrees();
         }
         Incoming::Settled { ticket, result } => settled(s, ticket, result, tx),
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         Incoming::PromptGate { session, directory, release } => {
             crate::surfaces::browser::rpc::hold_start_gate(s, &session, &directory, release);
+            return false;
+        }
+        #[cfg(all(not(target_arch = "wasm32"), not(feature = "browser")))]
+        Incoming::PromptGate { release, .. } => {
+            #[allow(clippy::let_underscore_must_use)]
+            let _ = release.send(());
             return false;
         }
         Incoming::Created(info) if s.queue.starts.has(&info.id) => {

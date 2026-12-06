@@ -39,6 +39,8 @@ pub struct Surface {
     records: Vec<Annotation>,
     /// The subject the records came from, and its fingerprint then.
     read: Option<(PathBuf, u64)>,
+    /// Frame clock of the last fingerprint check, so `poll` does not walk the subject tree every frame.
+    checked: std::cell::Cell<f64>,
 }
 
 /// The annotation surface's state.
@@ -59,10 +61,29 @@ fn pictured() -> &'static Mutex<Vec<Pictured>> {
 }
 
 /// The viewer drew a page of `source`: the ink layer on it is the one a group belongs to.
+/// Never overwrite `drawing` while an ink group from another source is still waiting to flush.
 pub(crate) fn drawing_on(s: &App, source: Option<String>) {
-    if source.is_some() {
-        s.kernel.slots.untracked(&SURFACE).drawing.replace(source);
+    if source.is_none() {
+        return;
     }
+    let surface = s.kernel.slots.untracked(&SURFACE);
+    if surface.ink.state.grouping() && surface.drawing.borrow().is_some() {
+        return;
+    }
+    surface.drawing.replace(source);
+}
+
+/// Whether the annotation selection bar or note editor is open (for the `EscapeLayer`).
+pub(crate) fn bar_open(s: &App) -> bool {
+    s.kernel
+        .slots
+        .try_untracked(&SURFACE)
+        .is_some_and(|surface| !matches!(surface.annotate.state, SelectionState::Idle))
+}
+
+/// Dismisses the annotation bar on Escape.
+pub(crate) fn dismiss(s: &mut App) {
+    s.post(Event::Clear);
 }
 
 /// Rereads the routed subject's annotations when its fingerprint moved, and writes an ink group
@@ -77,6 +98,16 @@ pub(crate) fn poll(s: &mut App) {
         }
     }
     let Some(subject_dir) = super::lesson::subject_directory(s) else { return };
+    let clock = *s.clock;
+    {
+        let surface = s.kernel.slots.untracked(&SURFACE);
+        let needs_immediate = surface.read.as_ref().is_none_or(|(dir, _)| *dir != subject_dir);
+        let checked = surface.checked.get();
+        if !needs_immediate && checked > 0.0 && clock - checked < 1.0 {
+            return;
+        }
+        surface.checked.set(clock);
+    }
     let Ok(subject) = larry_core::Subject::open(&subject_dir) else { return };
     let stamp = subject.fingerprint();
     let seen = s.kernel.slots.untracked(&SURFACE).read.as_ref().is_some_and(|(dir, at)| *dir == subject_dir && *at == stamp);
@@ -256,6 +287,7 @@ impl AnnotateHost for App {
         if let Some(Err(error)) = written {
             crate::status_toast::fail(self, "Annotation not saved".to_owned(), error.to_string());
         }
+        self.kernel.slots.get_mut(&SURFACE).read = None;
         saved(self, ok);
     }
 
@@ -265,6 +297,7 @@ impl AnnotateHost for App {
         if let Some(Err(error)) = written {
             crate::status_toast::fail(self, "Annotation not removed".to_owned(), error.to_string());
         }
+        self.kernel.slots.get_mut(&SURFACE).read = None;
         saved(self, ok);
     }
 

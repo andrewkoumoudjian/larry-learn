@@ -8,6 +8,8 @@
 //
 // A sample that is not a finite number (a pole, a NaN) splits the curve into separate runs, so
 // `tan` draws as its branches instead of a line through infinity.
+//
+// An `area` is sampled the same way and stays an `area`, so its fill survives the sampling.
 return (function (ui) {
     var CAP = 512;
     var FIRST = 64;
@@ -79,7 +81,8 @@ return (function (ui) {
         return runs;
     }
 
-    // A `fn` series of any kind, as the `points` series its runs draw.
+    // A `fn`-carrying series, as the series its runs draw: a `fn` becomes the `points` series it
+    // draws, and an `area` stays an `area` — its fill, under the line, is what it draws.
     function sampled(series, plotRange) {
         if (series == null || typeof series !== "object") return null;
         var kind = series.kind;
@@ -96,7 +99,7 @@ return (function (ui) {
             for (var key in series) {
                 if (key !== "fn" && key !== "x" && key !== "kind") one[key] = series[key];
             }
-            one.kind = "points";
+            one.kind = kind === "area" ? "area" : "points";
             one.points = runs[i];
             out.push(one);
         }

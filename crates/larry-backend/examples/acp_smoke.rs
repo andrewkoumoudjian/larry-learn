@@ -172,6 +172,7 @@ fn open(provider: &str, directory: &std::path::Path, store: Arc<dyn SessionStore
         store,
         mcp: None,
         mcp_descriptor: None,
+        mcp_stdio_descriptor: None,
         command: None,
         client: ClientInfo::new("larry-learn", "0.1.0"),
     })

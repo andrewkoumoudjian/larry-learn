@@ -1,10 +1,12 @@
 [package]
 name = "larry-mcp"
 version = "0.1.0"
+description = "Larry Learn's in-app MCP server: the learn_* tools, a blocking learn_ask, and the ACP MCP descriptors for both transports"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Larry Learn's in-app MCP server: the learn_* tools, a blocking learn_ask, and the ACP MCP descriptors for both transports"
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 axum = "0.8"

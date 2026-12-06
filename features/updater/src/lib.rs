@@ -1,4 +1,4 @@
-//! Keeps OpenCode (Rune) current from Anomaly's release feed.
+//! Keeps the app current from its release feed.
 //!
 //! The update engine is a host service ([`service::UpdaterService`]: a state machine, download
 //! progress, and check and install actions) over a platform updater:
@@ -92,7 +92,7 @@ const DEFAULT_BUILD: BuildInfo = BuildInfo {
     channel: "local",
     version: "0.0.0",
     commit: None,
-    product_name: "OpenCode (Rune)",
+    product_name: "Larry Learn",
 };
 
 /// Registers the host build identity, updates directory and error formatter.

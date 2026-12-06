@@ -229,9 +229,19 @@ impl LarryMcp {
 
     /// Serves MCP on stdin/stdout until the agent closes the stream. Blocks the calling thread; used
     /// by the app's `--larry-mcp-stdio` entry point.
+    ///
+    /// When the parent app passed a bridge URL (`http://127.0.0.1:<port>/v1/ask`), this proxies
+    /// every tool call to the parent app's HTTP `LarryMcp` server instead of running a split-brain
+    /// local `Server`.
     pub fn serve_stdio(&self) -> Result<()> {
         let session = SessionKey { token: self.default.token.clone(), scope: self.default.scope.clone() };
-        stdio::serve(self.server.clone(), session)
+        let proxy_base = self
+            .default
+            .bridge
+            .as_deref()
+            .map(|url| url.trim_end_matches('/').strip_suffix("/v1/ask").unwrap_or(url).to_owned())
+            .filter(|base| !base.is_empty());
+        stdio::serve(self.server.clone(), session, proxy_base)
     }
 
     /// `http://127.0.0.1:<port>`, when serving HTTP.

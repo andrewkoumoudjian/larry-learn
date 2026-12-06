@@ -210,7 +210,16 @@ fn run(
         )
         .on_receive_request(
             async move |request: ReadTextFileRequest, responder: Responder<_, V1>, _cx| {
-                match reads.with_state(|state| crate::fsguard::read_text_file(state, &request)) {
+                let cwd = reads.with_state(|state| {
+                    state
+                        .session_cwd(&request.session_id)
+                        .map(std::path::Path::to_path_buf)
+                });
+                let result = match cwd {
+                    Some(cwd) => crate::fsguard::read_text_file(&cwd, &request),
+                    None => Err(format!("unknown session: {}", request.session_id)),
+                };
+                match result {
                     Ok(response) => responder.respond(response)?,
                     Err(detail) => responder.respond_with_error(jsonrpc_error(detail))?,
                 }
@@ -220,7 +229,16 @@ fn run(
         )
         .on_receive_request(
             async move |request: WriteTextFileRequest, responder: Responder<_, V1>, _cx| {
-                match writes.with_state(|state| crate::fsguard::write_text_file(state, &request)) {
+                let cwd = writes.with_state(|state| {
+                    state
+                        .session_cwd(&request.session_id)
+                        .map(std::path::Path::to_path_buf)
+                });
+                let result = match cwd {
+                    Some(cwd) => crate::fsguard::write_text_file(&cwd, &request),
+                    None => Err(format!("unknown session: {}", request.session_id)),
+                };
+                match result {
                     Ok(response) => responder.respond(response)?,
                     Err(detail) => responder.respond_with_error(jsonrpc_error(detail))?,
                 }
@@ -369,6 +387,39 @@ async fn handle(
             return true;
         }
     };
+    let has_slow_rpc = effects.iter().any(|effect| {
+        matches!(
+            effect,
+            Effect::Initialize
+                | Effect::NewSession { .. }
+                | Effect::LoadSession { .. }
+                | Effect::SetMode { .. }
+                | Effect::SetConfigOption { .. }
+        )
+    });
+    if has_slow_rpc {
+        // Spawn slow RPCs onto the connection executor so `command_loop` stays responsive to
+        // `Cancel`, `RespondPermission`, and `Shutdown` while a 180 s request is in flight.
+        let cx_task = cx.clone();
+        let shared_task = Arc::clone(shared);
+        let init_task = init.clone();
+        let spawned = cx.spawn(async move {
+            let mut outcome = Ok(Reply::Done);
+            for effect in effects {
+                outcome = perform(&cx_task, effect, &shared_task, &init_task).await;
+                if outcome.is_err() {
+                    break;
+                }
+            }
+            drop(reply.send(outcome));
+            Ok(())
+        });
+        if let Err(error) = spawned {
+            // Connection already closed.
+            drop(error);
+        }
+        return true;
+    }
     let mut outcome = Ok(Reply::Done);
     for effect in effects {
         outcome = perform(cx, effect, shared, init).await;
@@ -506,10 +557,14 @@ async fn perform(
             session_id,
             mode_id,
         } => {
-            cx.send_request(SetSessionModeRequest::new(session_id, mode_id))
+            cx.send_request(SetSessionModeRequest::new(session_id.clone(), mode_id.clone()))
                 .block_task()
                 .await
                 .map_err(sdk_failure)?;
+            ignore(shared.advance(Transition::ModeChanged {
+                session_id,
+                mode_id,
+            }));
             Ok(Reply::Done)
         }
         Effect::SetConfigOption {
@@ -519,14 +574,24 @@ async fn perform(
         } => {
             let response = cx
                 .send_request(SetSessionConfigOptionRequest::new(
-                    session_id, config_id, value,
+                    session_id.clone(),
+                    config_id,
+                    value,
                 ))
                 .block_task()
                 .await
                 .map_err(sdk_failure)?;
-            ignore(shared.advance(Transition::ConfigOptionsChanged {
+            let effects = shared.advance(Transition::ConfigOptionsChanged {
+                session_id,
                 options: response.config_options,
-            }));
+            });
+            if let Ok(emitted) = effects {
+                for effect in emitted {
+                    if let Effect::Emit(event) = effect {
+                        shared.emit(event);
+                    }
+                }
+            }
             Ok(Reply::Done)
         }
         Effect::RespondPermission {

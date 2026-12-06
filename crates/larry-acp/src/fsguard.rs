@@ -11,19 +11,20 @@ use agent_client_protocol::v1::schema::{
     ReadTextFileRequest, ReadTextFileResponse, WriteTextFileRequest, WriteTextFileResponse,
 };
 
-use crate::state::State;
-
 /// Read a text file for an agent, honouring the protocol's 1-based `line` and `limit`.
+///
+/// Runs outside the ACP state mutex: the caller resolves `cwd` under lock first, then performs
+/// canonicalization and disk I/O unlocked.
 ///
 /// # Errors
 ///
-/// Returns the message to send back as the JSON-RPC error: the session is unknown, the path
-/// escapes the session directory, the file is not valid UTF-8, or the read failed.
+/// Returns the message to send back as the JSON-RPC error: the path escapes the session directory,
+/// the file is not valid UTF-8, or the read failed.
 pub(crate) fn read_text_file(
-    state: &State,
+    cwd: &Path,
     request: &ReadTextFileRequest,
 ) -> Result<ReadTextFileResponse, String> {
-    let path = confine_session_path(state, &request.session_id, &request.path)?;
+    let path = confine(cwd, &request.path)?;
     let text = std::fs::read_to_string(&path)
         .map_err(|error| format!("could not read {}: {error}", path.display()))?;
     let content = match (request.line, request.limit) {
@@ -37,13 +38,13 @@ pub(crate) fn read_text_file(
 ///
 /// # Errors
 ///
-/// Returns the message to send back as the JSON-RPC error: the session is unknown, the path
-/// escapes the session directory, or the write failed.
+/// Returns the message to send back as the JSON-RPC error: the path escapes the session directory,
+/// or the write failed.
 pub(crate) fn write_text_file(
-    state: &State,
+    cwd: &Path,
     request: &WriteTextFileRequest,
 ) -> Result<WriteTextFileResponse, String> {
-    let path = confine_session_path(state, &request.session_id, &request.path)?;
+    let path = confine(cwd, &request.path)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)
             .map_err(|error| format!("could not create {}: {error}", parent.display()))?;
@@ -77,17 +78,6 @@ pub(crate) fn confine(cwd: &Path, path: &Path) -> Result<PathBuf, String> {
             root.display()
         ))
     }
-}
-
-fn confine_session_path(
-    state: &State,
-    session_id: &agent_client_protocol::v1::schema::SessionId,
-    path: &Path,
-) -> Result<PathBuf, String> {
-    let cwd = state
-        .session_cwd(session_id)
-        .ok_or_else(|| format!("unknown session: {session_id}"))?;
-    confine(cwd, path)
 }
 
 /// Canonicalize as much of `path` as exists, then append the rest unchanged.

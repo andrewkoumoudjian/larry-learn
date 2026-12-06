@@ -4,8 +4,9 @@
 //! stroke, a rub and a selection never fight over it:
 //!
 //! ```text
-//! Select      the layer takes no drag; the viewer keeps its pointer
-//! Highlight   Down ──► Highlighting ── Up ──► the layer reads page_text, posts Event::Select
+//! Select      Down ──► Highlighting ── Up ──► the layer reads page_text, posts Event::Select
+//!             (the default tool: the page is a bitmap, so this is how a passage is selected)
+//! Highlight   the same, for a reader who reached for the marker first
 //! Pen         Down ──► Drawing ── Up ──► Grouping ── Due (1.2 s) ──► Effect::Save
 //!                                        └── Down on the same page in time: joins the group
 //! Eraser      Down/Move ──► Erasing ── Effect::Delete for each drawing it rubs
@@ -66,7 +67,8 @@ pub enum ToolState {
 }
 
 impl ToolState {
-    /// Whether this layer takes the drag.
+    /// Whether the drag draws: Pen and Eraser. Select and Highlight read a range instead, and every
+    /// tool takes the drag — the page is a bitmap, so there is no other way to select words on it.
     pub fn draws(self) -> bool {
         !matches!(self, ToolState::Select)
     }
@@ -316,8 +318,9 @@ pub fn step(seq: &mut Seq, tool: ToolState, state: &mut InkState, event: Event, 
                 }
             }
             *state = match tool {
-                ToolState::Select => InkState::Idle,
-                ToolState::Highlight => InkState::Highlighting { page, from: at, to: at },
+                // Select reads a range as the marker does: a press on the page is the start of a
+                // selection either way, and Select is the tool the layer is in by default.
+                ToolState::Select | ToolState::Highlight => InkState::Highlighting { page, from: at, to: at },
                 ToolState::Eraser => InkState::Erasing { page },
                 ToolState::Pen { color } => InkState::Drawing {
                     page,
@@ -491,7 +494,10 @@ pub fn outline(points: &[[f32; 3]], width: f32) -> Vec<[f32; 2]> {
         .map(|point| freedraw::InputPoint::Array([f64::from(point[0]), f64::from(point[1])], Some(f64::from(point[2].clamp(0.0, 1.0)))))
         .collect();
     let options = freedraw::StrokeOptions {
-        size: Some(f64::from(width.max(0.6))),
+        // The caller's own width, in its own space: a page drawn at the zoom's pixels passes points,
+        // and Ask Larry's crop passes page fractions (`NIB`, 0.0035 of the page). A floor of `0.6`
+        // here would turn that hairline into a bar two-thirds of the page wide.
+        size: Some(f64::from(width.max(1e-4))),
         thinning: Some(0.55),
         smoothing: Some(0.5),
         streamline: Some(0.5),
@@ -513,7 +519,7 @@ pub fn outline(points: &[[f32; 3]], width: f32) -> Vec<[f32; 2]> {
 /// touch, `1.0` at full); each sample is offset along the stroke's normal; the ends are closed with a
 /// half-turn of the nib, so a stroke ends as a pen's does.
 pub fn outline_port(points: &[[f32; 3]], width: f32) -> Vec<[f32; 2]> {
-    let width = width.max(0.6);
+    let width = width.max(1e-4);
     let radius = |index: usize| width / 2.0 * (0.45 + 0.55 * points[index][2].clamp(0.0, 1.0));
     match points.len() {
         0 => Vec::new(),

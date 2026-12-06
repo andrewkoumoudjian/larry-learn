@@ -78,3 +78,33 @@ impl From<lopdf::Error> for Error {
         Self::Pdf(value.to_string())
     }
 }
+
+/// Run `f` for its result, turning a panic into [`Error::Pdf`].
+///
+/// `lopdf` and PDFium's wrappers panic on real-world malformed files — an index out of bounds, a
+/// slice past the end, an `unwrap` in a library's inner loop. A panic that unwinds into the app's
+/// frame thread takes the app down with it, so every entry point that parses a PDF from outside
+/// this crate runs here instead: a broken document becomes an error the caller shows, not a
+/// crash.
+pub(crate) fn catching<T>(what: &str, f: impl FnOnce() -> Result<T>) -> Result<T> {
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)) {
+        Ok(result) => result,
+        Err(payload) => Err(Error::Pdf(panicked(what, payload.as_ref()))),
+    }
+}
+
+/// A panic payload as one line of text, so a caller's error string stays readable.
+fn panicked(what: &str, payload: &(dyn std::any::Any + Send)) -> String {
+    let text = payload
+        .downcast_ref::<&str>()
+        .map(|text| (*text).to_string())
+        .or_else(|| payload.downcast_ref::<String>().cloned())
+        .unwrap_or_default();
+    let text: String = text.chars().take(200).collect();
+    let text = text.trim();
+    if text.is_empty() {
+        format!("{what} panicked")
+    } else {
+        format!("{what} panicked: {text}")
+    }
+}

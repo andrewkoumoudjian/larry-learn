@@ -165,14 +165,14 @@ impl crate::BrowserHost {
         match self.status() {
             crate::installer::EngineStatus::Ready => None,
             crate::installer::EngineStatus::Unsupported => {
-                Some("The browser isn't available on this platform yet in OpenCode (Rune)".to_owned())
+                Some("The browser isn't available on this platform yet in Larry Learn".to_owned())
             }
             crate::installer::EngineStatus::Failed(err) => Some(format!("Browser engine unavailable: {err}")),
             crate::installer::EngineStatus::NotInstalled
             | crate::installer::EngineStatus::Downloading { .. }
             | crate::installer::EngineStatus::Verifying
             | crate::installer::EngineStatus::Paused(_) => {
-                Some("Browser engine isn't installed yet in OpenCode (Rune)".to_owned())
+                Some("Browser engine isn't installed yet in Larry Learn".to_owned())
             }
             crate::installer::EngineStatus::Unchecked
             | crate::installer::EngineStatus::Installed

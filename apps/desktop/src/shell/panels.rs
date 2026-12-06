@@ -180,6 +180,7 @@ impl PanelsHost for App {
             }
             crate::Source::Fixture => { (false, "", false, false).hash(&mut h); "fixture" }
         };
+        #[cfg(feature = "terminal")]
         if let Some(sid) = panel_sid {
             let key_len = server_base.len().saturating_add(1).saturating_add(sid.len());
             let ws = slots.untracked(&crate::terminal::TERMINAL).workspaces.iter().find_map(|(k, ws)| {
@@ -193,6 +194,8 @@ impl PanelsHost for App {
                 None => 0u8.hash(&mut h),
             }
         }
+        #[cfg(not(feature = "terminal"))]
+        let _ = (panel_sid, server_base);
         let pa_len = plugins.panel_answers.borrow().len();
         let sv = crate::plugin_host::surfaces_version(self);
         if !matches!(POLL_SURFACES.get(), PollSurfaces::Off) && plugins.panel_answers.borrow().len() == pa_len {
@@ -288,7 +291,7 @@ impl PanelsHost for App {
     }
 
     fn panel_tab_extra_w(&self, plugin: &str, tab: &PanelTabDesc) -> f32 {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if plugin == crate::surfaces::browser::PLUGIN
             && tab.id.parse::<u64>().ok().is_some_and(|id| self.browser_tab_asking(id) || self.browser_tab_unseen(id))
         {
@@ -779,20 +782,14 @@ impl Feature<App> for PanelsFeature {
             .schedule(crate::tick::stage::INGEST_DISPATCH, "panels.sync_composer", |s, _, _| {
                 let composing = s.composer.focused;
                 let side = s.kernel.slots.get(&SIDE);
-                let in_terminal = !composing
-                    && side.focus.is_armed()
-                    && side.focus.is_focused()
-                    && s.terminal_focus().is_some();
+                let in_terminal = !composing && side.focus.is_armed() && side.focus.is_focused() && s.terminal_focus().is_some();
                 let sync = SideFocusEvent::SyncComposer { composing, in_terminal };
-                // Written only when it changes: a write to the side state rebuilds every region reading it.
                 if s.kernel.slots.get(&SIDE).focus.would_change(sync) {
                     s.kernel.slots.get_mut(&SIDE).focus.sync_composer(composing, in_terminal);
                 }
                 false
             })
             .after("speech.poll");
-        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.poll", |s, _, tx| {
-            s.poll_panels(tx)
-        });
+        builder.schedule(crate::tick::stage::REACT_PANELS, "panels.poll", |s, _, tx| s.poll_panels(tx));
     }
 }

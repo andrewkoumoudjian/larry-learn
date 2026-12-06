@@ -5,6 +5,8 @@ description = "Larry Learn's per-subject knowledge base: ingest, chunk, embed, r
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 blake3 = "1"

@@ -10,9 +10,13 @@
 //! | `opencode` | `opencode acp` | verified: 1.19.6 answers `initialize`, `session/new` and `session/prompt` |
 //! | `gemini` | `gemini --acp` | verified: 0.72.0 answers `initialize` |
 //! | `vibe` | `vibe-acp` | verified: Mistral Vibe 3.1.5 answers `initialize` |
-//! | `claude` | `claude-code-acp` (npm `@zed-industries/claude-code-acp`) | assumed: adapter not installed; `claude` 2.1.335 itself has no ACP mode |
-//! | `codex` | `codex-acp` (npm `@zed-industries/codex-acp`) | assumed: adapter not installed; the installed `codex` has no `acp` subcommand |
+//! | `claude` | `npx -y @agentclientprotocol/claude-agent-acp` | verified: 0.31 answers `session/new` and a prompt on a signed-in Claude Code (the older `@zed-industries/claude-code-acp` no longer starts) |
+//! | `codex` | `npx -y @zed-industries/codex-acp` | verified: answers `session/new` and a prompt; a ChatGPT account must pick a model it serves |
+//! | `agy` | `agy acp` | verified: Antigravity CLI 1.5.25 answers `initialize`; `session/new` needs a Google sign-in first |
 //! | `goose` | `goose acp` | assumed: goose is not installed here |
+//!
+//! Every lookup searches [`shell_path::user_path`](crate::shell_path::user_path), the person's own
+//! terminal `PATH`, and every agent starts with it: an app opened from the Finder has almost none.
 //!
 //! [`KnownProvider::verification`] carries the same fact per row, so a UI can gate on it.
 
@@ -36,6 +40,10 @@ pub enum ProviderKind {
     Gemini,
     /// Mistral Vibe's `vibe-acp` entrypoint.
     MistralVibe,
+    /// Google's Antigravity CLI, `agy acp`.
+    Antigravity,
+    /// GitHub Copilot CLI (`copilot --acp`).
+    GitHubCopilot,
     /// Goose's `acp` subcommand.
     Goose,
     /// Anything else the caller wires up itself.
@@ -79,7 +87,7 @@ pub enum Verification {
 /// One row of the registry.
 #[derive(Debug, Clone, Copy)]
 pub struct KnownProvider {
-    /// A short id: `opencode`, `claude`, `codex`, `gemini`, `vibe`, `goose`.
+    /// A short id: `opencode`, `claude`, `codex`, `gemini`, `vibe`, `agy`, `goose`.
     pub id: &'static str,
     /// The name to show a person.
     pub name: &'static str,
@@ -91,6 +99,16 @@ pub struct KnownProvider {
     pub env: &'static [(&'static str, &'static str)],
     /// Whether it was verified here.
     pub verification: Verification,
+    /// The agent's own command-line tool: having it is what having this agent means, even when an
+    /// adapter (`npx …-acp`) is what speaks ACP.
+    pub cli: &'static str,
+    /// What a person runs in a terminal to sign the agent in, when it needs an account.
+    pub sign_in: &'static str,
+    /// What a person runs to install it.
+    pub install: &'static str,
+    /// Whether it takes the `larry` MCP server over HTTP (verified); every ACP agent takes stdio,
+    /// so the rest get that.
+    pub mcp_http: bool,
 }
 
 /// Everything Larry knows how to start. Order is the order a picker shows.
@@ -105,19 +123,25 @@ pub const KNOWN: &[KnownProvider] = &[
         },
         env: &[],
         verification: Verification::Verified { version: "1.19.6" },
+        cli: "opencode",
+        sign_in: "opencode auth login",
+        install: "curl -fsSL https://opencode.ai/install | bash",
+        mcp_http: true,
     },
     KnownProvider {
         id: "claude",
         name: "Claude Code",
         kind: ProviderKind::ClaudeCode,
         launch: Launch::Npx {
-            package: "@zed-industries/claude-code-acp",
+            package: "@agentclientprotocol/claude-agent-acp",
             args: &[],
         },
         env: &[],
-        verification: Verification::Assumed {
-            reason: "claude-code-acp is not installed here; Claude Code 2.1.335 has no ACP mode of its own",
-        },
+        verification: Verification::Verified { version: "0.31" },
+        cli: "claude",
+        sign_in: "claude /login",
+        install: "npm install -g @anthropic-ai/claude-code",
+        mcp_http: false,
     },
     KnownProvider {
         id: "codex",
@@ -128,9 +152,11 @@ pub const KNOWN: &[KnownProvider] = &[
             args: &[],
         },
         env: &[],
-        verification: Verification::Assumed {
-            reason: "codex-acp is not installed here; the installed codex has no `acp` subcommand",
-        },
+        verification: Verification::Verified { version: "0.12" },
+        cli: "codex",
+        sign_in: "codex login",
+        install: "npm install -g @openai/codex",
+        mcp_http: false,
     },
     KnownProvider {
         id: "gemini",
@@ -142,6 +168,10 @@ pub const KNOWN: &[KnownProvider] = &[
         },
         env: &[],
         verification: Verification::Verified { version: "0.72.0" },
+        cli: "gemini",
+        sign_in: "gemini",
+        install: "npm install -g @google/gemini-cli",
+        mcp_http: true,
     },
     KnownProvider {
         id: "vibe",
@@ -153,6 +183,42 @@ pub const KNOWN: &[KnownProvider] = &[
         },
         env: &[],
         verification: Verification::Verified { version: "3.1.5" },
+        cli: "vibe",
+        sign_in: "vibe",
+        install: "uv tool install mistral-vibe",
+        mcp_http: false,
+    },
+    KnownProvider {
+        id: "agy",
+        name: "Antigravity",
+        kind: ProviderKind::Antigravity,
+        launch: Launch::Direct {
+            command: "agy",
+            args: &["acp"],
+        },
+        env: &[],
+        verification: Verification::Verified { version: "1.5.25" },
+        cli: "agy",
+        sign_in: "agy",
+        install: "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+        mcp_http: false,
+    },
+    KnownProvider {
+        id: "copilot",
+        name: "GitHub Copilot",
+        kind: ProviderKind::GitHubCopilot,
+        launch: Launch::Direct {
+            command: "copilot",
+            args: &["--acp"],
+        },
+        env: &[],
+        verification: Verification::Assumed {
+            reason: "GitHub Copilot CLI ACP mode (`copilot --acp`)",
+        },
+        cli: "copilot",
+        sign_in: "copilot login",
+        install: "npm install -g @github/copilot",
+        mcp_http: false,
     },
     KnownProvider {
         id: "goose",
@@ -166,6 +232,10 @@ pub const KNOWN: &[KnownProvider] = &[
         verification: Verification::Assumed {
             reason: "goose is not installed here, so `goose acp` was not exercised",
         },
+        cli: "goose",
+        sign_in: "goose configure",
+        install: "brew install block-goose-cli",
+        mcp_http: false,
     },
 ];
 
@@ -175,13 +245,16 @@ pub fn known(id: &str) -> Option<&'static KnownProvider> {
     KNOWN.iter().find(|provider| provider.id == id)
 }
 
-/// Every provider whose binary (or adapter) is reachable on this machine.
+/// Every provider this machine has: its own CLI, and what speaks ACP for it (itself, or `npx`).
 #[must_use]
 pub fn installed(search_path: Option<&OsStr>) -> Vec<&'static KnownProvider> {
-    KNOWN
-        .iter()
-        .filter(|provider| resolve_launch(provider.launch, search_path).is_some())
-        .collect()
+    KNOWN.iter().filter(|provider| is_installed(provider, search_path)).collect()
+}
+
+/// Whether this machine has `provider` ([`installed`] for one row).
+#[must_use]
+pub fn is_installed(provider: &KnownProvider, search_path: Option<&OsStr>) -> bool {
+    find_on_path(provider.cli, search_path).is_some() && resolve_launch(provider.launch, search_path).is_some()
 }
 
 /// Build the spec for a provider id, using whatever launch works here.
@@ -192,17 +265,26 @@ pub fn installed(search_path: Option<&OsStr>) -> Vec<&'static KnownProvider> {
 /// fallback are both missing.
 pub fn detect(id: &str, search_path: Option<&OsStr>) -> Result<ProviderSpec, AcpError> {
     let provider = known(id).ok_or_else(|| AcpError::NotInstalled(id.to_string()))?;
+    if find_on_path(provider.cli, search_path).is_none() {
+        return Err(AcpError::NotInstalled(id.to_string()));
+    }
     let resolved = resolve_launch(provider.launch, search_path)
         .ok_or_else(|| AcpError::NotInstalled(id.to_string()))?;
+    let mut env: Vec<(String, String)> = provider
+        .env
+        .iter()
+        .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
+        .collect();
+    let child_path: &OsStr = match search_path {
+        Some(path) => path,
+        None => crate::shell_path::user_path(),
+    };
+    env.push(("PATH".to_string(), child_path.to_string_lossy().into_owned()));
     Ok(ProviderSpec {
         kind: provider.kind,
         command: resolved.command,
         args: resolved.args,
-        env: provider
-            .env
-            .iter()
-            .map(|(name, value)| ((*name).to_string(), (*value).to_string()))
-            .collect(),
+        env,
         cwd: None,
         request_timeout: DEFAULT_REQUEST_TIMEOUT,
     })
@@ -332,14 +414,14 @@ fn resolve_launch(launch: Launch, search_path: Option<&OsStr>) -> Option<Resolve
 /// Look a binary up the way a shell would: each `PATH` entry in turn, then the platform's
 /// executable suffixes.
 ///
-/// `search_path` is a `PATH`-shaped value; `None` uses the process's own. It is a parameter rather
-/// than always the process environment so a caller can point detection somewhere else, and so the
-/// crate reads the environment in exactly one visible place.
+/// `search_path` is a `PATH`-shaped value; `None` uses the person's own
+/// ([`shell_path::user_path`](crate::shell_path::user_path)). It is a parameter so a caller can
+/// point detection somewhere else.
 #[must_use]
 pub fn find_on_path(command: &str, search_path: Option<&OsStr>) -> Option<PathBuf> {
     let path = match search_path {
         Some(path) => path.to_os_string(),
-        None => std::env::var_os("PATH")?,
+        None => crate::shell_path::user_path().to_os_string(),
     };
     let suffixes = executable_suffixes();
     for directory in std::env::split_paths(&path) {

@@ -48,6 +48,25 @@ impl Fields {
     pub fn forget(&mut self, question: &str) {
         self.0.retain(|(q, _), _| q != question);
     }
+
+    /// Puts a draft back in the fields it was typed in.
+    ///
+    /// The state's [`Draft`] is plain data the host persists; the words the field shows live in
+    /// `TextEdit`. A draft restored from the stash therefore has to be seeded here as well, or the
+    /// dock draws an empty box above an answer that is still there. A field the learner has already
+    /// typed in keeps what it holds: the live buffer is newer than the draft.
+    pub fn seed(&mut self, question: &str, draft: &Draft) {
+        for (field, text) in [(Field::Answer, &draft.text), (Field::Thinking, &draft.thinking)] {
+            if text.is_empty() {
+                continue;
+            }
+            let key = (question.to_owned(), field);
+            if self.0.get(&key).is_some_and(|edit| !edit.text.is_empty()) {
+                continue;
+            }
+            self.0.insert(key, TextEdit::new(text.clone()));
+        }
+    }
 }
 
 /// A question's answer as it is being written. Plain data: the host persists it, which is how a
@@ -360,6 +379,15 @@ impl Dock {
     pub fn dispatch(&mut self, event: DockEvent) -> Vec<DockEffect> {
         if self.assess.is_some() && !assessment_allows(&event) {
             return Vec::new();
+        }
+        // A question that arrives with a draft has to find that draft in the field it was typed
+        // in: the words live in `TextEdit`, not in the state (`Fields::seed`).
+        if let DockEvent::QuestionArrived(arrival) = &event {
+            let question = arrival.view.question_id.clone();
+            match arrival.draft.as_ref() {
+                Some(draft) => self.fields.seed(&question, draft),
+                None => self.fields.forget(&question),
+            }
         }
         let effects = step(&mut self.state, event);
         if matches!(self.state, DockState::Idle) {

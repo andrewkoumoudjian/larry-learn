@@ -30,6 +30,19 @@ use crate::error::{Error, Result};
 pub struct Sources {
     open: Mutex<BTreeMap<PathBuf, Arc<Mutex<Kb>>>>,
     jobs: Mutex<BTreeMap<String, Job>>,
+    /// Serializes SQLite KB ingests so batch jobs never collide with `SQLITE_BUSY`.
+    ingest_lock: Mutex<()>,
+}
+
+/// Removes the `sources/.index/ingesting/<name>` marker on drop (normal finish, error, or panic).
+struct MarkerGuard {
+    path: PathBuf,
+}
+
+impl Drop for MarkerGuard {
+    fn drop(&mut self) {
+        std::fs::remove_file(&self.path).ok();
+    }
 }
 
 /// One ingest, as the tool reports it.
@@ -114,10 +127,10 @@ impl Sources {
             .and_then(|ext| ext.to_str())
             .unwrap_or_default()
             .to_ascii_lowercase();
-        if extension != "pdf" {
+        const INDEXABLE: [&str; 6] = ["pdf", "md", "markdown", "txt", "tex", "html"];
+        if !INDEXABLE.contains(&extension.as_str()) {
             return Err(Error::new(format!(
-                "learn_source_ingest: `{}` is a `{extension}` file; this build indexes PDFs (EPUB, Markdown, plain \
-                 text and HTML are specified in docs/larry/research/KNOWLEDGE_BASE.md §6, not implemented yet)",
+                "learn_source_ingest: `{}` is a `{extension}` file; this build indexes PDF, Markdown, plain text, LaTeX and HTML sources",
                 path.display()
             )));
         }
@@ -133,11 +146,31 @@ impl Sources {
         };
         {
             let mut jobs = self.jobs.lock().map_err(|_| Error::new("learn_source_ingest: job registry is poisoned"))?;
-            jobs.retain(|_, old| old.state == "running");
+            // Keep finished jobs so polling any job in a batch succeeds; evict only oldest finished
+            // jobs past 64 to bound memory.
+            const MAX_FINISHED: usize = 64;
+            let finished: Vec<String> = jobs
+                .iter()
+                .filter(|(_, old)| old.state != "running")
+                .map(|(k, _)| k.clone())
+                .collect();
+            if finished.len() > MAX_FINISHED {
+                for stale in finished.iter().take(finished.len() - MAX_FINISHED) {
+                    jobs.remove(stale);
+                }
+            }
             jobs.insert(id.clone(), job);
         }
         let subject_dir = subject.to_path_buf();
         let source = path.to_path_buf();
+        // Says to the app's own indexer (`surfaces/larry/indexing.rs`) that this file is being
+        // indexed here, so it is not indexed twice; `MarkerGuard` always removes it on exit.
+        let marker = ingesting_marker(subject, path);
+        if let Some(parent) = marker.parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+        std::fs::write(&marker, larry_library::date::now_rfc3339()).ok();
+        let marker_guard = MarkerGuard { path: marker };
         let options = IngestOptions {
             now: larry_library::date::now_rfc3339(),
             crop_media: true,
@@ -146,20 +179,34 @@ impl Sources {
         };
         let sources = sources();
         let worker = id.clone();
-        std::thread::Builder::new()
+        let spawned = std::thread::Builder::new()
             .name(format!("kb-ingest-{worker}"))
             .spawn(move || {
+                let _marker_guard = marker_guard;
                 let started = Instant::now();
-                let run = || -> Result<IngestReport> {
+                let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Result<IngestReport> {
+                    let _serial = sources.ingest_lock.lock().unwrap_or_else(|e| e.into_inner());
                     let mut kb = Kb::open(&subject_dir, model_cache(&subject_dir).as_deref())
                         .map_err(|error| Error::tool("learn_source_ingest", error))?;
                     let mut stage = |line: &str| sources.set_stage(&worker, line, started);
                     kb.ingest_with(&source, &options, &mut stage)
                         .map_err(|error| Error::tool("learn_source_ingest", error))
+                }));
+                let result = match outcome {
+                    Ok(res) => res,
+                    Err(_) => Err(Error::new("learn_source_ingest: ingest worker panicked")),
                 };
-                sources.finish(&worker, run(), started);
-            })
-            .map_err(|error| Error::new(format!("learn_source_ingest: could not start a worker: {error}")))?;
+                sources.finish(&worker, result, started);
+            });
+        if let Err(error) = spawned {
+            if let Ok(mut jobs) = self.jobs.lock()
+                && let Some(job) = jobs.get_mut(&id)
+            {
+                job.state = "failed".to_string();
+                job.error = Some(format!("could not start a worker: {error}"));
+            }
+            return Err(Error::new(format!("learn_source_ingest: could not start a worker: {error}")));
+        }
         Ok(id)
     }
 
@@ -179,6 +226,7 @@ impl Sources {
             && let Some(job) = jobs.get_mut(id)
         {
             indexed = Some(job.subject.clone());
+            std::fs::remove_file(ingesting_marker(&job.subject, &job.source)).ok();
             job.elapsed = elapsed;
             match outcome {
                 Ok(report) => {
@@ -208,6 +256,12 @@ impl Sources {
         self.jobs.lock().ok()?.get(id).cloned()
     }
 
+}
+
+/// `<subject>/sources/.index/ingesting/<file name>`: present while a job indexes that file.
+pub fn ingesting_marker(subject: &Path, source: &Path) -> PathBuf {
+    let name = source.file_name().map(|name| name.to_os_string()).unwrap_or_default();
+    subject.join("sources").join(".index").join("ingesting").join(name)
 }
 
 /// The PDFium library, from `PDFIUM_LIB_PATH` when the app manages the download itself, else the
@@ -249,6 +303,7 @@ impl KbProvider for KbSource {
     fn search(&self, subject_dir: &Path, query: &str, k: usize, subskill: Option<&str>) -> Vec<KbHit> {
         // The `Kb` handle is behind a plain `Mutex`, and `Kb` is not re-entrant: the guard is scoped
         // to this block, so the `anchors` call below takes it fresh instead of deadlocking on it.
+        let open_solutions = pending_solutions(subject_dir);
         let mut hits: Vec<KbHit> = {
             let Ok(Some(handle)) = self.sources.open(subject_dir) else {
                 return Vec::new();
@@ -259,20 +314,27 @@ impl KbProvider for KbSource {
             match kb.search(query, k.max(1)) {
                 Ok(hits) => hits
                     .into_iter()
-                    .map(|hit| KbHit {
-                        id: hit.chunk_id.clone(),
-                        title: hit
-                            .locator
-                            .section
-                            .last()
-                            .cloned()
-                            .unwrap_or_else(|| hit.locator.source.clone()),
-                        snippet: hit.preview.clone(),
-                        score: f64::from(hit.score),
-                        link: location_link(&hit.locator.source, Some(&hit.chunk_id), &hit.locator),
-                        source: hit.locator.source.clone(),
-                        locator: hit.cite.clone(),
-                        subskill: None,
+                    .map(|hit| {
+                        let snippet = if open_solutions.iter().any(|sol| repeats_solution(sol, &hit.preview)) {
+                            "[withheld: repeats the committed answer to an open practice problem]".to_owned()
+                        } else {
+                            hit.preview.clone()
+                        };
+                        KbHit {
+                            id: hit.chunk_id.clone(),
+                            title: hit
+                                .locator
+                                .section
+                                .last()
+                                .cloned()
+                                .unwrap_or_else(|| hit.locator.source.clone()),
+                            snippet,
+                            score: f64::from(hit.score),
+                            link: location_link(&hit.locator.source, Some(&hit.chunk_id), &hit.locator),
+                            source: hit.locator.source.clone(),
+                            locator: hit.cite.clone(),
+                            subskill: None,
+                        }
                     })
                     .collect(),
                 Err(_) => Vec::new(),
@@ -380,4 +442,40 @@ pub fn locator_text(locator: &larry_kb::Locator) -> String {
     } else {
         format!("{section}{page}")
     }
+}
+
+/// Committed solutions for open practice problems in `subject_dir`'s active objective.
+fn pending_solutions(subject_dir: &Path) -> Vec<String> {
+    let Ok(subject) = larry_library::Subject::open(subject_dir) else {
+        return Vec::new();
+    };
+    let Some(objective) = subject.active_objective() else {
+        return Vec::new();
+    };
+    let Ok(problems) = objective.problems() else {
+        return Vec::new();
+    };
+    problems
+        .into_iter()
+        .filter(|problem| problem.is_pending())
+        .map(|problem| problem.solution)
+        .collect()
+}
+
+fn repeats_solution(solution: &str, text: &str) -> bool {
+    const LEAK_WORDS: usize = 6;
+    let words = |s: &str| -> Vec<String> {
+        s.to_lowercase()
+            .split(|ch: char| !ch.is_alphanumeric())
+            .filter(|w| !w.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let sol = words(solution);
+    if sol.len() < 2 {
+        return false;
+    }
+    let span = sol.len().min(LEAK_WORDS);
+    let written = words(text).join(" ");
+    sol.windows(span).any(|window| written.contains(&window.join(" ")))
 }

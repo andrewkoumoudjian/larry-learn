@@ -13,7 +13,9 @@ use rune_kit::Markdown;
 
 /// A document's blocks, laid out in `width`, in the panel's body ink.
 pub fn prose(p: &Pal, src: &str, width: f32) -> El {
-    let style = markdown_style(p, p.text, width).paragraph_margin(0.0, 10.0);
+    let style = markdown_style(p, p.text, width)
+        .math_scale(opencode_ui::scroller::device_scale())
+        .paragraph_margin(0.0, 10.0);
     readable(
         p,
         Markdown::new(src)

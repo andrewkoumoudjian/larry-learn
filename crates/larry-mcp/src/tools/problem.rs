@@ -169,8 +169,17 @@ fn run_conclude(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
                 ProblemOutcome::Partial => EvidenceResult::Partial,
                 _ => EvidenceResult::Fail,
             };
-            let mut entry = Evidence::new(EvidenceKind::Practice, result, true)
-                .with_session(ctx.session_id().to_owned());
+            let seq = map.next_seq();
+            let session = ctx.non_empty_session_id();
+            let mut entry = Evidence::new(EvidenceKind::Practice, result, false)
+                .with_question(format!("prob_{}", problem.id), seq, larry_library::ask::Move::Apply);
+            if let Some(session_id) = session {
+                entry = entry.with_session(session_id.to_owned());
+            }
+            let prompted = map
+                .subskill(subskill)
+                .is_some_and(|s| !larry_library::evidence::is_spaced(s, &entry));
+            entry.prompted = prompted;
             if let Some(notes) = &args.notes {
                 entry = entry.with_note(notes.clone());
             }
@@ -188,6 +197,9 @@ fn run_conclude(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
                     "subskill": subskill.as_ref().map(|s| s.id.clone()),
                     "kind": "practice",
                     "result": result.as_str(),
+                    "prompted": prompted,
+                    "spaced": !prompted,
+                    "seq": seq,
                     "level_before": change.from,
                     "level_after": change.to,
                     "lowered": change.lowered(),

@@ -12,14 +12,15 @@
 #   OPENCODE_RUNE_APP_NAME       (default: "Larry Learn")
 #   OPENCODE_RUNE_BUNDLE_ID      (default: "dev.larrylearn.app")
 #   OPENCODE_RUNE_ICON           (default: "$ROOT/apps/desktop/assets/icon.icns")
-#   OPENCODE_RUNE_URL_SCHEME     (default: "opencode-rune")
+#   OPENCODE_RUNE_URL_SCHEME     (default: "larry-learn")
 #   OPENCODE_RUNE_TARGET         (optional Cargo target triple, e.g. x86_64-apple-darwin)
 #   OPENCODE_RUNE_PROFILE        (default: "release"; e.g. "release-thin" for faster dev CI; a pull request
 #                                 from a branch with "thin-build" in its name builds release-thin)
 #   OPENCODE_RUNE_SYMBOLS        (folder for opencode-desktop.dSYM.zip; default: $RUNNER_TEMP/macos, else OUT)
 #   OPENCODE_RUNE_KEEP_SYMBOLS   (1 ships the exe with its symbol names and writes no dSYM)
-#   OPENCODE_RUNE_BUNDLE_CLI     (0 skips bundling Contents/Resources/opencode-cli + opencode-cli.version from npm;
-#                                 default 1, matching official Desktop)
+#   OPENCODE_RUNE_BUNDLE_CLI     (1 bundles Contents/Resources/opencode-cli + opencode-cli.version from npm;
+#                                 default 0: Larry Learn runs an ACP agent and does not ship that CLI, which
+#                                 was ~100 MB to download, sign and compress for nothing)
 
 #   OPENCODE_RUNE_LAYERS         (1 ships part of the app's code as a library in Contents/Frameworks beside a
 #                                 smaller exe (apps/desktop/layers/layers.txt), so the first launch of a new
@@ -41,7 +42,7 @@ ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
 APP_NAME=${OPENCODE_RUNE_APP_NAME:-Larry Learn}
 BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-dev.larrylearn.app}
 ICON_PATH=${OPENCODE_RUNE_ICON:-$ROOT/apps/desktop/assets/icon.icns}
-URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-opencode-rune}
+URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-larry-learn}
 PROFILE=${OPENCODE_RUNE_PROFILE:-release}
 # A pull request from a branch with "thin-build" in its name is built as the dev channel builds
 # (release-thin: thin LTO, no profile), so a change can be sized and timed as that channel ships it.
@@ -248,7 +249,7 @@ if [ "$LAYERS" = 1 ]; then
   echo "code libraries: ${#libraries[@]} beside an exe of $(stat -f %z "$APP/Contents/MacOS/opencode-desktop") bytes" >&2
 fi
 cp "$ICON_PATH" "$APP/Contents/Resources/icon.icns"
-if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
+if [ "${OPENCODE_RUNE_BUNDLE_CLI:-0}" != "0" ]; then
   cli_target=$([ "$target_triple" = "x86_64-apple-darwin" ] && echo darwin-x64 || echo darwin-arm64)
   bash "$ROOT/scripts/guardrails/run-js.sh" "$ROOT/scripts/fetch-cli.mjs" \
     --target "$cli_target" --dest "$APP/Contents/Resources" --channel "$OPENCODE_RUNE_BUILD_CHANNEL"
@@ -259,6 +260,8 @@ rm -rf "$APP/Contents/Resources/i18n"
 cp -R "$(dirname "$BIN")/i18n" "$APP/Contents/Resources/i18n"
 ls "$APP/Contents/Resources/i18n"/*.spans > /dev/null || { echo "no language files in $(dirname "$BIN")/i18n" >&2; exit 1; }
 cp "$ROOT/LICENSE" "$APP/Contents/Resources/LICENSE"
+cp "$ROOT/LICENSE-AGPL" "$APP/Contents/Resources/LICENSE-AGPL"
+cp "$ROOT/NOTICE" "$APP/Contents/Resources/NOTICE"
 cp "$ROOT/THIRD_PARTY_NOTICES.md" "$APP/Contents/Resources/THIRD_PARTY_NOTICES.md"
 
 xml_escape() {
@@ -288,11 +291,11 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
   <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) Larry Learn</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSDesktopFolderUsageDescription</key><string>Larry Learn uses files on your Desktop for projects you open and commands you run there.</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>Larry Learn uses files in your Documents folder for projects you open and commands you run there.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>Larry Learn uses files in your Downloads folder for projects you open and commands you run there.</string>
-  <key>NSNetworkVolumesUsageDescription</key><string>Larry Learn uses files on network volumes for projects you open and commands you run there.</string>
-  <key>NSRemovableVolumesUsageDescription</key><string>Larry Learn uses files on removable volumes for projects you open and commands you run there.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Larry Learn reads the textbooks, course materials and notes you keep on your Desktop into your learning library.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Larry Learn reads the textbooks, course materials and notes in your Documents folder into your learning library.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Larry Learn reads the textbooks, course materials and notes you download into your learning library.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Larry Learn reads the textbooks, course materials and notes on network volumes into your learning library.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Larry Learn reads the textbooks, course materials and notes on removable volumes into your learning library.</string>
 </dict></plist>
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null

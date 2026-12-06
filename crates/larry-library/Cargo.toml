@@ -5,6 +5,8 @@ description = "Larry Learn's library on disk: read model and atomic writers (doc
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

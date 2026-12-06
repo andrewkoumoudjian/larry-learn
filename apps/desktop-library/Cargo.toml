@@ -1,9 +1,11 @@
 [package]
 name = "opencode-desktop-library"
 version = "0.0.1"
-description = "OpenCode (Rune) as a library: what a packaged Windows build's exe (apps/desktop-thin) loads and runs"
+description = "Larry Learn as a library: what a packaged Windows build's exe (apps/desktop-thin) loads and runs"
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 [lib]
 name = "opencode_desktop_app"

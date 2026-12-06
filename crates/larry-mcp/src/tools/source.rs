@@ -40,16 +40,41 @@ pub const SEARCH: Tool = Tool {
 pub const INGEST: Tool = Tool {
     name: "learn_source_ingest",
     title: "Index a textbook",
-    description: "Index a PDF from the learner's disk into this subject's knowledge base, on a \
-                  worker thread: this returns a job id at once, and a second call with that `job` \
-                  reports the phase it is in and, when it finishes, the counts (pages, chunks, \
+    description: "Bring a file from the subject's course folder or `sources/` into this subject as a \
+                  source: it is copied into `sources/` (once; an identical file already there is \
+                  reused) and indexed into the knowledge base on a worker thread (PDF, Markdown, \
+                  plain text, LaTeX and HTML). Returns a job id at once; a second call with that \
+                  `job` reports the phase it is in and, when it finishes, the counts (pages, chunks, \
                   formulas, figures, exercises). Indexing a 900-page textbook takes about three \
                   minutes, so start it, tell the learner what you are doing, and poll rather than \
-                  wait. Ask before indexing: the file is the learner's, and the index is a \
-                  derivative of it.",
+                  wait. Confined to the subject directory and the learner's configured course folder.",
     schema: schema_ingest,
     run: run_ingest,
     read_only: false,
+};
+
+pub const MATERIALS_LIST: Tool = Tool {
+    name: "learn_materials_list",
+    title: "List course materials",
+    description: "List files in the learner's configured course folder (`subject.json` `materials`) \
+                  and the subject's `sources/` folder, showing relative paths, file types, sizes, \
+                  and whether each file is already copied into `sources/`. Read-only and confined \
+                  to the subject's materials folder.",
+    schema: schema_materials_list,
+    run: run_materials_list,
+    read_only: true,
+};
+
+pub const MATERIALS_PEEK: Tool = Tool {
+    name: "learn_materials_peek",
+    title: "Peek a course material file",
+    description: "Read a short bounded preview of a text/markdown/LaTeX/HTML/CSV/JSON file (e.g. a \
+                  syllabus or course schedule) inside the learner's configured course folder or \
+                  `sources/`. For binary files such as PDFs, returns basic metadata and advises \
+                  using `learn_source_ingest`. Read-only and confined to the course folder.",
+    schema: schema_materials_peek,
+    run: run_materials_peek,
+    read_only: true,
 };
 
 fn schema_search() -> Value {
@@ -58,6 +83,14 @@ fn schema_search() -> Value {
 
 fn schema_ingest() -> Value {
     super::schema_of::<IngestArgs>()
+}
+
+fn schema_materials_list() -> Value {
+    super::schema_of::<MaterialsListArgs>()
+}
+
+fn schema_materials_peek() -> Value {
+    super::schema_of::<MaterialsPeekArgs>()
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -88,11 +121,39 @@ pub struct IngestArgs {
     license: Option<String>,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MaterialsListArgs {
+    /// Subject slug; defaults to this session's subject.
+    #[serde(default)]
+    subject: Option<String>,
+    /// Optional subdirectory inside the course folder to list.
+    #[serde(default)]
+    subdir: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct MaterialsPeekArgs {
+    /// Subject slug; defaults to this session's subject.
+    #[serde(default)]
+    subject: Option<String>,
+    /// Path relative to the course folder (or `sources/`) or an absolute path inside it.
+    path: String,
+    /// Maximum bytes to return (default 4096, max 16384).
+    #[serde(default)]
+    max_bytes: Option<usize>,
+}
+
 impl Arguments for SearchArgs {
     const TOOL: &'static str = "learn_source_search";
 }
 impl Arguments for IngestArgs {
     const TOOL: &'static str = "learn_source_ingest";
+}
+impl Arguments for MaterialsListArgs {
+    const TOOL: &'static str = "learn_materials_list";
+}
+impl Arguments for MaterialsPeekArgs {
+    const TOOL: &'static str = "learn_materials_peek";
 }
 
 fn run_search(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
@@ -198,10 +259,18 @@ fn run_ingest(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     }
     let Some(path) = args.path.as_deref().map(str::trim).filter(|path| !path.is_empty()) else {
         return Err(Error::new(
-            "learn_source_ingest: pass `path` to start indexing a PDF, or `job` to report one already running",
+            "learn_source_ingest: pass `path` to start indexing a source, or `job` to report one already running",
         ));
     };
-    let path = resolve(&root, path);
+    let materials_dir = subject
+        .meta()
+        .materials
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .map(std::path::PathBuf::from);
+    let resolved = resolve_confined(&root, materials_dir.as_deref(), path, "learn_source_ingest")?;
+    let path = bring_in(&root, &resolved)?;
     let license = args.license.as_deref().map(str::trim).filter(|l| !l.is_empty()).unwrap_or("unknown");
     let id = sources.start(&root, &path, license)?;
     Ok(Reply::json(json!({
@@ -211,8 +280,242 @@ fn run_ingest(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         "source": path.display().to_string(),
         "subject": subject.slug(),
         "poll": format!("learn_source_ingest {{ job: \"{id}\" }}"),
-        "next": "tell the learner the book is being indexed, keep teaching, and poll this job between questions",
+        "next": "tell the learner the source is being indexed, keep teaching, and poll this job between questions",
     })))
+}
+
+fn run_materials_list(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
+    let args = MaterialsListArgs::parse(arguments)?;
+    let subject = super::subject_of(ctx, args.subject.as_deref())?;
+    let root = subject.dir().to_path_buf();
+    let materials_dir = subject
+        .meta()
+        .materials
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .map(std::path::PathBuf::from);
+    let mut imported_names: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut sources_files = Vec::new();
+    if let Ok(entries) = std::fs::read_dir(root.join("sources")) {
+        for entry in entries.flatten() {
+            if entry.file_type().is_ok_and(|t| t.is_file())
+                && let Some(name) = entry.file_name().to_str()
+                && !name.starts_with('.')
+            {
+                imported_names.insert(name.to_owned());
+                let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+                sources_files.push(json!({ "name": name, "bytes": bytes }));
+            }
+        }
+    }
+    sources_files.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
+
+    let mut course_files = Vec::new();
+    let mut truncated = false;
+    if let Some(dir) = &materials_dir {
+        let base = match args.subdir.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
+            Some(sub) => resolve_confined(&root, Some(dir), sub, "learn_materials_list")?,
+            None => dir.clone(),
+        };
+        if base.is_dir() {
+            walk_materials(&base, &base, 0, &imported_names, &mut course_files, &mut truncated);
+        }
+    }
+    Ok(Reply::json(json!({
+        "subject": subject.slug(),
+        "materials_folder": materials_dir.as_ref().map(|d| d.display().to_string()),
+        "course_files": course_files,
+        "truncated": truncated,
+        "sources": sources_files,
+    })))
+}
+
+fn run_materials_peek(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
+    let args = MaterialsPeekArgs::parse(arguments)?;
+    let subject = super::subject_of(ctx, args.subject.as_deref())?;
+    let root = subject.dir().to_path_buf();
+    let materials_dir = subject
+        .meta()
+        .materials
+        .as_deref()
+        .map(str::trim)
+        .filter(|dir| !dir.is_empty())
+        .map(std::path::PathBuf::from);
+    let path = resolve_confined(&root, materials_dir.as_deref(), args.path.trim(), "learn_materials_peek")?;
+    if !path.is_file() {
+        return Err(Error::new(format!("learn_materials_peek: no file at {}", path.display())));
+    }
+    let meta = std::fs::metadata(&path).map_err(|e| Error::new(format!("learn_materials_peek: {e}")))?;
+    let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+    const TEXT_EXTS: [&str; 9] = ["md", "markdown", "txt", "tex", "html", "htm", "csv", "json", "toml"];
+    if !TEXT_EXTS.contains(&ext.as_str()) {
+        return Ok(Reply::json(json!({
+            "path": path.display().to_string(),
+            "extension": ext,
+            "bytes": meta.len(),
+            "binary": true,
+            "note": "binary file: ingest it with learn_source_ingest to index and search its contents",
+        })));
+    }
+    let limit = args.max_bytes.unwrap_or(4_096).clamp(128, 16_384);
+    use std::io::Read;
+    let mut file = std::fs::File::open(&path).map_err(|e| Error::new(format!("learn_materials_peek: {e}")))?;
+    let mut buf = vec![0u8; limit];
+    let n = file.read(&mut buf).map_err(|e| Error::new(format!("learn_materials_peek: {e}")))?;
+    buf.truncate(n);
+    let text = String::from_utf8_lossy(&buf).into_owned();
+    Ok(Reply::json(json!({
+        "path": path.display().to_string(),
+        "extension": ext,
+        "bytes": meta.len(),
+        "truncated": meta.len() > n as u64,
+        "text": text,
+    })))
+}
+
+fn walk_materials(
+    root: &std::path::Path,
+    dir: &std::path::Path,
+    depth: usize,
+    imported: &std::collections::HashSet<String>,
+    out: &mut Vec<Value>,
+    truncated: &mut bool,
+) {
+    const MAX_DEPTH: usize = 4;
+    const MAX_FILES: usize = 200;
+    if depth > MAX_DEPTH || out.len() >= MAX_FILES {
+        if out.len() >= MAX_FILES {
+            *truncated = true;
+        }
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    let mut list: Vec<_> = entries.flatten().collect();
+    list.sort_by_key(|e| e.file_name());
+    for entry in list {
+        if out.len() >= MAX_FILES {
+            *truncated = true;
+            return;
+        }
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            walk_materials(root, &path, depth + 1, imported, out, truncated);
+        } else if entry.file_type().is_ok_and(|t| t.is_file()) {
+            let rel = path.strip_prefix(root).unwrap_or(&path).display().to_string();
+            let ext = path.extension().and_then(|e| e.to_str()).unwrap_or_default().to_ascii_lowercase();
+            let bytes = entry.metadata().map(|m| m.len()).unwrap_or(0);
+            out.push(json!({
+                "path": path.display().to_string(),
+                "relative": rel,
+                "name": name,
+                "extension": ext,
+                "bytes": bytes,
+                "imported": imported.contains(&name),
+            }));
+        }
+    }
+}
+
+/// Resolves `raw` and confines it to either the subject directory or its configured `materials`
+/// course folder (canonicalized to defeat `..` and symlink escapes).
+fn resolve_confined(
+    subject_dir: &std::path::Path,
+    materials_dir: Option<&std::path::Path>,
+    raw: &str,
+    tool: &str,
+) -> Result<std::path::PathBuf> {
+    let given = std::path::PathBuf::from(raw);
+    let candidate = if given.is_absolute() {
+        given
+    } else if let Some(mat) = materials_dir
+        && mat.join(&given).exists()
+    {
+        mat.join(&given)
+    } else {
+        subject_dir.join(&given)
+    };
+    let canonical = candidate
+        .canonicalize()
+        .map_err(|e| Error::new(format!("{tool}: cannot access `{raw}`: {e}")))?;
+    let mut allowed = Vec::new();
+    if let Ok(sub) = subject_dir.canonicalize() {
+        allowed.push(sub);
+    }
+    if let Some(mat) = materials_dir
+        && let Ok(mat_c) = mat.canonicalize()
+    {
+        allowed.push(mat_c);
+    }
+    if allowed.iter().any(|root| canonical.starts_with(root)) {
+        Ok(canonical)
+    } else {
+        Err(Error::new(format!(
+            "{tool}: `{raw}` is outside this subject directory and its configured course folder; ask the learner to attach the folder or drop the file into Sources"
+        )))
+    }
+}
+
+/// The subject's own copy of `path`: the file itself when it is already in `sources/`, else a
+/// streaming copy there (reused when an earlier copy has identical bytes, without reading huge
+/// PDFs into RAM).
+fn bring_in(root: &std::path::Path, path: &std::path::Path) -> Result<std::path::PathBuf> {
+    const KINDS: [&str; 6] = ["pdf", "md", "markdown", "txt", "tex", "html"];
+    if !path.is_file() {
+        return Err(Error::new(format!("learn_source_ingest: no file at {}", path.display())));
+    }
+    let extension = path.extension().and_then(|ext| ext.to_str()).unwrap_or_default().to_ascii_lowercase();
+    if !KINDS.contains(&extension.as_str()) {
+        return Err(Error::new(format!(
+            "learn_source_ingest: `{}` is a `{extension}` file; a source is a PDF, or Markdown, text, LaTeX or HTML notes",
+            path.display()
+        )));
+    }
+    let sources = root.join("sources");
+    if path.parent().is_some_and(|parent| parent == sources) {
+        return Ok(path.to_path_buf());
+    }
+    std::fs::create_dir_all(&sources).map_err(|e| Error::new(format!("learn_source_ingest: {e}")))?;
+    let name = path.file_name().and_then(|name| name.to_str()).unwrap_or("source");
+    let (stem, ext) = name.rsplit_once('.').unwrap_or((name, ""));
+    for n in 1..100 {
+        let candidate = if n == 1 { sources.join(name) } else { sources.join(format!("{stem} ({n}).{ext}")) };
+        if candidate.exists() {
+            if files_equal(path, &candidate) {
+                return Ok(candidate);
+            }
+            continue;
+        }
+        std::fs::copy(path, &candidate).map_err(|e| Error::new(format!("learn_source_ingest: {e}")))?;
+        return Ok(candidate);
+    }
+    Err(Error::new("learn_source_ingest: too many files share that name in sources/"))
+}
+
+/// Streaming equality check (metadata length + 64 KiB buffered chunks) so a 500 MiB textbook is
+/// never loaded whole into memory.
+fn files_equal(a: &std::path::Path, b: &std::path::Path) -> bool {
+    use std::io::Read;
+    let (Ok(ma), Ok(mb)) = (std::fs::metadata(a), std::fs::metadata(b)) else { return false };
+    if ma.len() != mb.len() {
+        return false;
+    }
+    let (Ok(mut fa), Ok(mut fb)) = (std::fs::File::open(a), std::fs::File::open(b)) else { return false };
+    let mut ba = [0u8; 64 * 1024];
+    let mut bb = [0u8; 64 * 1024];
+    loop {
+        let (Ok(na), Ok(nb)) = (fa.read(&mut ba), fb.read(&mut bb)) else { return false };
+        if na != nb || ba[..na] != bb[..nb] {
+            return false;
+        }
+        if na == 0 {
+            return true;
+        }
+    }
 }
 
 /// The objective's open problems as `(id, statement, solution)`: what must not be quoted.
@@ -250,17 +553,6 @@ fn words(text: &str) -> Vec<String> {
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()
-}
-
-/// The path as given when it names a file, else one inside the subject's directory: a model that
-/// quotes `sources/book.pdf` means the subject's, and one that quotes a working path means that.
-fn resolve(root: &std::path::Path, path: &str) -> std::path::PathBuf {
-    let given = std::path::PathBuf::from(path);
-    if given.is_absolute() || given.is_file() {
-        given
-    } else {
-        root.join(given)
-    }
 }
 
 fn locator_json(locator: &Locator) -> Value {

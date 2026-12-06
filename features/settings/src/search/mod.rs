@@ -342,6 +342,20 @@ pub fn index(s: &dyn SettingsHost) -> Vec<Entry> {
             });
         }
     }
+    if cfg!(feature = "larry") {
+        out.retain(|e| {
+            !matches!(
+                e.page,
+                Page::Providers | Page::Extensions | Page::Projects | Page::Worktrees | Page::Servers
+            ) && !e.target.as_deref().is_some_and(|t| {
+                t.starts_with("terminal-")
+                    || t.starts_with("settings-service")
+                    || t.starts_with("settings-worktree")
+                    || t == "settings-diff-wrap"
+                    || t == "settings-shell"
+            })
+        });
+    }
     out
 }
 

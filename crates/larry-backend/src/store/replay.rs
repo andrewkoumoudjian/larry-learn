@@ -43,6 +43,9 @@ pub fn preamble(title: &str, messages: &[Value]) -> String {
         kept.push(line);
     }
     kept.reverse();
+    if kept.is_empty() {
+        return String::new();
+    }
     let title = title.trim();
     let mut out = String::new();
     if !title.is_empty() {
@@ -51,10 +54,6 @@ pub fn preamble(title: &str, messages: &[Value]) -> String {
         out.push_str("Session recap.\n");
     }
     out.push_str("The learner sees their own transcript; this is only what you said before it.\n");
-    if kept.is_empty() {
-        out.push_str("Nothing was said yet.\n");
-        return out;
-    }
     for line in kept {
         out.push_str(&line);
         out.push('\n');

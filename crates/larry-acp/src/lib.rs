@@ -84,6 +84,7 @@ mod transport;
 mod worker;
 
 pub mod providers;
+pub mod shell_path;
 
 pub use client::{AcpClient, ClientInfo};
 pub use error::{AcpError, PhaseError};

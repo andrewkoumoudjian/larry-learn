@@ -130,6 +130,10 @@ pub(crate) fn new_session(s: &App, p: &Pal) -> Option<El> {
 
 /// Nothing connected, and not dismissed in the last 30 days.
 fn visible(s: &App) -> bool {
+    // Larry's tutors are the ACP agents a subject picks, not providers connected here.
+    if cfg!(feature = "larry") {
+        return false;
+    }
     let dismissed = s.kernel.slots.get(&PROVIDER_TIP).read();
     any_connection(s) == Some(false) && *s.now_ms - dismissed >= DISMISSAL_MS
 }

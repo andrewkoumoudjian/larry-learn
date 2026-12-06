@@ -157,11 +157,17 @@ pub const PRODUCT_NAME: &str = "Larry Learn";
 /// (`win_install::Product::from_build` takes `OPENCODE_RUNE_BUNDLE_ID` when a build sets one).
 pub const PRODUCT_ID: &str = "dev.larrylearn.app";
 
+/// Help › Documentation: Larry's own README under Larry, OpenCode's docs otherwise.
+pub const DOCS_URL: &str = if cfg!(feature = "larry") { "https://github.com/andrewkoumoudjian/larry-learn#readme" } else { "https://opencode.ai/docs" };
+
+/// Where feedback goes: Larry's issues under Larry, OpenCode's desktop feedback otherwise.
+pub const FEEDBACK_URL: &str = if cfg!(feature = "larry") { "https://github.com/andrewkoumoudjian/larry-learn/issues" } else { "https://opencode.ai/desktop-feedback" };
+
 /// Window title: [`PRODUCT_NAME`] on `main` and local builds, `Larry Learn · <branch>` on PR
 /// builds; a release overrides it with `OPENCODE_RUNE_WINDOW_TITLE`.
 pub fn window_title() -> &'static str {
     // Larry Learn: the installed builds of this fork ship on one channel, so they share one name
-    // (`win_install::default_name` still names the upstream channel's builds).
+    // (`win_install::default_name` names a build that sets no title of its own).
     option_env!("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or(PRODUCT_NAME)
 }
 
@@ -769,32 +775,26 @@ pub(super) fn connect(s: &mut App, tx: &mut Tx) {
         s.prefetch_page(&session.id);
     }
     // Deterministic headless snapshots have no wall-clock event loop to await the worker, so
-    // they read the open session inline. A `--realtime` probe stands in for a window and has
-    // one: `open` above already asked for both on the fetch thread, and a read here held its
-    // frame for a whole round trip, twice (5 and 10 s behind a server that answers in 5 s),
-    // which no window does.
-    let inline = headless() && !crate::realtime();
-    if inline
+    // they read the open session and its inbox inline.
+    if headless()
+        && !crate::realtime()
         && let (Route::Session { id, server: on }, Source::Live { server, .. }) = (&*s.route, &*s.source)
         && on == crate::servers::runtime::active(s)
-        && !s.transcripts.contains_key(id)
-        && let Ok(v) = server.read(&format!("/api/session/{id}/message?limit={}&order=desc", session_pages::LATEST))
     {
-        s.transcripts.insert(id.clone(), Transcript { session: id.clone(), messages: opencode_kit::model::parse_messages(&v) });
-    }
-    // And what waits in its inbox: steers, and shells and subagents that came back.
-    if inline
-        && let (Route::Session { id, server: on }, Source::Live { server, .. }) = (&*s.route, &*s.source)
-        && on == crate::servers::runtime::active(s)
-        && let Ok(v) = server.read(&format!("/api/session/{id}/inbox"))
-    {
-        let id = id.clone();
-        let items = v["data"].as_array().or_else(|| v.as_array()).cloned().unwrap_or_default();
-        s.inbox_listed(&id, &items);
-        if let Some(dir) = s.session(&id).map(|i| i.directory.clone()) {
-            crate::subagents::shells::list(s, &dir);
+        let (id, server) = (id.clone(), server.clone());
+        if !s.transcripts.contains_key(&id)
+            && let Ok(v) = server.read(&format!("/api/session/{id}/message?limit={}&order=desc", session_pages::LATEST))
+        {
+            s.transcripts.insert(id.clone(), Transcript { session: id.clone(), messages: opencode_kit::model::parse_messages(&v) });
         }
-        crate::subagents::jobs::list(s, &id);
+        if let Ok(v) = server.read(&format!("/api/session/{id}/inbox")) {
+            let items = v["data"].as_array().or_else(|| v.as_array()).cloned().unwrap_or_default();
+            s.inbox_listed(&id, &items);
+            if let Some(dir) = s.session(&id).map(|i| i.directory.clone()) {
+                crate::subagents::shells::list(s, &dir);
+            }
+            crate::subagents::jobs::list(s, &id);
+        }
     }
 }
 

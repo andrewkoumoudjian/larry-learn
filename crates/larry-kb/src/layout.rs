@@ -86,18 +86,31 @@ impl Layout {
 }
 
 /// Write `catalog.md`: one row per source, codex-learn's columns plus the index state.
+///
+/// The row is the index's, except for the two columns a person writes: `Authority and scope` and
+/// `Relevant units` say what a source is good for and which units cite it, and a tutor or a learner
+/// edits them by hand. Re-indexing regenerates the file, so those cells are read back from the
+/// catalog on disk and kept for every source already in it. `|` is the column separator: a cell
+/// cannot contain one.
 pub fn write_catalog(layout: &Layout, sources: &[SourceMeta], model: &str) -> Result<()> {
+    let kept = edited_columns(layout);
     let mut out = String::from("# Source catalog\n\n");
     out.push_str(
         "| ID | Source | Type | Authority and scope | Relevant units | Location | Notes |\n",
     );
     out.push_str("| --- | --- | --- | --- | --- | --- | --- |\n");
     for source in sources {
+        let (authority, units) = kept
+            .get(&source.id)
+            .cloned()
+            .unwrap_or_else(|| (COURSE_REFERENCE.to_string(), NO_UNITS.to_string()));
         out.push_str(&format!(
-            "| {} | {} | {} | course reference | — | `{}` | {} pp; {}; indexed {} with {} |\n",
+            "| {} | {} | {} | {} | {} | `{}` | {} pp; {}; indexed {} with {} |\n",
             source.id,
             source.title,
             source.kind.as_str(),
+            authority,
+            units,
             source.path.display(),
             source.pages,
             source.license,
@@ -113,6 +126,45 @@ pub fn write_catalog(layout: &Layout, sources: &[SourceMeta], model: &str) -> Re
          The index is a locator: open the page before making a claim about it.\n",
     );
     atomic_write(&layout.catalog(), out.as_bytes())
+}
+
+/// The `Authority and scope` cell a source gets before anyone edits it.
+const COURSE_REFERENCE: &str = "course reference";
+/// The `Relevant units` cell a source gets before anyone edits it.
+const NO_UNITS: &str = "—";
+
+/// The two edited cells of every row `catalog.md` already has, by source id.
+///
+/// Read from the file rather than the store on purpose: the catalog is the record, so a row a
+/// person edited is the source of truth even when the SQLite index was rebuilt underneath it.
+fn edited_columns(layout: &Layout) -> std::collections::HashMap<String, (String, String)> {
+    let mut out = std::collections::HashMap::new();
+    let Ok(text) = std::fs::read_to_string(layout.catalog()) else {
+        return out;
+    };
+    for line in text.lines() {
+        let line = line.trim();
+        if !line.starts_with('|') {
+            continue;
+        }
+        let cells: Vec<&str> = line.trim_matches('|').split('|').map(str::trim).collect();
+        if cells.len() < 5 || cells[0] == "ID" || cells[0].starts_with("---") {
+            continue;
+        }
+        let kept = |index: usize, fallback: &str| {
+            let cell = cells[index];
+            if cell.is_empty() {
+                fallback.to_string()
+            } else {
+                cell.to_string()
+            }
+        };
+        out.insert(
+            cells[0].to_string(),
+            (kept(3, COURSE_REFERENCE), kept(4, NO_UNITS)),
+        );
+    }
+    out
 }
 
 /// Write `index.md`: per source, the section tree with page ranges (a locator, not a summary).

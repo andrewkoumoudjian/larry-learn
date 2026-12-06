@@ -202,8 +202,16 @@ fn fan_one(mut m: Incoming, fan: &Mutex<Fan>) -> std::ops::ControlFlow<()> {
 
 /// [`super::connect_with_idle`] for one window of several: its own fetch and write threads,
 /// answering into the receiver; the event stream comes from its server's [`EventHub`].
+///
+/// A backend that is not a URL (an ACP agent, `docs/larry/BACKEND_SEAM.md` §3.2) takes its writes
+/// on its own lane ([`super::Backend::writes`]): the write threads here speak OpenCode's HTTP
+/// routes (`POST /api/session`, then the prompt), which such a backend does not serve, so a first
+/// prompt sent through them failed as "not answered by this backend" and was retried forever. Its
+/// answers come back on the stream the hub fans out, as its events do. Reads stay here: they are
+/// the backend's own `read`, answered into this window's receiver.
 pub fn connect_workers(server: Server, wake: Waker) -> (Sender<Request>, Sender<Write>, Receiver<Incoming>) {
     let (inbox_tx, inbox) = channel();
     let (req_tx, write_tx) = spawn_workers(&server, &inbox_tx, &wake);
+    let write_tx = if server.http().is_some() { write_tx } else { server.backend().writes() };
     (req_tx, write_tx, inbox)
 }

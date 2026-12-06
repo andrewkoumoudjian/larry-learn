@@ -24,10 +24,18 @@ pub const ROW_H: f32 = 28.0;
 pub const ROW_PAD: f32 = 8.0;
 pub const ROW_RADIUS: f32 = 6.0;
 
-/// The page frame: one column on `bg_base`, as `draft.rs:87-95` draws it, as tall as the content
-/// area the shell hands the page.
+/// The page frame: one column on `bg_base`, as `draft.rs:87-95` draws it, at least as tall as the
+/// content area the shell hands the page.
+///
+/// `min_h`, never `h`: the page is drawn inside `opencode_ui::scroller`'s content, and a fixed
+/// height there caps the column at the viewport, so a dashboard taller than the window had no way
+/// to scroll.
 pub fn page(key: &str, p: &Pal, height: f32) -> El {
-    col().key(key.to_owned()).w_full().h(height).fill(p.bg_base)
+    col()
+        .key(key.to_owned())
+        .w_full()
+        .min_h(height)
+        .fill(p.bg_base)
 }
 
 /// Larry's mark at the top of the column, where the new-session page puts its wordmark: the same

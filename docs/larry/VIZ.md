@@ -69,9 +69,9 @@ never decorative.
 ## 4. Budget
 
 - Source ≤ 12 KB and ≤ 400 rendered nodes, with at most 4 sliders and 3 canvases or plots per visual.
-- At most 512 samples per `fn` series.
+- Figure data caps: ≤ 512 shapes per canvas, ≤ 32 series per plot, ≤ 1024 points per series (and ≤ 512 adaptive samples per `fn` series).
 - Over budget is a check error with the number, never a silent truncation. `opencode_plugin_runtime::inline` enforces all of
-  it as the script draws (it stops at the node that went over), and `inline::check` reports the counts it used.
+  it as the script draws (stopping at the node that went over via internal `@rune/ui.__budget` hooks rather than mutable globals, and blocking `@rune/signal` and every module other than `@rune/ui`), and `inline::check` reports the counts it used.
 
 ## 5. Pedagogy (SOCRATIC.md wins)
 

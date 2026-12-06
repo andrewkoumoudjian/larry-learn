@@ -240,12 +240,16 @@ fn plan(root: &Path, caches: bool, delete_data: bool) -> Plan {
     let mut plan = Plan { delete: std::iter::once(root.to_owned()).chain(updater_folders(root)).collect(), ..Plan::default() };
     // The browser engine's folder is shared by every app with a browser pane: only this
     // install's socket, and with its data its browser profile, are its own.
+    #[cfg(feature = "browser")]
     if let Some(engine) = crate::dirs::engine() {
         plan.files.push(engine.cache().join(browser_pane::installer::socket_name_for(&exe, 0)));
     }
     if caches || delete_data {
         match data_free(&exe).and_then(|()| data_targets(caches, delete_data, &exe)) {
-            Ok(targets) => plan.delete.extend(targets),
+            Ok((dirs, files)) => {
+                plan.delete.extend(dirs);
+                plan.files.extend(files);
+            }
             Err(why) => plan.kept.push(why),
         }
     }
@@ -254,9 +258,9 @@ fn plan(root: &Path, caches: bool, delete_data: bool) -> Plan {
 
 /// The data folders the flags ask for, each checked: inside the folder Windows names for it
 /// (`SHGetKnownFolderPath`, so no environment variable steers a delete; a `RUNE_DIRS_ROOT` run's
-/// own root instead), with no junction or link on the way down to it. A folder inside another
-/// that goes too goes with it (`%LOCALAPPDATA%\rune-opencode` holds `Cache` and `Logs`).
-fn data_targets(caches: bool, delete_data: bool, exe: &Path) -> Result<Vec<PathBuf>, String> {
+/// own root instead), with no junction or link on the way down to it. Under Larry Learn, the
+/// learner's `library/` directory is never deleted by uninstall.
+fn data_targets(caches: bool, delete_data: bool, exe: &Path) -> Result<(Vec<PathBuf>, Vec<PathBuf>), String> {
     let app = crate::dirs::app().ok_or("the app's folders aren't known")?;
     let rooted = app.is_rooted();
     // A scratch run's root is the one the environment sets; the user's folders are the shell's.
@@ -267,14 +271,40 @@ fn data_targets(caches: bool, delete_data: bool, exe: &Path) -> Result<Vec<PathB
         None => (win_install::local_app_data().ok_or("no local app data folder")?, win_install::roaming_app_data().ok_or("no roaming app data folder")?),
     };
     let mut targets: Vec<(PathBuf, &Path)> = Vec::new();
+    let mut files: Vec<PathBuf> = Vec::new();
     if caches {
         targets.extend([app.state(), app.cache(), app.logs()].map(|t| (t.to_owned(), local.as_path())));
     }
     if delete_data {
-        targets.extend([app.data(), app.config()].map(|t| (t.to_owned(), roaming.as_path())));
+        if cfg!(feature = "larry") {
+            // Never delete the learner's `library/` folder on uninstall: only remove app-owned
+            // sibling files/subfolders inside `data` and `config`.
+            for dir in [app.data(), app.config()] {
+                if let Ok(entries) = std::fs::read_dir(dir) {
+                    for entry in entries.flatten() {
+                        let name = entry.file_name();
+                        if name.eq_ignore_ascii_case("library") {
+                            continue;
+                        }
+                        let path = entry.path();
+                        check_tree(&path, roaming.as_path())?;
+                        if path.is_dir() {
+                            targets.push((path, roaming.as_path()));
+                        } else {
+                            files.push(path);
+                        }
+                    }
+                }
+            }
+        } else {
+            targets.extend([app.data(), app.config()].map(|t| (t.to_owned(), roaming.as_path())));
+        }
+        #[cfg(feature = "browser")]
         if let Some(engine) = crate::dirs::engine() {
             targets.push((browser_pane::profile::profile_dir_for(engine.state(), exe), local.as_path()));
         }
+        #[cfg(not(feature = "browser"))]
+        let _ = exe;
     }
     for (target, base) in &targets {
         check_tree(target, base)?;
@@ -282,7 +312,7 @@ fn data_targets(caches: bool, delete_data: bool, exe: &Path) -> Result<Vec<PathB
     let all: Vec<PathBuf> = targets.into_iter().map(|(t, _)| t).collect();
     let mut outer: Vec<PathBuf> = all.iter().filter(|t| !all.iter().any(|o| !same(o, t) && inside(t, o).is_some())).cloned().collect();
     outer.dedup_by(|a, b| same(a, b));
-    Ok(outer)
+    Ok((outer, files))
 }
 
 /// `target` lies inside `base`, and nothing between them, `target` included, is a junction or a
@@ -316,23 +346,29 @@ fn data_free(exe: &Path) -> Result<(), String> {
     if crate::dirs::data().is_some_and(|d| held(d.join("opencode.sqlite-boot"))) {
         return Err(format!("a running copy of {name} uses its settings"));
     }
+    #[cfg(feature = "browser")]
     if crate::dirs::engine().is_some_and(|e| held(browser_pane::profile::profile_dir_for(e.state(), exe).join("engine.lock"))) {
         return Err(format!("{name}'s browser is still running"));
     }
+    #[cfg(not(feature = "browser"))]
+    let _ = exe;
     Ok(())
 }
 
-/// The data folder an installed build keeps (`dirs::app`), from its id: a pull request's build,
-/// stable and beta their own, dev (and a local build) `rune-opencode`; every build
-/// `rune-opencode` under this run's `RUNE_DIRS_ROOT`.
+/// The data folder an installed build keeps (`dirs::app`), from its id (`dev.larrylearn.app.<channel>`
+/// under Larry, `anomaly.opencode-rune.<channel>` otherwise): a pull request's build, stable and
+/// beta their own, dev (and a local build) the bare `larry-learn` / `rune-opencode`; every build
+/// the bare one under this run's `RUNE_DIRS_ROOT`.
 fn folder_of(id: &str) -> String {
+    let base = if cfg!(feature = "larry") { "larry-learn" } else { "rune-opencode" };
     if crate::dirs::rooted() {
-        return "rune-opencode".to_owned();
+        return base.to_owned();
     }
-    match id.strip_prefix("anomaly.opencode-rune.") {
-        Some(own @ ("stable" | "beta")) => format!("rune-opencode.{own}"),
-        Some(own) => own.strip_prefix("pr.").map_or_else(|| "rune-opencode".to_owned(), |n| format!("rune-opencode.pr-{n}")),
-        None => "rune-opencode".to_owned(),
+    let prefix = if cfg!(feature = "larry") { "dev.larrylearn.app." } else { "anomaly.opencode-rune." };
+    match id.strip_prefix(prefix) {
+        Some(own @ ("stable" | "beta")) => format!("{base}.{own}"),
+        Some(own) => own.strip_prefix("pr.").map_or_else(|| base.to_owned(), |n| format!("{base}.pr-{n}")),
+        None => base.to_owned(),
     }
 }
 

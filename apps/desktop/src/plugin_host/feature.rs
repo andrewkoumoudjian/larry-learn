@@ -3,8 +3,10 @@
 use rune::{KeyEvent, Tx};
 
 use crate::App;
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+use crate::plugin_host::Overlay;
 use crate::plugin_host::{
-    Overlay, app_half, bump, dialog_view_in, dormant, memory, native, popover_view, requests, runtime,
+    app_half, bump, dialog_view_in, dormant, memory, native, popover_view, requests, runtime,
     services, trust_dialog, ui, window_overlay_slots,
 };
 
@@ -13,7 +15,7 @@ pub fn popover_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if ev.key != rune::Key::Escape || !app.plugins.overlay.is_open() {
         return false;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     if matches!(&app.plugins.overlay, Overlay::Popover { plugin, id, .. } if &**plugin == "browser" && id == "site")
         && app.workspace_panes.browser.site_detailed
     {
@@ -33,6 +35,7 @@ pub fn popover_key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// The pane's passkey notice asks the bundled browser plugin for its import dialog on the page's
 /// `site`: chosen already when `choose` (a tab of the person's), and `tab` loads again once cookies
 /// came in (official `panel.tsx:603-618`).
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn browser_import_site(app: &mut App, site: Option<String>, choose: bool, tab: u64, tx: &mut Tx) {
     let payload = rune_psychoscript::Data::Map(std::collections::BTreeMap::from([
         ("site".to_owned(), site.map_or(rune_psychoscript::Data::Nil, rune_psychoscript::Data::String)),

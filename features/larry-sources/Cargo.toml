@@ -5,6 +5,8 @@ description = "Larry Learn's source viewer: the subject's textbook page beside t
 edition = "2024"
 license.workspace = true
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 freedraw = "1.0.4"

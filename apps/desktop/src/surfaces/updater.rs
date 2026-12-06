@@ -5,16 +5,29 @@
 //! verification reads the desktop crate's own build environment. On `wasm32`, the native
 //! self-updater crate is omitted and the plugin `Updater` service reports no updater.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 pub use opencode_feature_updater::{
     BuildInfo, StateView, Updater, UpdaterConfig, UpdaterHost, finish_quit, handoff_quit,
     installs_on_quit, poll, poll_owed, shared_enabled,
 };
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
 pub fn shared_enabled() -> bool {
     false
 }
+
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "updater")))]
+pub fn installs_on_quit() -> bool {
+    false
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "updater")))]
+pub fn handoff_quit() -> bool {
+    false
+}
+
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "updater")))]
+pub fn finish_quit() {}
 
 #[cfg(not(target_arch = "wasm32"))]
 use opencode_kernel::{Feature, KernelBuilder};
@@ -22,10 +35,10 @@ use rune_psychoscript::{Completer, Data};
 
 use crate::App;
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
 const NO_UPDATER: &str = "No updater runs in this build";
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 fn state_to_data(view: StateView) -> Data {
     let fields = [
         ("phase", Data::String(view.phase.into())),
@@ -38,11 +51,11 @@ fn state_to_data(view: StateView) -> Data {
 
 /// Where the updater stands, as the `UpdaterState` plugin record (`Data::Nil` when unavailable).
 pub fn state_data(s: &App) -> Data {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         opencode_feature_updater::state_view(s).map_or(Data::Nil, state_to_data)
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         Data::Nil
@@ -51,11 +64,11 @@ pub fn state_data(s: &App) -> Data {
 
 /// `Updater:CheckAsync()`: checks now and completes `done` with the `UpdaterState` record.
 pub fn check_async(s: &App, done: Completer) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     opencode_feature_updater::check_with(s, move |view| {
         done.complete(view.map_or(Data::Nil, state_to_data));
     });
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         done.complete(Data::Map(
@@ -72,26 +85,26 @@ pub fn check_async(s: &App, done: Completer) {
 /// `Updater:InstallAsync()`: restarts into the ready version or opens a required download;
 /// completes `done` with `Data::Nil` on hand-off or an error string.
 pub fn install_async(s: &App, done: Completer) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     opencode_feature_updater::install_with(s, move |err| {
         done.complete(err.map_or(Data::Nil, Data::String));
     });
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         done.complete(Data::String(NO_UPDATER.into()));
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 fn sanitize_version(raw: &str) -> String {
     raw.trim().chars().filter(|c| !c.is_control()).take(64).collect()
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 struct DialogGuard;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 impl Drop for DialogGuard {
     fn drop(&mut self) {
         CHECK_DIALOG_ACTIVE.store(false, std::sync::atomic::Ordering::Release);
@@ -101,7 +114,7 @@ impl Drop for DialogGuard {
 /// Checks for updates from the app menu on non-beta channels and reports the outcome in a native
 /// OS dialog, matching official (`packages/gui-plugins/src/updater/main.ts:69-128`).
 pub fn check_with_dialog(s: &mut App) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         use std::sync::atomic::Ordering;
         use opencode_feature_updater::dialog;
@@ -175,17 +188,17 @@ pub fn check_with_dialog(s: &mut App) {
             }
         });
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     let _ = s;
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 static CHECK_DIALOG_ACTIVE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 static PENDING_DIALOG_INSTALL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 thread_local! {
     static AUTO_CHECK_STORE_VER: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
     static INSTALL_ON_QUIT_STORE_VER: std::cell::Cell<u64> = const { std::cell::Cell::new(u64::MAX) };
@@ -194,7 +207,7 @@ thread_local! {
 /// Syncs `plugin.updater` / `autoCheck` (`{"enabled": bool}` or bool, default `true`) into
 /// `opencode_feature_updater::set_auto_check` whenever the store version changes
 /// (`packages/gui-plugins/src/updater/main.ts:33-40`, `opencode#68277`).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 pub(crate) fn sync_auto_check_pref() {
     let ver = crate::plugin_host::services::store::store_version("updater", "autoCheck");
     let changed = AUTO_CHECK_STORE_VER.with(|v| {
@@ -218,7 +231,7 @@ pub(crate) fn sync_auto_check_pref() {
 /// Syncs `plugin.updater` / `installOnQuit` (`{"enabled": bool}`, default `false`) into
 /// `opencode_feature_updater::set_install_on_quit` whenever the store version changes
 /// (`packages/gui-plugins/src/updater/main.ts:33-68`, `opencode#66501`).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 pub(crate) fn sync_install_on_quit_pref() {
     let ver = crate::plugin_host::services::store::store_version("updater", "installOnQuit");
     let changed = INSTALL_ON_QUIT_STORE_VER.with(|v| {
@@ -241,35 +254,35 @@ pub(crate) fn sync_install_on_quit_pref() {
 
 /// Starts the update service after the first frame when this build updates itself.
 pub fn start_if_packaged(s: &mut App) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         sync_auto_check_pref();
         opencode_feature_updater::start_if_packaged(s);
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     let _ = s;
 }
 
-/// Reactive revision of the updater service (`0` on `wasm32`, where no updater runs).
+/// Reactive revision of the updater service (`0` when no updater runs).
 pub(crate) fn revision(s: &App) -> u64 {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         s.kernel.slots.get(&UPDATER).revision()
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         0
     }
 }
 
-/// Untracked revision of the updater service for stamp hashing (`0` on `wasm32`).
+/// Untracked revision of the updater service for stamp hashing (`0` when no updater runs).
 pub(crate) fn revision_untracked(s: &App) -> u64 {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         s.kernel.slots.untracked(&UPDATER).revision()
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         0
@@ -278,7 +291,7 @@ pub(crate) fn revision_untracked(s: &App) -> u64 {
 
 /// Running version shown in Settings › About (bundle version once reported, else build version).
 pub(crate) fn display_version(s: &App) -> String {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         let updater = s.kernel.slots.get(&UPDATER);
         if updater.version.is_empty() {
@@ -287,7 +300,7 @@ pub(crate) fn display_version(s: &App) -> String {
             updater.version.clone()
         }
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = s;
         build_version().to_owned()
@@ -297,12 +310,15 @@ pub(crate) fn display_version(s: &App) -> String {
 #[cfg(windows)]
 pub mod apply {
     pub fn run_if_asked() {
-        // The helper is the new version's own executable (a hard link to it): what it reads of
-        // itself while it waits for the old version to exit is in memory when it starts the new one.
-        if std::env::args().nth(1).as_deref() == Some("--apply-update") {
-            crate::launch::image_pages::warm();
+        #[cfg(feature = "updater")]
+        {
+            // The helper is the new version's own executable (a hard link to it): what it reads of
+            // itself while it waits for the old version to exit is in memory when it starts the new one.
+            if std::env::args().nth(1).as_deref() == Some("--apply-update") {
+                crate::launch::image_pages::warm();
+            }
+            opencode_feature_updater::apply::run_if_asked(crate::launch::product);
         }
-        opencode_feature_updater::apply::run_if_asked(crate::launch::product);
     }
 }
 
@@ -330,7 +346,7 @@ pub fn build_commit() -> Option<&'static str> {
 
 /// Configures the extracted updater crate with desktop's provenance and updates path.
 pub fn init() {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     opencode_feature_updater::configure(UpdaterConfig {
         build: BuildInfo {
             channel: build_channel(),
@@ -345,10 +361,10 @@ pub fn init() {
     });
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 pub(crate) static UPDATER: opencode_kernel::Slot<Updater> = opencode_kernel::Slot::new();
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 impl UpdaterHost for App {
     fn updater(&self) -> &Updater {
         self.kernel.slots.get(&UPDATER)
@@ -363,7 +379,19 @@ impl UpdaterHost for App {
 #[cfg(not(target_arch = "wasm32"))]
 pub struct UpdaterFeature;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), not(feature = "updater")))]
+impl Feature<App> for UpdaterFeature {
+    fn id(&self) -> &'static str {
+        "feature.updater"
+    }
+
+    fn register(&self, builder: &mut KernelBuilder<App>) {
+        // Keeps `appearance.poll` and `office` `.after("updater.poll")` edges resolved.
+        builder.schedule(crate::tick::stage::INGEST_LOCAL, "updater.poll", |_, _, _| false);
+    }
+}
+
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 impl Feature<App> for UpdaterFeature {
     fn id(&self) -> &'static str {
         "feature.updater"

@@ -20,6 +20,17 @@ const STROKE: f32 = 1.25;
 const GRID: f32 = 0.75;
 const TICK: f32 = 4.0;
 
+/// Most series one plot draws, and most points one of them carries. A series' data is not a node, so
+/// the §4 node budget never sees it; these are the ceilings that keep one figure's paint from
+/// stalling a frame. Over one is an error with the number, never a silent truncation.
+const MAX_SERIES: usize = 32;
+const MAX_POINTS: usize = 1024;
+
+/// Why a series carrying `n` points is too heavy to draw, if it is.
+fn over_points(n: usize, i: usize) -> Option<String> {
+    (n > MAX_POINTS).then(|| format!("ui.plot: series {i} has {n} points (limit {MAX_POINTS})"))
+}
+
 /// The width a `UI_SMALL` label of `words` takes: 12 pt type at about 0.55 em a glyph. Nothing in a
 /// node measures text, so an axis name's room is reserved from the words themselves, and it never
 /// draws outside the card it hangs in.
@@ -41,6 +52,9 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
     let Data::List(items) = a.data("series").unwrap_or(Data::Nil) else {
         return Err("ui.plot needs `series`".into());
     };
+    if items.len() > MAX_SERIES {
+        return Err(format!("ui.plot: {} series (limit {MAX_SERIES})", items.len()));
+    }
     let mut series = Vec::new();
     for (i, item) in items.iter().enumerate() {
         let kind = item.get("kind").as_str().unwrap_or_default();
@@ -61,6 +75,9 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
             "area" => {
                 let fill = tone_of("fill", "grid")?;
                 let data = points(item.get("points"));
+                if let Some(line) = over_points(data.len(), i) {
+                    return Err(line);
+                }
                 if data.len() >= 2 {
                     series.push(Series::Area { points: data, fill });
                 }
@@ -68,6 +85,9 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
             "points" | "fn" => {
                 let color = tone_of("stroke", "ink")?;
                 let data = points(item.get("points"));
+                if let Some(line) = over_points(data.len(), i) {
+                    return Err(line);
+                }
                 if !data.is_empty() {
                     series.push(Series::Line {
                         dots: item.get("dots").as_bool() == Some(true) || data.len() == 1,
@@ -81,6 +101,9 @@ pub fn plot(a: &mut NodeArgs) -> Result<El, String> {
             "vectors" => {
                 let color = tone_of("stroke", "ink")?;
                 let tips = points(item.get("vectors"));
+                if let Some(line) = over_points(tips.len(), i) {
+                    return Err(line);
+                }
                 if !tips.is_empty() {
                     series.push(Series::Vectors { origin: pair(item.get("origin")), tips, width: width * 0.9, color });
                 }

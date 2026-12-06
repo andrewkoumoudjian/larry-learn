@@ -234,9 +234,9 @@ pub fn files_hash(id: &str, origin: &Origin, tier: Tier) -> Option<String> {
     }?;
     // The browser plugin registers its MCP tools only on builds with an engine, so an update that
     // adds or removes the engine source invalidates its dormant contribution record.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     let engine_configured = browser_pane::BrowserHost::engine_configured();
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     let engine_configured = false;
     if id == "browser" && !engine_configured {
         return Some(format!("{base}:no-engine"));

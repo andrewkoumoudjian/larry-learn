@@ -69,7 +69,7 @@ fn version(res: &mut winresource::WindowsResource, file_name: &str, version: &st
         .set("InternalName", file_name.trim_end_matches(".exe").trim_end_matches(".dll"))
         .set("FileVersion", version)
         .set("ProductVersion", version)
-        .set("LegalCopyright", "")
+        .set("LegalCopyright", "Copyright © 2026 Andrew Koumoudjian and Anomaly")
         .set_version_info(winresource::VersionInfo::FILEVERSION, packed)
         .set_version_info(winresource::VersionInfo::PRODUCTVERSION, packed);
 }

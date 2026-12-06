@@ -97,9 +97,10 @@ pub struct MathRepair {
 ///
 /// STIX and the Computer Modern math families are the two that show up in practice; the rest are the
 /// usual TeX bolt-ons. The test is on the whole name because subsets prefix it (`PXAAAJ+LiberationSerif`).
-const MATH_FONTS: [&str; 14] = [
+const MATH_FONTS: [&str; 24] = [
     "stix", "cmmi", "cmsy", "cmex", "msam", "msbm", "math", "mtmi", "mtsy", "eufm", "rsfs", "lasy",
-    "wasy", "symbol",
+    "wasy", "symbol", "lmmi", "lmsy", "lmex", "txmi", "pxmi", "cambria", "asana", "xits", "fourier",
+    "eulervm",
 ];
 
 fn is_math_font(name: &str) -> bool {
@@ -118,7 +119,15 @@ struct Plan {
 }
 
 /// Read every formula region of a document and return the repaired Markdown per page.
+///
+/// Fenced against panics, like the extraction pass it follows: a region read is another PDFium-free
+/// but fallible parse of a real-world file.
 pub fn repair(bytes: &[u8], extract: &PdfExtract) -> Result<MathRepair> {
+    crate::error::catching("pdf math regions", || read(bytes, extract))
+}
+
+/// [`repair`] without the panic fence.
+fn read(bytes: &[u8], extract: &PdfExtract) -> Result<MathRepair> {
     let started = Instant::now();
     let mut out = MathRepair::default();
     let regions = regions_of(extract, &mut out.spans);

@@ -7,50 +7,50 @@
 //! omitted and this module exposes zero-sized no-op stubs.
 
 pub mod links;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod activity;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod app_icons;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod comment;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod comment_describe;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod context_menu;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod cookie_import;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod keys;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod extensions;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod openers;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod preview;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod poll;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod preview_pool;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod prompts;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod residency;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod rpc;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod scene;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub mod view;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub use prompts::BrowserFeature;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub use rpc::BrowserRpcFeature;
 
 /// The browser plugin's id: its tabs key as `browser:<page id>`.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
 pub const PLUGIN: &str = "browser";
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
 mod web {
     use rune::{Tx, Waker};
 
@@ -63,6 +63,12 @@ mod web {
     impl BrowserHost {
         pub fn set_color_scheme(&self, _: bool) {}
         pub fn set_display_hz(&self, _: f64) {}
+        pub fn observe_window_size(&self, _: f32, _: f32) -> bool { false }
+        pub fn close_extension_popup(&self) {}
+        pub fn engine_profile_dir(&self) -> Option<std::path::PathBuf> { None }
+        pub fn embed_ime(&self, _: u64, _: &rune::Ime) -> bool { false }
+        pub fn set_tab_aux_waker(&self, _: u64, _: Option<Waker>) {}
+        pub fn network_changed(&self) {}
     }
 
     #[derive(Default)]
@@ -71,63 +77,39 @@ mod web {
     }
 
     impl App {
-        pub fn browser_tab_external_url(&self, _: u64) -> Option<String> {
-            None
-        }
-
-        pub fn external_url_allowed_for_session(&self, _: Option<&str>, _: &str) -> bool {
-            true
-        }
-
+        pub fn browser_tab_external_url(&self, _: u64) -> Option<String> { None }
+        pub fn external_url_allowed_for_session(&self, _: Option<&str>, _: &str) -> bool { true }
         pub fn open_browser_tab_externally(&mut self, _: u64, _: &mut Tx) {}
-
         pub fn setup_browser(&mut self, _: Waker) {}
-
-        pub fn opens_as_page(&self, _: &str) -> bool {
-            false
-        }
-
-        pub fn opens_as_page_for_session(&self, _: Option<&str>, _: &str) -> bool {
-            false
-        }
-
-        pub fn can_preview_in_browser_for_session(&self, _: Option<&str>) -> bool {
-            false
-        }
-
-        pub fn open_workspace_preview_tab(&mut self, _: &str, _: &str, _: Option<SessionPane>, _: bool) -> u64 {
-            0
-        }
-
-        pub fn try_open_artifact_link(&mut self, _: &str, _: &str) -> bool {
-            false
-        }
-
-        pub fn open_new_browser_tab_for_session(&mut self, _: Option<&str>, _: &str, _: Option<SessionPane>, _: bool) -> u64 {
-            0
-        }
-
-        pub fn browser_links_enabled(&self) -> bool {
-            false
-        }
-
-        pub fn browser_agent_pages_enabled(&self) -> bool {
-            true
-        }
-
+        pub fn opens_as_page(&self, _: &str) -> bool { false }
+        pub fn opens_as_page_for_session(&self, _: Option<&str>, _: &str) -> bool { false }
+        pub fn can_preview_in_browser_for_session(&self, _: Option<&str>) -> bool { false }
+        pub fn open_workspace_preview_tab(&mut self, _: &str, _: &str, _: Option<SessionPane>, _: bool) -> u64 { 0 }
+        pub fn try_open_artifact_link(&mut self, _: &str, _: &str) -> bool { false }
+        pub fn open_new_browser_tab_for_session(&mut self, _: Option<&str>, _: &str, _: Option<SessionPane>, _: bool) -> u64 { 0 }
+        pub fn browser_links_enabled(&self) -> bool { false }
+        pub fn browser_agent_pages_enabled(&self) -> bool { true }
         pub fn sync_visible_browser_tabs(&mut self) {}
         pub(crate) fn note_closing_browser_tab_viewport(&self, _: crate::panels::SessionPane, _: u64) {}
         pub fn set_browser_window_minimized(&mut self, _: bool) {}
         pub fn close_browser_tabs_for_session(&mut self, _: &str) {}
         pub fn hibernate_browser_tabs_for_session(&mut self, _: &str) {}
         pub fn hibernate_orphaned_browser_tabs(&mut self) {}
+        pub fn focused_browser_pane(&self, _: bool) -> Option<SessionPane> { None }
+        pub fn reveal_browser_note_href(&mut self, _: &str, _: &mut Tx) {}
+        pub fn browser_server_for_session(&self, _: Option<&str>) -> opencode_kit::servers::ServerKey { crate::servers::runtime::active(self).clone() }
+        pub(crate) fn browser_unsupported(&self) -> bool { true }
+        #[allow(dead_code)]
+        pub(crate) fn session_server_is_local(&self, sid: Option<&str>) -> bool { self.browser_server_for_session(sid).is_sidecar() }
+        #[allow(dead_code)]
+        pub(crate) fn home_dir_opt(&self) -> Option<&str> { (!self.home.is_empty()).then_some(self.home.as_str()) }
     }
 }
 
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
 pub use web::BrowserPane;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod native {
     use std::collections::HashMap;
     use rune::time::Instant;
@@ -754,14 +736,9 @@ mod native {
             } else {
                 let st = self.session_side_mut(sid);
                 st.tab_state = crate::panels::tabs::close_session_tab(&st.tab_state, &key);
-                if st.tab_state.tabs.all.is_empty() {
-                    st.visibility.step(false);
-                }
+                if st.tab_state.tabs.all.is_empty() { st.visibility.step(false); }
             }
             self.forget_browser_tab(id);
-            // The keyboard stays where it was, unless it was in the panel this just closed: then it
-            // leaves with the panel, and the next ⌘W is held as after the strip's last tab closes,
-            // so one press too many doesn't close the session.
             self.composer.focused = composer;
             if routed && side.is_focused() && !self.side_open() {
                 let s = self.kernel.slots.get_mut(&crate::panels::SIDE);
@@ -781,19 +758,13 @@ mod native {
             self.workspace_panes.browser.openers.on_close(id);
             crate::plugin_host::services::browser_contract::revoke_tab(self, id);
             self.revoke_preview_binding(id);
-            for ids in self.workspace_panes.browser.session_tabs.values_mut() {
-                ids.retain(|&x| x != id);
-            }
-            if self.workspace_panes.browser.host.tab(id).is_some() {
-                self.workspace_panes.browser.host.close_tab(id);
-            }
+            for ids in self.workspace_panes.browser.session_tabs.values_mut() { ids.retain(|&x| x != id); }
+            if self.workspace_panes.browser.host.tab(id).is_some() { self.workspace_panes.browser.host.close_tab(id); }
         }
 
-        pub fn start_browser_install(&mut self) {
-            self.workspace_panes.browser.host.start_install();
-        }
+        pub fn start_browser_install(&mut self) { self.workspace_panes.browser.host.start_install(); }
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub use native::{BrowserPane, PendingDevtools, claims_app_shortcut};

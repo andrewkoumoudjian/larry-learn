@@ -447,6 +447,7 @@ pub fn sync_settings(exclude_id: &str, next: &crate::settings::Settings) {
                 s.apply_reduce_motion();
             }
             if prev_term_font != (s.settings.terminal_font, s.settings.terminal_font_name.clone()) {
+                #[cfg(feature = "terminal")]
                 s.diag.knobs.set(&crate::terminal::TERM_FONT, s.settings.terminal_font as f32);
                 crate::terminal::set_custom_font(&s.settings.terminal_font_name);
             }

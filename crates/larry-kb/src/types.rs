@@ -4,7 +4,8 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-/// What kind of file a source is. PDF is the only fully implemented ingest path.
+/// What kind of file a source is. PDF and the text kinds (Markdown, plain text, LaTeX, HTML) are
+/// ingested; EPUB is carried as-is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SourceKind {
@@ -16,6 +17,8 @@ pub enum SourceKind {
     Markdown,
     /// Plain text.
     Text,
+    /// A LaTeX source.
+    Latex,
     /// An HTML page saved to disk.
     Html,
 }
@@ -28,9 +31,16 @@ impl SourceKind {
             "epub" => Some(Self::Epub),
             "md" | "markdown" => Some(Self::Markdown),
             "txt" => Some(Self::Text),
+            "tex" | "latex" => Some(Self::Latex),
             "html" | "htm" => Some(Self::Html),
             _ => None,
         }
+    }
+
+    /// Whether the file is read as text rather than parsed as a PDF: one page, headings from the
+    /// source's own Markdown, no math regions and no figure crops.
+    pub fn is_text(self) -> bool {
+        matches!(self, Self::Markdown | Self::Text | Self::Latex | Self::Html)
     }
 
     /// The stored spelling.
@@ -40,6 +50,7 @@ impl SourceKind {
             Self::Epub => "epub",
             Self::Markdown => "markdown",
             Self::Text => "text",
+            Self::Latex => "latex",
             Self::Html => "html",
         }
     }
@@ -258,6 +269,8 @@ pub struct IngestReport {
     pub source: String,
     /// `true` when the file's hash matched the index and nothing was redone.
     pub unchanged: bool,
+    /// Vectors written for a source that was indexed earlier without the model, once it loaded.
+    pub vectors_backfilled: u32,
     /// Pages extracted.
     pub pages: u32,
     /// Math regions replaced with LaTeX.

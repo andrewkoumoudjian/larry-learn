@@ -312,6 +312,7 @@ impl Default for PanelScale {
 }
 
 impl PanelScale {
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     pub(crate) fn get(&self) -> f32 {
         self.0.get()
     }
@@ -774,4 +775,6 @@ pub(super) fn mark(host: &PluginHost, now: f64) {
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use feature::finish_app_quit;
-pub use feature::{PluginHostFeature, browser_import_site, dialog_key, on_app_before_quit, on_host_window_closed, popover_key, workspace_removed};
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+pub use feature::browser_import_site;
+pub use feature::{PluginHostFeature, dialog_key, on_app_before_quit, on_host_window_closed, popover_key, workspace_removed};

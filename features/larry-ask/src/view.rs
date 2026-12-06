@@ -351,10 +351,13 @@ fn note(p: &Pal, stage: Stage) -> Option<El> {
 /// reveals, eases or reports.
 fn footer<H: AskHost>(host: &H, p: &Pal, view: &QuestionView, draft: &Draft, stage: Stage) -> Option<El> {
     let live = stage == Stage::Asking;
+    // The way back is live for exactly as long as its window is: `live` is the asking stage, so it
+    // would hold the Undo button disabled for the whole two seconds it exists to be pressed in.
+    let undo_open = matches!(stage, Stage::Revealed { undo: Undo::Open });
     let assess = host.ask().assess.is_some();
     // Told: the one thing left is the way back, and only while its window is open.
     if let Stage::Revealed { undo: window } = stage {
-        return (window == Undo::Open).then(|| tray(p, Transition::none(), None, Some(undo::<H>(p, live))));
+        return (window == Undo::Open).then(|| tray(p, Transition::none(), None, Some(undo::<H>(p, undo_open))));
     }
     let start = if assess { save_state::<H>(p, live) } else { tell_me::<H>(p, live) };
     let end = row().key("q-actions").gap(8.0).children((!assess).then(|| more::<H>(p, live))).child(submit::<H>(p, view, draft, live));

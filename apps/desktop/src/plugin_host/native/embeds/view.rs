@@ -1,14 +1,14 @@
 //! `ui.embed` host node rendering: live isolated browser surface (main window or auxiliary
 //! window forwarding) with clean fallback status frame on unsupported / `wasm32` / error states.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::el;
 use rune::{Align, El, col, icon, text};
 use rune_psychoscript::NodeArgs;
 use rune_theme_opencode::icons as ic;
 
 use super::{EMBEDS, EmbedPhase, UNAVAILABLE_MSG};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use crate::App;
 use crate::palette::Pal;
 use crate::plugin_host::cx::{self, Dep};
@@ -52,7 +52,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
             .or_else(|| (!entry.phase.title().is_empty()).then_some(entry.phase.title()))
             .or_else(|| (!entry.phase.url().is_empty()).then_some(entry.phase.url()))
             .unwrap_or("Web Embed");
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             let engine_status = app.workspace_panes.browser.host.status();
             let engine_live = app.use_mock_browser()
@@ -133,7 +133,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
 
 /// Renders an embedded `NativeSurface` inside a plugin auxiliary window, forwarding layout,
 /// pointer, right-click, wheel, keyboard, clipboard paste, and IME focus back to the parent.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn aux_embed_surface(
     app: &App,
     embed_id: &str,

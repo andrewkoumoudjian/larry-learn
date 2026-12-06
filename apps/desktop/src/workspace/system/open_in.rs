@@ -218,7 +218,7 @@ impl App {
 
     /// Why session `sid`'s folder is refused for browser previews as too broad (`$HOME` or a
     /// filesystem/system/broad-home root), if any.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn broad_workspace_refusal(&self, sid: Option<&str>) -> Option<browser_policy::Refusal> {
         let dir = self.link_directory(sid?);
         if dir.is_empty() {
@@ -242,7 +242,7 @@ impl App {
 
     /// Returns the broad-workspace refusal when decoded local `target` lies inside session `sid`'s
     /// broad folder (used only to pick accurate refusal copy; never grants file access).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn broad_workspace_refusal_for_path(
         &self,
         sid: Option<&str>,

@@ -14,6 +14,9 @@
 //! Pipeline: [`extract`] (pdf-inspector + lopdf outline) → [`math`] (math-font regions to LaTeX)
 //! → [`structure`] (sections, figures, exercises) → [`chunk`] (ids and locators) → [`embed`]
 //! (model2vec) → [`store`] (SQLite FTS5 + vectors, RRF) → [`align`] (anchors, exercise bank).
+//!
+//! A source that is not a PDF — Markdown, plain text, LaTeX, saved HTML — skips the first two
+//! steps and enters the same pipeline at [`structure`] through [`text`].
 
 #![forbid(unsafe_code)]
 
@@ -31,6 +34,7 @@ pub mod pdfium;
 pub mod render;
 pub mod store;
 pub mod structure;
+pub mod text;
 pub mod types;
 
 pub use chunk::Chunker;

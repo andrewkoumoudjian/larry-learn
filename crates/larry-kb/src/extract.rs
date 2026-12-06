@@ -43,7 +43,15 @@ pub struct PdfExtract {
 
 impl PdfExtract {
     /// Run every extraction pass over one PDF.
+    ///
+    /// Fenced against panics: `pdf-inspector` and `lopdf` both panic on malformed real-world files,
+    /// and ingestion runs on a worker that must report a bad source, not die with it.
     pub fn run(bytes: &[u8]) -> Result<Self> {
+        crate::error::catching("pdf extract", || Self::read(bytes))
+    }
+
+    /// [`run`](Self::run) without the panic fence.
+    fn read(bytes: &[u8]) -> Result<Self> {
         let head = pdf_inspector::detect_pdf_mem(bytes)?;
         let mut out = Self {
             title: head.title.clone(),
@@ -86,9 +94,13 @@ impl PdfExtract {
     }
 
     /// The printed folio for a PDF page, when the book numbers its pages.
+    ///
+    /// The window is the one [`folio_votes`] votes in: a book with 24 pages of front matter prints
+    /// page 1 on PDF page 25, and a −20 cap threw that offset away and cited every page of the book
+    /// 24 too high.
     pub fn folio(&self, page: u32) -> u32 {
         match self.folio_offset {
-            Some(offset) if offset >= -20 => (page as i32 + offset).max(1) as u32,
+            Some(offset) if FOLIO_WINDOW.contains(&offset) => (page as i32 + offset).max(1) as u32,
             _ => page,
         }
     }
@@ -161,11 +173,18 @@ fn number_of(value: &lopdf::Object) -> Option<f32> {
     }
 }
 
+/// The offsets a folio vote may produce, and [`PdfExtract::folio`] will then use.
+///
+/// A textbook's front matter is not three pages: OpenStax Calculus prints page 1 on PDF page 25, so
+/// a window that stops at −20 loses the vote for the whole book.
+const FOLIO_WINDOW: std::ops::RangeInclusive<i32> = -60..=60;
+
 /// `folio - pdf_page`, voted by short numeric runs in the top or bottom margin of the pages.
 ///
 /// A book whose folios start at 1 on PDF page 1 votes 0; OpenStax Calculus prints page 1 on PDF page
-/// 25, so the winner is −24. Only a clear winner is used (`minimum` pages must agree), because one
-/// stray number in a margin must not shift every citation in the book.
+/// 25, so the winner is −24. Only a clear winner is used — on a book of any length at least
+/// [`MIN_AGREEMENT`] pages must vote for the same offset in agreement — because one stray number in
+/// a margin must not shift every citation in the book.
 fn folio_votes(items: &[TextItem], heights: &BTreeMap<u32, f32>) -> Vec<(i32, usize)> {
     let mut pages_per_offset: BTreeMap<i32, BTreeSet<u32>> = BTreeMap::new();
     let mut seen: BTreeSet<(u32, String)> = BTreeSet::new();
@@ -189,20 +208,31 @@ fn folio_votes(items: &[TextItem], heights: &BTreeMap<u32, f32>) -> Vec<(i32, us
             continue;
         }
         let offset = folio - item.page as i32;
-        if (-40..=80).contains(&offset) {
+        if FOLIO_WINDOW.contains(&offset) {
             pages_per_offset
                 .entry(offset)
                 .or_default()
                 .insert(item.page);
         }
     }
+    // A three-page handout can only have one agreeing page; anything longer must have more than
+    // one, or a single stray number in a single margin decides every citation in the book.
+    let minimum = if heights.len() >= 3 {
+        MIN_AGREEMENT
+    } else {
+        1
+    };
     let mut votes: Vec<(i32, usize)> = pages_per_offset
         .into_iter()
         .map(|(offset, pages)| (offset, pages.len()))
+        .filter(|(_, pages)| *pages >= minimum)
         .collect();
     votes.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     votes
 }
+
+/// How many pages must vote for one offset before it is used.
+const MIN_AGREEMENT: usize = 2;
 
 /// A user-facing error for an encrypted or unreadable PDF.
 pub fn load_error(path: &std::path::Path) -> Error {

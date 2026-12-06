@@ -101,7 +101,7 @@ impl SkillMap {
             note.map(str::to_owned)
                 .unwrap_or_else(|| format!("placement: started at level {level}")),
         );
-        entry.session = session.map(str::to_owned);
+        entry.session = memory::sitting(session).map(str::to_owned);
         // The diagnostic sits at the change's own position in the question stream, so the level it
         // earned can never be raised by the evidence that justified it (§3.2): `since_last_change`
         // wants a strictly greater `seq`, and this one is equal.
@@ -198,7 +198,7 @@ impl SkillMap {
         if let Some(note) = grading.note {
             entry.note = Some(note.to_owned());
         }
-        entry.session = session.map(str::to_owned);
+        entry.session = memory::sitting(session).map(str::to_owned);
         if question.r#move == Move::Integrative {
             entry.tags.push(INTEGRATIVE_TAG.to_owned());
         }
@@ -233,6 +233,15 @@ impl SkillMap {
 
     /// [`SkillMap::record_told`] with the telling stamped at `now` (RFC 3339) instead of the wall
     /// clock.
+    ///
+    /// *Just tell me* is the one telling that moves memory: the learner said they could not get
+    /// there, which FSRS rates `Again` ([`memory::ReviewRating::of`]). The card therefore moves here,
+    /// with the entry that moved it — otherwise the trail would hold a rated `told` while the stored
+    /// [`memory::Memory`] and the review dates beside it still described the state before the reveal,
+    /// and the next `refresh` would silently disagree with the file. `refresh` also re-points
+    /// `last_reviewed`/`next_review` at the recomputed schedule, so the review queue sees the lapse at
+    /// once instead of after the next graded answer. An ordinary telling stays out of the model: an
+    /// explanation must never buy stability.
     pub fn record_told_at(
         &mut self,
         subskill_id: &str,
@@ -244,7 +253,7 @@ impl SkillMap {
     ) -> Result<Evidence> {
         let mut entry = Evidence::told_at(reason, summary, now);
         entry.seq = (seq > 0).then_some(seq);
-        entry.session = session.map(str::to_owned);
+        entry.session = memory::sitting(session).map(str::to_owned);
         if reason == ExplainReason::LearnerRequested {
             entry.tags.push(REVEALED_TAG.to_owned());
         }
@@ -252,11 +261,18 @@ impl SkillMap {
             .subskill_mut(subskill_id)
             .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
         subskill.evidence.push(entry.clone());
+        if entry.has_tag(REVEALED_TAG) {
+            memory::refresh(subskill);
+        }
         self.updated = now.to_owned();
         Ok(entry)
     }
 
     /// [`SkillMap::record_reveal`] stamped at `now` (RFC 3339).
+    ///
+    /// A reveal is a `told` entry tagged `revealed` at the question's own position in the stream, so
+    /// [`SkillMap::record_told_at`] owns the write — including the memory step the `Again` rating
+    /// earns.
     pub fn record_reveal_at(
         &mut self,
         question: &Question,

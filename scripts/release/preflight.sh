@@ -52,6 +52,8 @@ shared_files=(
   scripts/fetch-cli.mjs
   scripts/guardrails/run-js.sh
   LICENSE
+  LICENSE-AGPL
+  NOTICE
   THIRD_PARTY_NOTICES.md
 )
 

@@ -422,7 +422,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
     }
     let instance = instance_opt.unwrap_or("");
     let suffix = if ctx.mobile { ":mobile" } else { "" };
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     let track_surface = (ctx.visible && !ctx.mobile).then(|| {
         (
             plugins.renders.get(),
@@ -449,7 +449,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
         }
         data
     });
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     if let Some((renders_before, guard)) = track_surface {
         guard.finish(
             app,
@@ -459,7 +459,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
         );
     }
     let key = if instance.is_empty() { format!("plugin-{}-{spec_id}", ctx.plugin) } else { format!("plugin-{}-{spec_id}-{instance}", ctx.plugin) };
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     let review_bar = if ctx.plugin == crate::surfaces::browser::PLUGIN
         && plugins.is_builtin_plugin(ctx.plugin)
         && ctx.visible
@@ -471,7 +471,7 @@ pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
     } else {
         None
     };
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     let review_bar: Option<El> = None;
     // Keep layout/clip modifiers off `body`'s `memo_with_hash` placeholder so Rune's
     // `same_root_el` flattened-node reuse succeeds on hits. The `"panel-body"` `col()` wrapper
@@ -602,7 +602,7 @@ pub fn focused(app: &mut App, plugin: &str, session: &str, tab: &str, restored: 
 
 /// Tab `tab` left `session`'s strip: its panel's `onClose` runs.
 pub fn closed(app: &mut App, plugin: &str, session: &str, tab: &str, tx: &mut Tx) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     if plugin == crate::surfaces::browser::PLUGIN
         && let Ok(id) = tab.parse::<u64>()
     {

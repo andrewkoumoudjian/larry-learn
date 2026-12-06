@@ -323,6 +323,7 @@ pub fn declare(registry: &mut Registry) {
             Field::new("text", Ty::Str),
             Field::new("sources", Ty::array(Ty::Str)).doc("Citation locators, with the subskill tag stripped."),
             Field::new("subskill", Ty::Str).optional(),
+            Field::new("subskills", Ty::array(Ty::Str)).doc("Every subskill id tagged on this proposition."),
             Field::new("created", Ty::Str),
         ],
     ));
@@ -335,6 +336,7 @@ pub fn declare(registry: &mut Registry) {
             Field::new("conclusion", Ty::Str),
             Field::new("sources", Ty::array(Ty::Str)),
             Field::new("subskill", Ty::Str).optional(),
+            Field::new("subskills", Ty::array(Ty::Str)).doc("Every subskill id tagged on this chain."),
         ],
     ));
     registry.interface(Interface::object(

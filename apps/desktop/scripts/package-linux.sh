@@ -40,7 +40,8 @@ fi
 scheme=${scheme,,}
 install -Dm755 "$bin" "$root/usr/bin/larry-learn"
 # Strip larry-learn, removing ~45 MB of .symtab/.strtab while keeping .eh_frame for panic
-# unwinding. RPM disables __strip globally so bundled opencode-cli's EOF Bun payload stays intact.
+# unwinding. RPM disables __strip globally so the EOF payload of a bundled opencode-cli
+# (OPENCODE_RUNE_BUNDLE_CLI=1 only) stays intact.
 if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
   if command -v strip >/dev/null 2>&1; then
     strip --strip-unneeded "$root/usr/bin/larry-learn"
@@ -52,7 +53,7 @@ fi
 # No --office-check: Larry builds without the `office` feature (docs/larry/PRUNE.md §1 row 11), so
 # the binary has no Office preview to check.
 cli_rpm_files=""
-if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
+if [ "${OPENCODE_RUNE_BUNDLE_CLI:-0}" != "0" ]; then
   bash "$repo_root/scripts/guardrails/run-js.sh" "$repo_root/scripts/fetch-cli.mjs" \
     --target "linux-$arch" --dest "$root/usr/share/opencode-rune" --channel "$OPENCODE_RUNE_BUILD_CHANNEL"
   cli_rpm_files=$'/usr/share/opencode-rune/opencode-cli\n/usr/share/opencode-rune/opencode-cli.version'
@@ -68,30 +69,19 @@ install -Dm644 "$icon_assets/art-512.png" "$root/usr/$icon"
 icon_rpm_files+=$'\n'"/usr/$icon"
 icon_rpm_files=${icon_rpm_files#$'\n'}
 install -Dm644 "$repo_root/LICENSE" "$root/usr/$doc/LICENSE"
+install -Dm644 "$repo_root/LICENSE-AGPL" "$root/usr/$doc/LICENSE-AGPL"
+install -Dm644 "$repo_root/NOTICE" "$root/usr/$doc/NOTICE"
 install -Dm644 "$repo_root/THIRD_PARTY_NOTICES.md" "$root/usr/$doc/THIRD_PARTY_NOTICES.md"
-# Ubuntu 24.04+ restricts unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=1`).
-# Ship an AppArmor 4.0 profile (loaded in postinst only when apparmor_parser supports abi/4.0,
-# matching official Electron's .deb template) so Chromium's Linux sandbox works without --no-sandbox.
-apparmor_src=share/larry-learn/apparmor-profile
-mkdir -p "$root/usr/share/larry-learn"
-cat > "$root/usr/$apparmor_src" <<'EOF'
-abi <abi/4.0>,
-include <tunables/global>
-
-profile larry-learn-browser-engine "@{HOME}/.local/state/co.anomaly.opencode/browser-engine/[0-9]*/OpenCode Browser Engine/opencode-browser-engine{,-helper}" flags=(unconfined) {
-  userns,
-
-  # Site-specific additions and overrides. See local/README for details.
-  include if exists <local/larry-learn-browser-engine>
-}
-EOF
-chmod 0644 "$root/usr/$apparmor_src"
+# No AppArmor profile: upstream ships one so Chromium's Linux sandbox runs without --no-sandbox
+# under Ubuntu 24.04's `kernel.apparmor_restrict_unprivileged_userns=1`, but a Larry Learn build
+# compiles without the `opencode` feature, so there is no CEF browser engine to confine
+# (apps/desktop/Cargo.toml).
 mkdir -p "$root/usr/share/applications"
 cat > "$root/usr/$desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Larry Learn
-Comment=A Socratic tutor for programming
+Comment=A Socratic tutor for any subject
 Exec=larry-learn %u
 Icon=dev.larrylearn.app
 StartupWMClass=dev.larrylearn.app
@@ -189,7 +179,8 @@ Name: larry-learn
 Version: $pkg_version
 Release: 1
 Summary: Larry Learn desktop client
-License: MIT
+# The app links Larry's AGPL-3.0-only crates; the upstream-derived parts are MIT (see NOTICE).
+License: MIT and AGPL-3.0-only
 Requires: libxkbcommon, fontconfig
 
 %description
@@ -204,19 +195,12 @@ cp -a "$root/usr" "%{buildroot}/"
 $icon_rpm_files
 /usr/$desktop
 /usr/$doc/LICENSE
+/usr/$doc/LICENSE-AGPL
+/usr/$doc/NOTICE
 /usr/$doc/THIRD_PARTY_NOTICES.md
-/usr/$apparmor_src
 $cli_rpm_files
 
 %post
-if command -v apparmor_status >/dev/null 2>&1 && apparmor_status --enabled >/dev/null 2>&1; then
-  if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --debug /usr/$apparmor_src >/dev/null 2>&1; then
-    install -Dm644 /usr/$apparmor_src /etc/apparmor.d/larry-learn-browser-engine || true
-    if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-      apparmor_parser --replace --write-cache --skip-read-cache /etc/apparmor.d/larry-learn-browser-engine || true
-    fi
-  fi
-fi
 # The desktop file's scheme and hicolor icons, known to the desktop at once.
 if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
 if [ -d /usr/share/icons/hicolor ]; then
@@ -238,14 +222,9 @@ if [ -d /usr/share/icons/hicolor ]; then
     gtk4-update-icon-cache -q -t -f /usr/share/icons/hicolor || true
   fi
 fi
-if [ "\$1" = "0" ] && [ -f /etc/apparmor.d/larry-learn-browser-engine ]; then
-  if command -v apparmor_parser >/dev/null 2>&1 && ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-    apparmor_parser --remove /etc/apparmor.d/larry-learn-browser-engine >/dev/null 2>&1 || true
-  fi
-  rm -f /etc/apparmor.d/larry-learn-browser-engine
-fi
 EOF
-# Keep __strip a no-op: opencode-cli is a Bun single-file executable whose payload sits at EOF.
+# Keep __strip a no-op: a bundled opencode-cli (OPENCODE_RUNE_BUNDLE_CLI=1) is a Bun single-file
+# executable whose payload sits at EOF.
 # Use multi-threaded zstd level 19 payload (RPM 4.14+: Fedora 31+, RHEL 8+, openSUSE, Ubuntu 20.04+).
 rpmbuild -bb --define "_topdir $work/rpm" --define 'debug_package %{nil}' --define '__strip /bin/true' --define '_binary_payload w19T0.zstdio' "$work/app.spec"
 cp "$work/rpm/RPMS/$machine/"*.rpm "$stem.rpm"
@@ -267,16 +246,6 @@ cat > "$root/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 if [ "${1:-}" = "configure" ]; then
-  if command -v apparmor_status >/dev/null 2>&1 && apparmor_status --enabled >/dev/null 2>&1; then
-    SRC=/usr/share/larry-learn/apparmor-profile
-    DST=/etc/apparmor.d/larry-learn-browser-engine
-    if command -v apparmor_parser >/dev/null 2>&1 && apparmor_parser --skip-kernel-load --debug "$SRC" >/dev/null 2>&1; then
-      install -Dm644 "$SRC" "$DST"
-      if ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-        apparmor_parser --replace --write-cache --skip-read-cache "$DST" || true
-      fi
-    fi
-  fi
   # The desktop file's scheme and hicolor icons, known to the desktop at once.
   if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
   if [ -d /usr/share/icons/hicolor ]; then
@@ -293,13 +262,8 @@ cat > "$root/DEBIAN/postrm" <<'EOF'
 #!/bin/sh
 set -e
 if [ "${1:-}" = "remove" ] || [ "${1:-}" = "purge" ]; then
-  DST=/etc/apparmor.d/larry-learn-browser-engine
-  if [ -f "$DST" ]; then
-    if command -v apparmor_parser >/dev/null 2>&1 && ! { [ -x /usr/bin/ischroot ] && /usr/bin/ischroot; }; then
-      apparmor_parser --remove "$DST" >/dev/null 2>&1 || true
-    fi
-    rm -f "$DST"
-  fi
+  # Removes the AppArmor profile an older larry-learn installed for the browser engine.
+  rm -f /etc/apparmor.d/larry-learn-browser-engine
   if command -v update-desktop-database >/dev/null 2>&1; then update-desktop-database -q /usr/share/applications || true; fi
   if [ -d /usr/share/icons/hicolor ]; then
     touch --no-create /usr/share/icons/hicolor || true

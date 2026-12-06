@@ -180,12 +180,15 @@ impl NotificationsHost for App {
     }
 
     fn on_extension_notification_clicked(&mut self, ext_id: &str, notif_id: &str) {
+        #[cfg(feature = "browser")]
         self.workspace_panes.browser.host.send_extension_notification_event(
             ext_id.to_owned(),
             notif_id.to_owned(),
             true,
             true,
         );
+        #[cfg(not(feature = "browser"))]
+        let _ = (ext_id, notif_id);
     }
 
     fn on_plugin_notification_clicked(&mut self, plugin_id: &str, callback_id: &str, tx: &mut Tx) {
@@ -193,8 +196,13 @@ impl NotificationsHost for App {
     }
 
     fn takes_extension_clicks(&self) -> bool {
-        let host = &self.workspace_panes.browser.host;
-        host.engine_extensions() && matches!(host.status(), browser_pane::EngineStatus::Ready)
+        #[cfg(feature = "browser")]
+        {
+            let host = &self.workspace_panes.browser.host;
+            host.engine_extensions() && matches!(host.status(), browser_pane::EngineStatus::Ready)
+        }
+        #[cfg(not(feature = "browser"))]
+        false
     }
 }
 

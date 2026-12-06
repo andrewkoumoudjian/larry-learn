@@ -4,7 +4,7 @@
 use opencode_kit::model::{ModelRef, capitalize};
 use rune::{El, Key, KeyEvent, TextEdit, Tx};
 
-use super::{ADD_PROJECT_KEY, Choice, Effort, FAVORITES, FREE, Item, Kind, Model, ModelAction, Pickers, RECENT, Selection, hover, menu, search, speed};
+use super::{ADD_PROJECT_KEY, Choice, Effort, FAVORITES, FREE, Item, Kind, Model, ModelAction, Pickers, RECENT, Selection, agents, hover, menu, search, speed};
 use super::hover::ModelHover;
 use crate::composer::ComposerHost;
 use crate::palette::Pal;
@@ -71,6 +71,11 @@ pub trait PickerHost: ComposerHost {
     /// Lets a live host sync or retry the active workspace's agent catalog before listing agents.
     fn picker_agent_opening(&mut self, _tx: &mut Tx) {}
 
+    /// The agent picker's rows, where this build names its agents itself instead of taking the
+    /// world's `/api/agent` list: Larry's seven modes are the only agents it offers, and the only
+    /// agent a session without a pick runs as (`servers::mode_agent`). `None` takes the catalog's.
+    fn picker_agents(&self) -> Option<super::Agents> { None }
+
     /// The buttons beside the model search, in order: Manage models opens here; a host that can
     /// connect a provider puts Connect first.
     fn picker_model_actions(&self) -> Vec<ModelAction> {
@@ -107,7 +112,7 @@ pub trait PickerHost: ComposerHost {
     fn durable(&self) -> Selection {
         let pk = self.pickers();
         let info = self.picker_running();
-        let agent = pk.effective_agent(info.as_ref().map_or("", |i| i.agent.as_str()), self.picker_show_agent()).to_owned();
+        let agent = agents::durable(self, info.as_ref().map(|i| i.agent.as_str()));
         if let Some(model) = info.map(|i| i.model).filter(|m| !m.id.is_empty()) {
             return Selection { model, agent, effort: Effort::Chosen };
         }
@@ -175,7 +180,7 @@ pub trait PickerHost: ComposerHost {
         let pk = self.pickers();
         match kind {
             Kind::Model => model_items(pk),
-            Kind::Agent => pk.catalog.agent_items(),
+            Kind::Agent => agents::items(self),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
                 std::iter::once(Item::new("default", opencode_i18n::t!("common.default")))

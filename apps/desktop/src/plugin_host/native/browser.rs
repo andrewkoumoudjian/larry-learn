@@ -4,77 +4,77 @@
 //! plugin keeps the tabs, their titles, the address bar, history, the element picker's notes,
 //! the commands and the MCP tools.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use std::hash::{Hash, Hasher};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use std::rc::Rc;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use std::time::Duration;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::time::Instant;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use browser_pane::EngineStatus;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use opencode_plugin_runtime::js::{
     Completer, Data, DirectArgs, HostCtx, JsError, JsResult, Val, arg_decode, arg_opt_f64,
     arg_opt_str, arg_str, arg_str_vec, arg_val, data_to_val, json_to_data, map, method,
 };
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::{El, Ime, Tx, col};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune_psychoscript::NodeArgs;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod chrome;
 mod composer;
 pub use composer::composer;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod cookies;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod devtools;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod extensions;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub(crate) mod github_pr;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod history;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod scope;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod session_links;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod tab;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod viewport;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
 mod web;
-#[cfg(target_arch = "wasm32")]
+#[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
 pub use web::{build, engine_state_hash, has_pages, ime, pages, version, view};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use super::super::cx::{self, Dep};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use super::super::services::{lazy_signals, with_app};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use super::super::vm::Vmx;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use super::{handle_field, p};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use crate::App;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use tab::{later, read_tab, tab};
 
 /// How long a DevTools call may take before it fails.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const DEVTOOLS_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// `Browser.Prepare`: how long the engine it starts waits for a page by default, and at most.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const PREPARE_HOLD_S: f64 = 5.0;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const PREPARE_HOLD_MAX_S: f64 = 60.0;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const OPEN_ASYNC_WRAPPER: &str = r#"
 return (function(raw, svc) {
   return function(spec) {
@@ -86,7 +86,7 @@ return (function(raw, svc) {
 "#;
 
 /// The `Browser` service.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     method(ctx, obj, "Tabs", |ctx, args| {
         let sid = arg_opt_str(ctx, args, 0)?;
@@ -341,7 +341,7 @@ pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
 
 /// Opens the page on the next poll, in a new tab of its session's side region, and answers with
 /// its id (null without an engine for this platform).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn open(ctx: &mut HostCtx<'_>, args: DirectArgs<'_>, done: Completer) -> JsResult<()> {
     let spec: opencode_plugin_spec::BrowserOpenSpec = arg_decode(ctx, args, 0, "BrowserOpenSpec")?;
     let scope = scope::TabScope::capture(ctx);
@@ -409,7 +409,7 @@ fn open(ctx: &mut HostCtx<'_>, args: DirectArgs<'_>, done: Completer) -> JsResul
 }
 
 /// Why the engine can't take a DevTools call now.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn not_running(status: &EngineStatus) -> String {
     match status {
         EngineStatus::Unsupported => "The browser isn't available on this platform yet in Larry Learn".to_owned(),
@@ -422,7 +422,7 @@ fn not_running(status: &EngineStatus) -> String {
 }
 
 /// The contract's `BrowserEngine` state label derived from one `EngineStatus` snapshot.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn engine_state_of(mock: bool, status: &EngineStatus) -> &'static str {
     if mock {
         return "ready";
@@ -441,13 +441,13 @@ fn engine_state_of(mock: bool, status: &EngineStatus) -> &'static str {
 }
 
 /// The contract's `BrowserEngine` for the engine's status.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn engine_state(app: &App) -> &'static str {
     let status = app.workspace_panes.browser.host.status();
     engine_state_of(app.use_mock_browser(), &status)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn engine(app: &App) -> (&'static str, Option<String>) {
     let mock = app.use_mock_browser();
     let status = app.workspace_panes.browser.host.status();
@@ -463,7 +463,7 @@ fn engine(app: &App) -> (&'static str, Option<String>) {
 }
 
 /// Zero-allocation structural hash of `EngineStatus` (replaces `format!("{:?}", status)`).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub(super) fn hash_engine_status(status: &EngineStatus, h: &mut impl Hasher) {
     use browser_pane::{Distrust, Ended, Fault};
     match status {
@@ -515,7 +515,7 @@ pub(super) fn hash_engine_status(status: &EngineStatus, h: &mut impl Hasher) {
 }
 
 /// What `Dep::Browser` reads now, as a number that changes with it.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn version(app: &App) -> u64 {
     let mut h = std::hash::DefaultHasher::new();
     let browser = &**app.workspace_panes.browser;
@@ -614,7 +614,7 @@ pub fn version(app: &App) -> u64 {
 
 /// Whether any non-embed page is visible to `Browser.Changed` (excluding the built-in plugin's
 /// synthetic `""` engine-state entry).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn has_pages(app: &App, include_find: bool) -> bool {
     app.workspace_panes.browser.host.tabs().iter().any(|t| {
         !super::embeds::is_embed_tab(app, t.id)
@@ -624,7 +624,7 @@ pub fn has_pages(app: &App, include_find: bool) -> bool {
 
 /// Hash of `Browser.Engine().state` for the built-in plugin's synthetic `""` `Browser.Changed`
 /// entry without allocating a `fault_text` string or `pages()` vector.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn engine_state_hash(app: &App) -> Option<u64> {
     let mut h = std::hash::DefaultHasher::new();
     engine_state(app).hash(&mut h);
@@ -634,7 +634,7 @@ pub fn engine_state_hash(app: &App) -> Option<u64> {
 /// Each open page's id and a number that moves with its address, title, loading and refusal, for
 /// `Browser.Changed`. `include_find` is `true` only for the bundled built-in `browser` plugin so
 /// third-party plugins never observe user Find-bar state ticks (`review-rd274.md` #311 §5).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn pages(app: &App, include_find: bool) -> Vec<(String, u64)> {
     app.workspace_panes
         .browser
@@ -677,7 +677,7 @@ pub fn pages(app: &App, include_find: bool) -> Vec<(String, u64)> {
 }
 
 /// `ui.browserSurface`: page `tab` filling the rest of the pane, or the engine's state.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn view(a: &mut NodeArgs) -> Result<El, String> {
     cx::with_app(|app| {
         cx::read(Dep::Browser);
@@ -698,7 +698,7 @@ pub fn view(a: &mut NodeArgs) -> Result<El, String> {
 }
 
 /// The engine's messages, DevTools answers and picks.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     let mut changed = app.poll_browser();
     let now = Instant::now();
@@ -767,7 +767,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
 }
 
 /// IME for the page that has the keyboard.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn ime(app: &mut App, ime: &Ime) -> bool {
     let Some(id) = app.active_browser_tab_id() else { return false };
     let blocked = !app.side_open()

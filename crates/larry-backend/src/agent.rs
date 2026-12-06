@@ -64,6 +64,10 @@ pub struct Config {
     /// either transport: an agent that takes MCP over HTTP gets the loopback one, and a stdio-only
     /// agent gets the `--larry-mcp-stdio` child (§7). Taken as it is; `None` builds [`Self::mcp`].
     pub mcp_descriptor: Option<Value>,
+    /// Optional stdio `mcpServers` fallback descriptor (`LarryMcp::acp_stdio_descriptor`): when
+    /// both `mcp_descriptor` (HTTP) and this stdio descriptor are provided, `initialize`'s
+    /// `agentCapabilities.mcpCapabilities.http` negotiates which transport to send to `session/new`.
+    pub mcp_stdio_descriptor: Option<Value>,
     /// A hand-written launch for `provider` — the binary, then its arguments — from the app's agent
     /// config. `None` takes the registry's ([`providers::detect`]).
     pub command: Option<Vec<String>>,
@@ -76,24 +80,50 @@ pub struct Config {
 pub(crate) struct Lane {
     pub(crate) provider: String,
     pub(crate) directory: PathBuf,
-    pub(crate) client: Arc<AcpClient>,
+    /// The agent process, once started: see [`Conn`].
+    pub(crate) conn: Arc<Mutex<Conn>>,
+    /// What starts it.
+    pub(crate) launch: Arc<LaunchInfo>,
     pub(crate) translator: Arc<Mutex<Translator>>,
     pub(crate) pending: Arc<Pending>,
     pub(crate) view: Arc<View>,
     pub(crate) store: Arc<dyn SessionStore>,
     pub(crate) fan: Arc<Mutex<Fan>>,
     pub(crate) machine: Arc<Mutex<State>>,
-    pub(crate) mcp: Vec<McpServer>,
+    pub(crate) mcp_http: Option<McpServer>,
+    pub(crate) mcp_stdio: Option<McpServer>,
     /// The session the agent has open, as the app's id and the agent's (data, not phase).
     pub(crate) link: Arc<Mutex<Link>>,
     /// This connection's turn numbers, one per prompt sent.
     pub(crate) turn: Arc<AtomicU64>,
-    /// Whether the agent can replay a session with `session/load` (`initialize`'s
-    /// `agentCapabilities.loadSession`, §7): the difference between reopening and reseeding.
-    pub(crate) can_load: bool,
     /// The recap a fresh ACP session is seeded with, until the app's next prompt carries it
     /// (§3.5 "preamble replay", [`crate::write::Reopen::Seeded`]).
     pub(crate) recap: Arc<Mutex<Option<String>>>,
+    /// A session opened ahead of the first prompt ([`AcpAgent::warm`]), not yet any app session's:
+    /// its config options fill the model and effort pickers before anything is sent, and the first
+    /// prompt takes it instead of waiting on a `session/new` of its own.
+    pub(crate) standby: Arc<Mutex<Option<larry_acp::SessionMeta>>>,
+}
+
+/// The agent process as the lane holds it. Its phase is [`State`]'s; this is only the handle.
+pub(crate) enum Conn {
+    /// Nothing running: not started yet, or the last one failed or exited.
+    Down,
+    /// Running and initialized.
+    Up {
+        client: Arc<AcpClient>,
+        /// Whether the agent can replay a session with `session/load` (`initialize`'s
+        /// `agentCapabilities.loadSession`, §7): the difference between reopening and reseeding.
+        can_load: bool,
+        /// Whether the agent advertised Streamable HTTP MCP support (`mcpCapabilities.http`).
+        mcp_http: bool,
+    },
+}
+
+/// What a lane needs to start its agent.
+pub(crate) struct LaunchInfo {
+    command: Option<Vec<String>>,
+    client: ClientInfo,
 }
 
 /// One agent connection.
@@ -124,69 +154,51 @@ impl AcpAgent {
     /// refuses `initialize`.
     pub fn open(config: Config) -> Result<AcpAgent, WireError> {
         let directory = config.directory.clone();
-        // The launch and the `mcpServers` entry, read off the config before its fields are taken.
-        let spec = launch(&config, &directory)?;
-        let mcp = servers(&config);
+        let (mcp_http, mcp_stdio) = servers(&config);
         let view = Arc::new(View::new(&config.provider, &directory.display().to_string()));
         let pending = Arc::new(Pending::new());
         let store = config.store;
         let fan = Arc::new(Mutex::new(Fan::default()));
         let translator = Arc::new(Mutex::new(Translator::new(Arc::clone(&view))));
 
-        let (client, events) = AcpClient::spawn(spec, config.client).map_err(other)?;
-        let client = Arc::new(client);
-
-        // The constructor owns the first two phases: it starts the process and negotiates. The
-        // session opens later, on the app's first write (`Effect::OpenSession`).
-        let mut state = State::Idle;
-        drop(machine::step(&mut state, Event::Spawn));
-        drop(machine::step(&mut state, Event::Spawned));
-        let can_load;
-        match client.initialize() {
-            Ok(outcome) => {
-                can_load = outcome.can_load_session();
-                if let Some(info) = &outcome.agent_info {
-                    // The composer's chip reads `<agent> / <model>` (`Claude Code / Opus 5.5`): the
-                    // agent's own human title, else a known name, else its id.
-                    view.set_agent(&agent_title(info.title.as_deref(), &info.name), &info.version);
-                }
-                drop(machine::step(&mut state, Event::Initialized));
-            }
-            Err(error) => {
-                let detail = error.to_string();
-                drop(machine::step(&mut state, Event::ProtocolError { detail: detail.clone() }));
-                return Err(other(detail));
-            }
-        }
-
+        // The process starts on the first write that needs it ([`Lane::client`]), or on
+        // [`AcpAgent::warm`]: reads come from the store and never wait for an agent, and an agent
+        // that is missing or signed out is reported on the prompt that needed it.
         let lane = Lane {
             provider: config.provider.clone(),
             directory,
-            client: Arc::clone(&client),
+            conn: Arc::new(Mutex::new(Conn::Down)),
+            launch: Arc::new(LaunchInfo { command: config.command.clone(), client: config.client.clone() }),
             translator: Arc::clone(&translator),
             pending: Arc::clone(&pending),
             view: Arc::clone(&view),
             store: Arc::clone(&store),
             fan: Arc::clone(&fan),
-            machine: Arc::new(Mutex::new(state)),
-            mcp,
+            machine: Arc::new(Mutex::new(State::Idle)),
+            mcp_http,
+            mcp_stdio,
             link: Arc::new(Mutex::new(Link::default())),
             turn: Arc::new(AtomicU64::new(0)),
-            can_load,
             recap: Arc::new(Mutex::new(None)),
+            standby: Arc::new(Mutex::new(None)),
         };
         let reader = Reader::new(Arc::clone(&store), Arc::clone(&view), Arc::clone(&pending));
 
         let (requests, request_rx) = channel();
         let (writes, write_rx) = channel();
 
-        spawn("acp-pump", Pump { lane: lane.clone() }, move |pump| pump.run(events));
         spawn("acp-write-lane", lane.clone(), move |lane| lane.write_lane(write_rx));
         spawn("acp-request-lane", (reader.clone(), Arc::clone(&fan)), move |(reader, fan)| {
             request_lane(request_rx, reader, fan)
         });
 
         Ok(AcpAgent { lane, reader, lanes: Mutex::new(Lanes { requests, writes }), base: format!("acp:{}", config.provider) })
+    }
+
+    /// Starts the agent now, on a thread of its own, so the first prompt finds it ready. A failure
+    /// is kept for that prompt to report (and retried by it).
+    pub fn warm(&self) {
+        spawn("acp-warm", self.lane.clone(), |lane| lane.prepare());
     }
 
     /// The connection's phase right now.
@@ -217,7 +229,9 @@ impl AcpAgent {
             let mut state = self.lane.machine.lock().unwrap_or_else(PoisonError::into_inner);
             drop(machine::step(&mut state, Event::Shutdown));
         }
-        self.lane.client.shutdown();
+        if let Conn::Up { client, .. } = &*self.lane.conn.lock().unwrap_or_else(PoisonError::into_inner) {
+            client.shutdown();
+        }
     }
 }
 
@@ -258,6 +272,82 @@ impl Backend for AcpAgent {
 }
 
 impl Lane {
+    /// The running agent, started now when it is not: the process, `initialize`, and the pump that
+    /// reads its events. A start that fails leaves the connection `Failed` with a reason a person
+    /// can act on ([`explain`]); the next call tries again (they may have installed or signed in).
+    pub(crate) fn client(&self) -> Result<Arc<AcpClient>, String> {
+        let mut conn = self.conn.lock().unwrap_or_else(PoisonError::into_inner);
+        let alive = !matches!(*self.state(), State::Failed { .. } | State::Closed | State::Idle);
+        if let Conn::Up { client, .. } = &*conn
+            && alive
+        {
+            return Ok(Arc::clone(client));
+        }
+        *conn = Conn::Down;
+        drop(machine::step(&mut self.state(), Event::Spawn));
+        let failed = |lane: &Lane, raw: String| {
+            let reason = explain(&lane.provider, &raw);
+            drop(machine::step(&mut lane.state(), Event::ProtocolError { detail: reason.clone() }));
+            eprintln!("larry-backend: {} did not start: {raw}", lane.provider);
+            Err(reason)
+        };
+        let spec = match launch(&self.launch.command, &self.provider, &self.directory) {
+            Ok(spec) => spec,
+            Err(raw) => return failed(self, raw),
+        };
+        let (client, events) = match AcpClient::spawn(spec, self.launch.client.clone()) {
+            Ok(pair) => pair,
+            Err(error) => return failed(self, error.to_string()),
+        };
+        drop(machine::step(&mut self.state(), Event::Spawned));
+        let outcome = match client.initialize() {
+            Ok(outcome) => outcome,
+            Err(error) => {
+                client.shutdown();
+                return failed(self, error.to_string());
+            }
+        };
+        if let Some(info) = &outcome.agent_info {
+            // The composer's chip reads `<agent> / <model>` (`Claude Code / Opus 5.5`): the
+            // agent's own human title, else a known name, else its id.
+            self.view.set_agent(&agent_title(info.title.as_deref(), &info.name), &info.version);
+        }
+        drop(machine::step(&mut self.state(), Event::Initialized));
+        let client = Arc::new(client);
+        *conn = Conn::Up {
+            client: Arc::clone(&client),
+            can_load: outcome.can_load_session(),
+            mcp_http: outcome.supports_mcp_http(),
+        };
+        drop(conn);
+        spawn("acp-pump", Pump { lane: self.clone() }, move |pump| pump.run(events));
+        Ok(client)
+    }
+
+    /// Whether the running agent replays sessions (`session/load`).
+    pub(crate) fn can_load(&self) -> bool {
+        matches!(&*self.conn.lock().unwrap_or_else(PoisonError::into_inner), Conn::Up { can_load: true, .. })
+    }
+
+    /// The `mcpServers` list for `session/new` / `session/load`, negotiated from `initialize`'s
+    /// `mcpCapabilities.http`: HTTP when the agent supports it and an HTTP descriptor was supplied,
+    /// otherwise stdio fallback when available.
+    pub(crate) fn mcp_servers(&self) -> Vec<McpServer> {
+        let supports_http = matches!(
+            &*self.conn.lock().unwrap_or_else(PoisonError::into_inner),
+            Conn::Up { mcp_http: true, .. }
+        );
+        if supports_http
+            && let Some(http) = &self.mcp_http
+        {
+            return vec![http.clone()];
+        }
+        if let Some(stdio) = &self.mcp_stdio {
+            return vec![stdio.clone()];
+        }
+        self.mcp_http.iter().cloned().collect()
+    }
+
     /// This connection's subscribers.
     pub(crate) fn fan(&self) -> MutexGuard<'_, Fan> {
         self.fan.lock().unwrap_or_else(PoisonError::into_inner)
@@ -375,7 +465,9 @@ impl Pump {
                         }
                         Ask::Auto(outcome) => {
                             // An earlier "always" answers this one (§3.5 keeps it for the process).
-                            drop(self.lane.client.respond_permission(request_id, outcome));
+                            if let Ok(client) = self.lane.client() {
+                                drop(client.respond_permission(request_id, outcome));
+                            }
                         }
                     }
                 }
@@ -391,6 +483,8 @@ impl Pump {
                     self.batch(translated, &mut batch);
                 }
                 AcpEvent::ProcessExited { code, stderr_tail } => {
+                    self.lane.view.set_running(None);
+                    let _ = self.lane.standby.lock().unwrap_or_else(PoisonError::into_inner).take();
                     let detail = format!("the agent exited: {}", tail(&stderr_tail));
                     let effects = {
                         let mut state = self.lane.state();
@@ -400,6 +494,8 @@ impl Pump {
                     self.fail_turns(&detail, &mut batch);
                 }
                 AcpEvent::ProtocolError { detail } => {
+                    self.lane.view.set_running(None);
+                    let _ = self.lane.standby.lock().unwrap_or_else(PoisonError::into_inner).take();
                     let effects = {
                         let mut state = self.lane.state();
                         machine::step(&mut state, Event::ProtocolError { detail: detail.clone() })
@@ -510,7 +606,11 @@ fn parse_pending(value: &Value, permission: bool) -> Vec<PendingModel> {
 }
 
 fn list_of_strings(value: &Value) -> Vec<String> {
-    value["data"].as_array().into_iter().flatten().filter_map(|row| row.as_str().map(str::to_owned)).collect()
+    let data = value.get("data").unwrap_or(value);
+    if let Some(map) = data.as_object() {
+        return map.keys().cloned().collect();
+    }
+    data.as_array().into_iter().flatten().filter_map(|row| row.as_str().map(str::to_owned)).collect()
 }
 
 fn sessions_path(parent: Option<&str>) -> String {
@@ -521,32 +621,63 @@ fn sessions_path(parent: Option<&str>) -> String {
 }
 
 /// The agent's launch: the app's own command line where it named one, else the registry's.
-fn launch(config: &Config, directory: &std::path::Path) -> Result<ProviderSpec, WireError> {
-    match config.command.as_deref().filter(|argv| !argv.is_empty()) {
+fn launch(command: &Option<Vec<String>>, provider: &str, directory: &std::path::Path) -> Result<ProviderSpec, String> {
+    match command.as_deref().filter(|argv| !argv.is_empty()) {
         Some([command, args @ ..]) => {
-            let mut spec = ProviderSpec::custom(command.clone()).cwd(directory.to_path_buf());
+            // A bare name is looked up on the person's own `PATH`, which the agent also gets.
+            let path = larry_acp::shell_path::user_path();
+            let Some(found) = providers::find_on_path(command, Some(path)).or_else(|| {
+                let explicit = std::path::Path::new(command);
+                (explicit.components().count() > 1 && explicit.is_file()).then(|| explicit.to_path_buf())
+            }) else {
+                return Err(format!("not installed: {command} is not on PATH"));
+            };
+            let mut spec = ProviderSpec::custom(found).cwd(directory.to_path_buf()).env("PATH", path.to_string_lossy());
             for arg in args {
                 spec = spec.arg(arg.clone());
             }
             Ok(spec)
         }
-        _ => Ok(providers::detect(&config.provider, None).map_err(other)?.cwd(directory.to_path_buf())),
+        _ => providers::detect(provider, None).map(|spec| spec.cwd(directory.to_path_buf())).map_err(|error| format!("not installed: {error}")),
     }
 }
 
-/// The `mcpServers` entry `session/new` carries: the app's composed descriptor as it stands (either
-/// transport), else a stdio server built from [`Config::mcp`].
-fn servers(config: &Config) -> Vec<McpServer> {
-    let Some(descriptor) = &config.mcp_descriptor else {
-        return config.mcp.clone().map(stdio_server).into_iter().collect();
-    };
-    match serde_json::from_value::<McpServer>(descriptor.clone()) {
-        Ok(server) => vec![server],
-        Err(error) => {
-            eprintln!("larry-backend: the larry MCP descriptor is not an ACP `mcpServers` entry: {error}");
-            Vec::new()
+/// A start or `session/new` failure in words a person can act on: what to install, or what to run
+/// to sign in, for the agents Larry knows (`larry_acp::providers::KNOWN`).
+pub fn explain(provider: &str, raw: &str) -> String {
+    let known = providers::known(provider);
+    let name = known.map_or(provider, |known| known.name);
+    let lower = raw.to_ascii_lowercase();
+    let auth = ["auth", "sign in", "signin", "log in", "login", "unauthorized", "401", "credential", "api key", "api_key"].iter().any(|word| lower.contains(word));
+    match known {
+        Some(known) if lower.starts_with("not installed") || lower.contains("no such file") || lower.contains("not found") => {
+            format!("{name} isn't installed. Install it with `{}`, then send again.", known.install)
+        }
+        Some(known) if auth => format!("{name} needs you to sign in. Run `{}` in a terminal, sign in, then send again.", known.sign_in),
+        _ if auth => format!("{name} needs you to sign in, then send again. ({})", raw.trim()),
+        _ => format!("{name} couldn't start: {}", raw.trim()),
+    }
+}
+
+/// The `(http, stdio)` `mcpServers` entries `session/new` chooses between after `initialize`
+/// reports `mcpCapabilities.http`.
+fn servers(config: &Config) -> (Option<McpServer>, Option<McpServer>) {
+    let mut http = None;
+    let mut stdio = config.mcp.clone().map(stdio_server);
+    if let Some(descriptor) = &config.mcp_descriptor {
+        match serde_json::from_value::<McpServer>(descriptor.clone()) {
+            Ok(server @ McpServer::Stdio(_)) => stdio = Some(server),
+            Ok(server) => http = Some(server),
+            Err(error) => eprintln!("larry-backend: the larry MCP descriptor is not an ACP `mcpServers` entry: {error}"),
         }
     }
+    if let Some(descriptor) = &config.mcp_stdio_descriptor {
+        match serde_json::from_value::<McpServer>(descriptor.clone()) {
+            Ok(server) => stdio = Some(server),
+            Err(error) => eprintln!("larry-backend: the larry stdio MCP descriptor is not an ACP `mcpServers` entry: {error}"),
+        }
+    }
+    (http, stdio)
 }
 
 fn stdio_server(mcp: McpCommand) -> McpServer {
@@ -560,17 +691,19 @@ fn spawn<S: Send + 'static>(name: &str, shared: S, body: impl FnOnce(S) + Send +
     }
 }
 
-/// A failure with no call of its own, as `WireError` spells one.
-fn other(detail: impl std::fmt::Display) -> WireError {
-    WireError::new("", "", WireKind::Other(detail.to_string()))
-}
-
 fn tail(stderr_tail: &str) -> String {
-    let trimmed = stderr_tail.trim();
-    if trimmed.is_empty() {
-        "no output".to_owned()
+    let lines: Vec<&str> = stderr_tail.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
+    if lines.is_empty() {
+        return "no output".to_owned();
+    }
+    let start = lines.len().saturating_sub(6);
+    let joined = lines[start..].join(" | ");
+    if joined.chars().count() <= 400 {
+        joined
     } else {
-        trimmed.lines().last().unwrap_or(trimmed).to_owned()
+        let mut out: String = joined.chars().take(399).collect();
+        out.push('…');
+        out
     }
 }
 
@@ -589,6 +722,7 @@ fn agent_title(title: Option<&str>, name: &str) -> String {
         ("vibe", "Mistral Vibe"),
         ("mistral", "Mistral Vibe"),
         ("goose", "Goose"),
+        ("agy", "Antigravity"),
         ("cursor", "Cursor"),
         ("copilot", "GitHub Copilot"),
         ("qwen", "Qwen Code"),

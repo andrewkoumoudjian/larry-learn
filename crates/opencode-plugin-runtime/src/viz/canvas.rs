@@ -9,6 +9,11 @@ use super::sketch::Sketch;
 use super::svg::Subpath;
 use super::{Across, Down, Place, dash, figure_text, label, num, pair, palette, points, quad, tone};
 
+/// Most shapes one canvas draws, however a script built them. A figure's shapes are data inside one
+/// node, so the §4 node budget never sees them; this is the ceiling that keeps one figure's paint
+/// from stalling a frame. Over it is an error with the number, never a silent truncation.
+const MAX_SHAPES: usize = 512;
+
 /// A shape of the figure, in the unit box: its points are fractions of the box's width and
 /// height, scaled to the element when it paints.
 enum Figure {
@@ -32,6 +37,9 @@ pub fn canvas(a: &mut NodeArgs) -> Result<El, String> {
     let Data::List(items) = a.data("shapes").unwrap_or(Data::Nil) else {
         return Err("ui.canvas needs `shapes`".into());
     };
+    if items.len() > MAX_SHAPES {
+        return Err(format!("ui.canvas: {} shapes (limit {MAX_SHAPES})", items.len()));
+    }
     let up = a.flag("yUp");
     let unit = |p: [f32; 2]| -> [f32; 2] {
         let x = (p[0] - view[0]) / vw;

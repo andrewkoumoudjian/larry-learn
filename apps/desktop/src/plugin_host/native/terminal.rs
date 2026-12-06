@@ -3,6 +3,8 @@
 //! parses and draws their screens and takes their keys and IME. The terminal plugin lists them
 //! as tabs and says what each is called; the engine does the rest.
 
+#[cfg(feature = "terminal")]
+mod enabled {
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
@@ -377,3 +379,55 @@ pub fn key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 pub fn ime(app: &mut App, ime: &Ime) -> bool {
     crate::terminal::ime_terminal(app, ime)
 }
+}
+
+#[cfg(not(feature = "terminal"))]
+mod stub {
+    use std::rc::Rc;
+
+    use opencode_plugin_runtime::js::{HostCtx, JsResult, Val, method};
+    use rune::{El, Ime, KeyEvent, Tx};
+    use rune_psychoscript::NodeArgs;
+
+    use super::super::super::vm::Vmx;
+    use crate::App;
+
+    pub fn build(ctx: &mut HostCtx<'_>, _vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
+        method(ctx, obj, "Available", |_, _| Ok(Val::bool(false)));
+        Ok(())
+    }
+
+    pub fn version(_app: &App, _sid: &str) -> u64 {
+        0
+    }
+
+    pub fn screen_version(_app: &App, _sid: &str) -> u64 {
+        0
+    }
+
+    pub fn view(_a: &mut NodeArgs) -> Result<El, String> {
+        Err("terminal feature is disabled in this build".into())
+    }
+
+    pub fn label(_a: &mut NodeArgs) -> Result<El, String> {
+        Err("terminal feature is disabled in this build".into())
+    }
+
+    #[allow(dead_code)]
+    pub fn poll(_app: &mut App, _tx: &mut Tx) -> bool {
+        false
+    }
+
+    pub fn key(_app: &mut App, _ev: &KeyEvent, _tx: &mut Tx) -> bool {
+        false
+    }
+
+    pub fn ime(_app: &mut App, _ime: &Ime) -> bool {
+        false
+    }
+}
+
+#[cfg(feature = "terminal")]
+pub use enabled::*;
+#[cfg(not(feature = "terminal"))]
+pub use stub::*;

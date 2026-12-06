@@ -29,7 +29,7 @@ use super::super::cx::{self, Dep};
 use super::super::vm::Vmx;
 use super::{HostCtx, JsResult, Val, method};
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 mod native {
     use std::cell::RefCell;
     use std::collections::{HashMap, VecDeque};
@@ -584,11 +584,11 @@ mod native {
 }
 
 pub fn available() -> bool {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         native::available_now()
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         false
     }
@@ -596,9 +596,9 @@ pub fn available() -> bool {
 
 /// Forgets the handles of `half`'s VMs other than `keep_vm` (its reload, stop or window close).
 pub fn revoke_half(half: &Rc<()>, keep_vm: Option<u64>) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     native::revoke_half(half, keep_vm);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (half, keep_vm);
     }
@@ -606,10 +606,11 @@ pub fn revoke_half(half: &Rc<()>, keep_vm: Option<u64>) {
 
 /// Revokes this window's `ExperimentalBrowserTab` handles for `host_id` (tab close or address-bar
 /// takeover, `packages/plugin/src/gui/browser.ts:43`); other takeovers fail `close`'s own check.
+#[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
 pub fn revoke_tab(app: &crate::App, host_id: u64) {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     native::revoke_tab(app, host_id);
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (app, host_id);
     }
@@ -638,11 +639,11 @@ pub fn use_handle(
         if !window || !available() {
             return Ok(Val::NULL);
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             native::build_value(ctx, &v_get)
         }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         {
             let _ = (&ctx, &v_get);
             Ok(Val::NULL)

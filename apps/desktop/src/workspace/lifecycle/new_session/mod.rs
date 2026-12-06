@@ -73,6 +73,7 @@ enum Event {
     Begin { place: Place, draft: Option<String>, held: Held, toggling: Vec<Attempt>, now: f64 },
     WorktreeMade { attempt: Attempt, result: Result<String, String>, now: f64 },
     /// One of the folder's MCP toggles ended.
+    #[cfg_attr(not(feature = "mcp-dialog"), allow(dead_code))]
     McpSettled { directory: String, toggle: Attempt, ok: bool, now: f64 },
     /// The server proved the session exists (create ack, SSE event, snapshot, or outbox receipt).
     Created,
@@ -371,6 +372,7 @@ impl App {
     }
 
     /// One of the folder `directory`'s MCP toggles ended (`mcp::mcp_settled`).
+    #[cfg_attr(not(feature = "mcp-dialog"), allow(dead_code))]
     pub(crate) fn start_mcp_settled(&mut self, directory: &str, toggle: Attempt, ok: bool, tx: &mut Tx) {
         let waiting: Vec<String> = self.queue.starts.starts.iter().filter(|(_, s)| matches!(s, Start::Mcp { directory: d, .. } if d == directory)).map(|(id, _)| id.clone()).collect();
         let now = *self.clock;

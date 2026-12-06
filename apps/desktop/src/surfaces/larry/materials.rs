@@ -7,10 +7,11 @@
 //! about it touches the frame thread, and a browser build has no index at all ([`kb::read`]).
 //!
 //! **Adding a material** is the shell's work: `larry_lesson`'s machine says *picking*, this module
-//! shows the app's own file dialog (`rune::Tx::open_files`, the dialog every other surface uses),
-//! copies the chosen files beside the subject's other materials and starts the indexer in
-//! `larry-mcp`'s job thread. Its stages come back through `Sources::job`, once a second, and the
-//! panel draws them in the row; a failure is one line, in the danger ink.
+//! shows the app's own file dialog (`rune::Tx::open_files`, the dialog every other surface uses) and
+//! copies the chosen files beside the subject's other materials. Indexing them is not this
+//! module's: the copy moves the subject's fingerprint, the panel reads `sources/` again, and
+//! [`super::indexing`] finds the new file on its next pass — the same pass that finds a material
+//! the person dropped in by hand.
 //!
 //! The state is a `Slot` of its own rather than a field of `struct App` (`AGENTS.md`: new state
 //! goes in `opencode_kernel::StateSlots`), and its poll runs inside `larry.poll`.
@@ -21,8 +22,6 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 
 use larry_lesson::KnowledgeBase;
-#[cfg(not(target_arch = "wasm32"))]
-use larry_lesson::{LessonHost, MaterialJob};
 use opencode_kernel::Slot;
 
 use crate::App;
@@ -34,9 +33,6 @@ pub struct Materials {
     /// A picker was asked for and has not been shown yet.
     #[cfg(not(target_arch = "wasm32"))]
     picking: Cell<bool>,
-    /// When the index jobs were last polled, so they are polled once a second.
-    #[cfg(not(target_arch = "wasm32"))]
-    polled: Cell<f64>,
 }
 
 impl Default for Materials {
@@ -45,8 +41,6 @@ impl Default for Materials {
             index: Index::Idle,
             #[cfg(not(target_arch = "wasm32"))]
             picking: Cell::new(false),
-            #[cfg(not(target_arch = "wasm32"))]
-            polled: Cell::new(0.0),
         }
     }
 }
@@ -129,21 +123,21 @@ fn step(state: &mut Index, event: IndexEvent) -> IndexEffects {
             IndexEffects::default()
         }
         IndexEvent::Moved => {
-            if let Index::Read { held, .. } = std::mem::replace(state, Index::Idle) {
-                // Asked again on the next poll, keeping what is shown meanwhile.
-                *state = Index::Stale { held };
+            match std::mem::replace(state, Index::Idle) {
+                Index::Read { held, .. } | Index::Reading { held, .. } | Index::Stale { held } => {
+                    // Asked again on the next poll, keeping what is shown meanwhile (never clobbering
+                    // an in-flight read back to Idle).
+                    *state = Index::Stale { held };
+                }
+                Index::Idle => {}
             }
             IndexEffects::default()
         }
     }
 }
 
-/// The knowledge base, the picker and the jobs.
+/// The knowledge base and the picker.
 pub(crate) static SURFACE: Slot<Materials> = Slot::new();
-
-/// How often the indexer's jobs are polled, in seconds.
-#[cfg(not(target_arch = "wasm32"))]
-const JOB_POLL_SECS: f64 = 1.0;
 
 /// The subject's index as last read, for `LessonHost::knowledge`.
 pub(crate) fn knowledge(s: &App) -> Option<&KnowledgeBase> {
@@ -151,6 +145,19 @@ pub(crate) fn knowledge(s: &App) -> Option<&KnowledgeBase> {
         Index::Idle => None,
         Index::Reading { held, .. } | Index::Read { held, .. } | Index::Stale { held } => held.as_ref(),
     }
+}
+
+/// Whether a read of the subject's index has landed at all: the indexer offers nothing before it,
+/// or a folder that is all indexed would look unindexed for a second.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn settled(s: &App) -> bool {
+    matches!(&s.kernel.slots.get(&SURFACE).index, Index::Read { .. } | Index::Stale { .. })
+}
+
+/// The index on disk moved (an indexing job finished): read it again, so the row shows its pages.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn moved(s: &mut App) {
+    index(s, IndexEvent::Moved);
 }
 
 /// Step the index read and run what it returns.
@@ -177,23 +184,34 @@ pub(crate) fn pick(_s: &mut App) {
     });
 }
 
-/// A browser build has no index to read and no jobs to watch.
+/// A browser build has no index to read and no dialog to show.
 #[cfg(target_arch = "wasm32")]
 pub(crate) fn poll(_s: &mut App, _tx: &mut rune::Tx, _directory: &std::path::Path, _fingerprint: u64) {}
 
-/// One poll: land a finished read, ask for the next one, show the picker, and read the jobs.
+/// One poll: land a finished read, ask for the next one, and show the picker.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn poll(s: &mut App, tx: &mut rune::Tx, directory: &Path, fingerprint: u64) {
-    land(s, directory);
+    land(s, tx, directory);
     index(s, IndexEvent::Wanted { subject: directory.to_path_buf(), stamp: fingerprint });
-    picker(s, tx);
-    jobs(s);
 }
 
-/// Land the finished reads, and re-read the course with them: run on every frame, ahead of the
-/// lesson poll's once-a-second gate, so a read that lands on an idle window shows at once.
+/// Land the finished reads, async material copies, and immediate picker open: run on every frame,
+/// ahead of the lesson poll's once-a-second gate.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn land(s: &mut App, directory: &Path) {
+pub(crate) fn land(s: &mut App, tx: &mut rune::Tx, directory: &Path) {
+    picker(s, tx);
+    while let Some(result) = take_copied() {
+        match result {
+            Ok(()) => {
+                super::indexing::soon(s);
+                larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Copied);
+                s.kernel.slots.touch(&super::lesson::SURFACE);
+            }
+            Err(message) => {
+                larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Failed { message });
+            }
+        }
+    }
     let mut reload = false;
     while let Some((subject, stamp, read)) = take_landed() {
         reload |= index(s, IndexEvent::Landed { subject, stamp, read });
@@ -206,7 +224,7 @@ pub(crate) fn land(s: &mut App, directory: &Path) {
 
 /// A browser build has no index to land.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn land(_s: &mut App, _directory: &std::path::Path) {}
+pub(crate) fn land(_s: &mut App, _tx: &mut rune::Tx, _directory: &std::path::Path) {}
 
 /// Read the index of `subject` on a thread of its own; the result lands in the queue.
 #[cfg(not(target_arch = "wasm32"))]
@@ -244,7 +262,7 @@ fn picker(s: &mut App, tx: &mut rune::Tx) {
     tx.open_files(options, |s: &mut App, result, tx| picked(s, result, tx));
 }
 
-/// The picker's answer: copy what it returned, then start the indexer on each PDF.
+/// The picker's answer: copy what it returned, and stop: the folder is the indexer's queue.
 #[cfg(not(target_arch = "wasm32"))]
 fn picked(s: &mut App, result: rune::FileDialogFilesResult, _tx: &mut rune::Tx) {
     let files = match result {
@@ -259,31 +277,39 @@ fn picked(s: &mut App, result: rune::FileDialogFilesResult, _tx: &mut rune::Tx) 
         }
     };
     larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Picked { files: files.len() });
-    match add(s, &files) {
-        Ok(jobs) => {
-            let poll = !jobs.is_empty();
-            larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Copied { jobs });
-            if poll {
-                s.kernel.slots.get_mut(&SURFACE).polled.set(0.0);
+    let Some(subject) = super::lesson::subject_directory(s) else {
+        larry_lesson::dispatch_material(
+            s,
+            larry_lesson::MaterialEvent::Failed {
+                message: "No subject is open, so there is nowhere to put a material.".to_owned(),
+            },
+        );
+        return;
+    };
+    let spawned = std::thread::Builder::new()
+        .name("larry-copy-material".to_owned())
+        .spawn(move || {
+            let result = copy_materials(&subject, &files);
+            if let Ok(mut queue) = copied().lock() {
+                queue.push(result);
             }
-        }
-        Err(message) => {
-            larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Failed { message });
-        }
+            super::viewer::wake();
+        });
+    if let Err(error) = spawned {
+        larry_lesson::dispatch_material(
+            s,
+            larry_lesson::MaterialEvent::Failed { message: format!("Couldn't start copy worker: {error}") },
+        );
     }
 }
 
-/// Copy `files` into the subject's `sources/` and start an index job for each one this build can
-/// read (PDFs, per `larry-mcp`'s `learn_source_ingest`). Everything else is copied and waits.
+/// Copy `files` into the subject's `sources/` off the frame thread so large textbooks never stall UI.
 #[cfg(not(target_arch = "wasm32"))]
-fn add(s: &App, files: &[PathBuf]) -> Result<Vec<MaterialJob>, String> {
-    let subject = super::lesson::subject_directory(s)
-        .ok_or_else(|| "No subject is open, so there is nowhere to put a material.".to_owned())?;
+fn copy_materials(subject: &Path, files: &[PathBuf]) -> Result<(), String> {
     let sources = subject.join("sources");
     if let Err(error) = std::fs::create_dir_all(&sources) {
         return Err(format!("Couldn't make the sources folder: {error}"));
     }
-    let mut jobs = Vec::new();
     for file in files {
         let name = file
             .file_name()
@@ -293,107 +319,20 @@ fn add(s: &App, files: &[PathBuf]) -> Result<Vec<MaterialJob>, String> {
         if let Err(error) = std::fs::copy(file, &dest) {
             return Err(format!("Couldn't copy {name}: {error}"));
         }
-        let path = dest
-            .strip_prefix(&sources)
-            .map(|rest| rest.to_string_lossy().replace('\\', "/"))
-            .unwrap_or_else(|_| name.clone());
-        // A PDF is indexed; anything else is copied and listed as not indexed, which is what the
-        // next read of `sources/` says (the copy moved the fingerprint, so that read happens).
-        if let Some(job) = start(&subject, &dest, &path) {
-            jobs.push(job);
-        }
     }
-    Ok(jobs)
+    Ok(())
 }
 
-/// One copied file: an index job when this build can read it (`larry-mcp` indexes PDFs today),
-/// and `None` for a file that is only copied.
 #[cfg(not(target_arch = "wasm32"))]
-fn start(subject: &std::path::Path, dest: &std::path::Path, path: &str) -> Option<MaterialJob> {
-    let pdf = dest
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
-    if !pdf {
-        return None;
-    }
-    Some(match larry_mcp::sources().start(subject, dest, "unknown") {
-        Ok(id) => MaterialJob {
-            id,
-            path: path.to_owned(),
-            stage: "queued".to_owned(),
-            outcome: larry_lesson::JobOutcome::Running,
-        },
-        Err(error) => MaterialJob {
-            id: String::new(),
-            path: path.to_owned(),
-            stage: String::new(),
-            outcome: larry_lesson::JobOutcome::Failed { message: error.to_string() },
-        },
-    })
+fn copied() -> &'static std::sync::Mutex<Vec<Result<(), String>>> {
+    static COPIED: std::sync::OnceLock<std::sync::Mutex<Vec<Result<(), String>>>> = std::sync::OnceLock::new();
+    COPIED.get_or_init(|| std::sync::Mutex::new(Vec::new()))
 }
 
-/// Read the running jobs, once a second, and hand their stages to the panel.
 #[cfg(not(target_arch = "wasm32"))]
-fn jobs(s: &mut App) {
-    let running = s
-        .material()
-        .jobs()
-        .iter()
-        .filter(|job| !job.id.is_empty() && !job.outcome.settled())
-        .count();
-    if running == 0 {
-        return;
-    }
-    let clock = *s.clock;
-    if s.kernel.slots.untracked(&SURFACE).polled.get() > 0.0
-        && clock - s.kernel.slots.untracked(&SURFACE).polled.get() < JOB_POLL_SECS
-    {
-        return;
-    }
-    s.kernel.slots.get_mut(&SURFACE).polled.set(clock);
-    let sources = larry_mcp::sources();
-    let mut done = false;
-    let jobs: Vec<MaterialJob> = s
-        .material()
-        .jobs()
-        .iter()
-        .map(|job| match sources.job(&job.id) {
-            Some(report) => {
-                done |= report.state != "running";
-                let outcome = match report.state.as_str() {
-                    "done" => larry_lesson::JobOutcome::Done,
-                    "failed" => larry_lesson::JobOutcome::Failed {
-                        message: report
-                            .error
-                            .unwrap_or_else(|| "the indexer stopped without saying why".to_owned()),
-                    },
-                    _ => larry_lesson::JobOutcome::Running,
-                };
-                MaterialJob {
-                    id: job.id.clone(),
-                    path: job.path.clone(),
-                    stage: report.stage,
-                    outcome,
-                }
-            }
-            None if job.id.is_empty() => job.clone(),
-            // This build started no such job (another process, or a restart): say so once.
-            None => MaterialJob {
-                id: job.id.clone(),
-                path: job.path.clone(),
-                stage: job.stage.clone(),
-                outcome: larry_lesson::JobOutcome::Failed {
-                    message: "the indexer is not running in this app".to_owned(),
-                },
-            },
-        })
-        .collect();
-    larry_lesson::dispatch_material(s, larry_lesson::MaterialEvent::Progress { jobs });
-    if done {
-        // The index changed: read it again so the row shows its pages and outline.
-        index(s, IndexEvent::Moved);
-    }
-    s.kernel.slots.touch(&super::lesson::SURFACE);
+fn take_copied() -> Option<Result<(), String>> {
+    let mut queue = copied().lock().ok()?;
+    (!queue.is_empty()).then(|| queue.remove(0))
 }
 
 /// One finished read: the subject it read, the fingerprint it belongs to, and what it found.
@@ -428,13 +367,27 @@ mod kb {
     /// The subject's index as the panel reads it: its sources, their bookmarks, and the anchors.
     /// `None` when nothing is indexed, so a subject with no index reads as an empty one.
     pub fn read(subject: &Path) -> Option<KnowledgeBase> {
-        let index = larry_kb::Kb::open_existing(subject, None).ok().flatten()?;
+        let index = larry_kb::Kb::open_metadata_only(subject).ok().flatten()?;
+        let stored_sections: std::collections::HashMap<String, Vec<larry_kb::types::Section>> =
+            index.store().all_sections().unwrap_or_default().into_iter().collect();
         let mut out = KnowledgeBase::default();
         for meta in index.sources().unwrap_or_default() {
             let path = meta.path.to_string_lossy().replace('\\', "/");
-            if meta.kind == larry_kb::SourceKind::Pdf {
-                // The book's own bookmarks: outline numbers come from the headings the index read,
-                // so a bookmark keeps its title and its page and nothing it did not have.
+            if let Some(sections) = stored_sections.get(&meta.id)
+                && !sections.is_empty()
+            {
+                let entries: Vec<OutlineRow> = sections
+                    .iter()
+                    .map(|sec| OutlineRow {
+                        level: sec.level.clamp(1, 3),
+                        number: sec.number.clone(),
+                        title: sec.title.clone(),
+                        page: sec.page,
+                    })
+                    .collect();
+                out.outlines.push(KbOutline { source: meta.id.clone(), entries });
+            } else if meta.kind == larry_kb::SourceKind::Pdf {
+                // Legacy pre-sections index fallback: read the PDF's own bookmarks.
                 let entries: Vec<OutlineRow> = std::fs::read(subject.join("sources").join(&meta.path))
                     .map(|bytes| {
                         larry_kb::render::outline(&bytes)
@@ -451,10 +404,7 @@ mod kb {
                     })
                     .unwrap_or_default();
                 if !entries.is_empty() {
-                    out.outlines.push(KbOutline {
-                        source: meta.id.clone(),
-                        entries,
-                    });
+                    out.outlines.push(KbOutline { source: meta.id.clone(), entries });
                 }
             }
             out.sources.push(KbSource {
@@ -464,6 +414,7 @@ mod kb {
                 kind: meta.kind.as_str().to_owned(),
                 path,
                 pages: meta.pages,
+                bytes: meta.bytes,
             });
         }
         for target in index.anchors().unwrap_or_default() {
@@ -476,7 +427,7 @@ mod kb {
                         chunk: anchor.chunk.clone(),
                         source: anchor.locator.source.clone(),
                         section: anchor.locator.section.last().cloned(),
-                        page: anchor.locator.display_page(),
+                        page: anchor.locator.pdf_pages.first().copied().or_else(|| anchor.locator.display_page()),
                         state,
                     })
                 })

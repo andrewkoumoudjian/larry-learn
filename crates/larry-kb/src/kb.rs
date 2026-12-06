@@ -15,6 +15,7 @@ use crate::math;
 use crate::media::Renderer;
 use crate::store::{NewDocument, SearchMode, Store};
 use crate::structure;
+use crate::text;
 use crate::types::{
     AnchorStatus, AnchorTarget, Chunk, Figure, Hit, IngestReport, Locator, SourceKind, SourceMeta,
 };
@@ -110,6 +111,29 @@ impl Kb {
         }))
     }
 
+    /// Open a subject's index without the embedding model: sources, chunks, figures, exercises and
+    /// every locator, in milliseconds instead of a 30 MiB matrix.
+    ///
+    /// What a panel reads to list a subject's materials. [`Embedder::open`] verifies and loads
+    /// `potion-base-8M` — downloading it on first use — and none of that is needed to read a table,
+    /// so a caller that will not search asks for this: `has_dense` answers false, and `model` is
+    /// whatever the index was written with.
+    pub fn open_metadata_only(subject: &Path) -> Result<Option<Self>> {
+        let layout = Layout::new(subject);
+        let Some(store) = Store::open_existing(&layout.db(), POTION_8M.dim)? else {
+            return Ok(None);
+        };
+        let model = store
+            .meta("model")?
+            .unwrap_or_else(|| "none (lexical only)".to_string());
+        Ok(Some(Self {
+            layout,
+            store,
+            embedder: None,
+            model,
+        }))
+    }
+
     /// The on-disk layout.
     pub fn layout(&self) -> &Layout {
         &self.layout
@@ -151,6 +175,7 @@ impl Kb {
             .and_then(|stem| stem.to_str())
             .unwrap_or("source");
         let id = layout::slug(stem);
+        let kind = SourceKind::of_path(path).unwrap_or(SourceKind::Pdf);
         let mut report = IngestReport {
             source: id.clone(),
             ..IngestReport::default()
@@ -158,54 +183,27 @@ impl Kb {
         if let Some(existing) = self.store.source(&id)?
             && existing.sha256 == hash
         {
-            report.unchanged = true;
+            // A source indexed while the model could not load has chunks and no vectors. Now that it
+            // has loaded, embed it: reporting the file unchanged forever left a library that had
+            // every file it needed searching lexically.
+            report.vectors_backfilled = self.backfill_vectors(&id, progress)?;
+            report.unchanged = report.vectors_backfilled == 0;
+            report.chunks = self.store.chunks_of(&id)?.len() as u32;
             report.db_bytes = self.store.db_bytes();
+            if report.vectors_backfilled > 0 {
+                let sources = self.store.sources()?;
+                layout::write_catalog(&self.layout, &sources, &self.model)?;
+            }
             return Ok(report);
         }
 
-        progress(&format!(
-            "extracting text from a {} MiB PDF",
-            bytes.len() / 1048576
-        ));
-        let extract = PdfExtract::run(&bytes)?;
-        progress(&format!(
-            "{} pages, {} ms of layout",
-            extract.pages_count, extract.ms_markdown + extract.ms_items
-        ));
-        report.folio_offset = extract.folio_offset.unwrap_or(0);
-        report.folio_votes = extract.folio_votes.clone();
-        report.ms_extract = extract.ms_markdown + extract.ms_items;
-        report.pages = extract.pages_count;
-        progress("reading formula regions as LaTeX");
-        let repair = math::repair(&bytes, &extract)?;
-        progress(&format!(
-            "{} formulas in the Markdown of {} found, {} refused",
-            repair.replaced,
-            repair.spans.len(),
-            repair.bad + repair.refused
-        ));
-        report.ms_math = repair.ms;
-        report.formulas = repair.replaced as u32;
-        report.formulas_rejected = repair.refused as u32;
-        report.formulas_bad_latex = repair.bad as u32;
-        report.formulas_unmatched = repair.unmatched as u32;
-        report.math_reasons = math::reasons(&repair);
-        report.math_samples = math::samples(&repair, 10);
-        progress("building the section tree, figures and exercises");
-        let mut doc = structure::build(&id, &extract, repair.pages);
-        report.figures = doc.figures.len() as u32;
-        report.exercises = doc.exercises.len() as u32;
-        report.answered = doc
-            .exercises
-            .iter()
-            .filter(|exercise| exercise.answer.is_some())
-            .count() as u32;
-
-        if options.crop_media
-            && let Some(renderer) = Renderer::open(options.pdfium.as_deref())?
-        {
-            report.crops = self.crop_figures(&bytes, &extract, &mut doc.figures, &renderer)?;
-        }
+        // A PDF is extracted, its formula regions read and its figures cropped; every other kind is
+        // read as text and heads straight for the same section tree, chunker and store.
+        let (doc, title, folio_offset) = if kind.is_text() {
+            Self::read_text(&bytes, path, &mut report, progress)?
+        } else {
+            self.read_pdf(&bytes, &id, options, &mut report, progress)?
+        };
 
         progress(&format!(
             "chunking {} figures, {} exercises",
@@ -242,28 +240,20 @@ impl Kb {
         };
         report.ms_embed = started.elapsed().as_millis();
 
+        let title = title
+            .filter(|title| !title.trim().is_empty())
+            .unwrap_or_else(|| pretty_title(stem));
         let meta = SourceMeta {
             id: id.clone(),
-            title: extract
-                .title
-                .clone()
-                .filter(|title| !title.trim().is_empty())
-                .unwrap_or_else(|| pretty_title(stem)),
-            short: layout::short_title(
-                &extract
-                    .title
-                    .clone()
-                    .filter(|title| !title.trim().is_empty())
-                    .unwrap_or_else(|| pretty_title(stem)),
-                28,
-            ),
-            kind: SourceKind::of_path(path).unwrap_or(SourceKind::Pdf),
+            title: title.clone(),
+            short: layout::short_title(&title, 28),
+            kind,
             path: path
                 .file_name()
                 .map_or_else(|| PathBuf::from(path), PathBuf::from),
             sha256: hash,
             bytes: bytes.len() as u64,
-            pages: extract.pages_count,
+            pages: report.pages,
             license: options.license.clone(),
             indexed_at: options.now.clone(),
         };
@@ -272,32 +262,30 @@ impl Kb {
         self.store.remove_source(&id)?;
         self.store.write_document(NewDocument {
             meta: &meta,
-            folio_offset: extract.folio_offset.unwrap_or(0),
+            folio_offset,
             model: &self.model,
             chunks: &chunks,
             vectors: &vectors,
             figures: &doc.figures,
             exercises: &doc.exercises,
         })?;
+        self.store.write_sections(&id, &doc.sections)?;
         self.store.set_meta("model", &self.model)?;
         self.store.set_meta("potion_dim", &POTION_8M.dim.to_string())?;
         report.ms_store = started.elapsed().as_millis();
         report.chunks = chunks.len() as u32;
         report.db_bytes = self.store.db_bytes();
 
+        // `index.md` is the subject's map, so it is written from every source's stored sections: a
+        // single ingest's own tree would wipe every other book's outline out of the file.
         let sources = self.store.sources()?;
         layout::write_catalog(&self.layout, &sources, &self.model)?;
-        layout::write_index(
-            &self.layout,
-            &sources,
-            &[(id.clone(), doc.sections.clone())],
-            &self.model,
-        )?;
+        layout::write_index(&self.layout, &sources, &self.store.all_sections()?, &self.model)?;
         let provenance = serde_json::json!({
             "source": id,
             "sha256": meta.sha256,
             "pages": meta.pages,
-            "extractor": "pdf-inspector 1.27",
+            "extractor": if kind.is_text() { "text" } else { "pdf-inspector 1.27" },
             "model": self.model,
             "built_at": options.now,
         });
@@ -306,6 +294,100 @@ impl Kb {
             serde_json::to_string_pretty(&provenance).unwrap_or_default().as_bytes(),
         )?;
         Ok(report)
+    }
+
+    /// The PDF path: extraction, formula regions, structure, then figure crops.
+    fn read_pdf(
+        &self,
+        bytes: &[u8],
+        id: &str,
+        options: &IngestOptions,
+        report: &mut IngestReport,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<(structure::Doc, Option<String>, i32)> {
+        progress(&format!(
+            "extracting text from a {} MiB PDF",
+            bytes.len() / 1048576
+        ));
+        let extract = PdfExtract::run(bytes)?;
+        progress(&format!(
+            "{} pages, {} ms of layout",
+            extract.pages_count,
+            extract.ms_markdown + extract.ms_items
+        ));
+        report.folio_offset = extract.folio_offset.unwrap_or(0);
+        report.folio_votes = extract.folio_votes.clone();
+        report.ms_extract = extract.ms_markdown + extract.ms_items;
+        report.pages = extract.pages_count;
+        progress("reading formula regions as LaTeX");
+        let repair = math::repair(bytes, &extract)?;
+        progress(&format!(
+            "{} formulas in the Markdown of {} found, {} refused",
+            repair.replaced,
+            repair.spans.len(),
+            repair.bad + repair.refused
+        ));
+        report.ms_math = repair.ms;
+        report.formulas = repair.replaced as u32;
+        report.formulas_rejected = repair.refused as u32;
+        report.formulas_bad_latex = repair.bad as u32;
+        report.formulas_unmatched = repair.unmatched as u32;
+        report.math_reasons = math::reasons(&repair);
+        report.math_samples = math::samples(&repair, 10);
+        progress("building the section tree, figures and exercises");
+        let mut doc = structure::build(id, &extract, repair.pages);
+        report.figures = doc.figures.len() as u32;
+        report.exercises = doc.exercises.len() as u32;
+        report.answered = doc
+            .exercises
+            .iter()
+            .filter(|exercise| exercise.answer.is_some())
+            .count() as u32;
+        if options.crop_media
+            && let Some(renderer) = Renderer::open(options.pdfium.as_deref())?
+        {
+            report.crops = self.crop_figures(bytes, &extract, &mut doc.figures, &renderer)?;
+        }
+        Ok((doc, extract.title, extract.folio_offset.unwrap_or(0)))
+    }
+
+    /// The text path: the file as one page of Markdown, its own headings as the section tree.
+    fn read_text(
+        bytes: &[u8],
+        path: &Path,
+        report: &mut IngestReport,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<(structure::Doc, Option<String>, i32)> {
+        progress("reading the file as text");
+        let markdown = text::markdown_of(path, bytes)?;
+        let doc = text::structure_of(&markdown);
+        report.pages = 1;
+        Ok((doc, text::title_of(&markdown), 0))
+    }
+
+    /// Embed a source an earlier run indexed without the model; 0 when there is nothing to do.
+    fn backfill_vectors(&self, source: &str, progress: &mut dyn FnMut(&str)) -> Result<u32> {
+        let Some(embedder) = &self.embedder else {
+            return Ok(0);
+        };
+        let chunks = self.store.chunks_of(source)?;
+        if chunks.is_empty() || self.store.vector_count(source)? > 0 {
+            return Ok(0);
+        }
+        progress(&format!(
+            "embedding {} chunks an earlier index left lexical",
+            chunks.len()
+        ));
+        let texts: Vec<String> = chunks.iter().map(|chunk| chunk.text.clone()).collect();
+        let vectors: Vec<(String, Vec<f32>)> = embedder
+            .embed(&texts)
+            .into_iter()
+            .zip(&chunks)
+            .map(|(vector, chunk)| (chunk.id.clone(), vector))
+            .collect();
+        self.store.write_vectors(&vectors)?;
+        self.store.set_meta("model", &self.model)?;
+        Ok(vectors.len() as u32)
     }
 
     /// Search the index. Hybrid when the model is loaded, lexical otherwise.

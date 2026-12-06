@@ -222,6 +222,10 @@ impl Vizzes {
     }
 
     /// Runs every live fence's script for this frame, and asks for the redraw its work needs.
+    ///
+    /// A visual is *seen* by being drawn ([`Vizzes::frame`]), never by being polled: a fence that
+    /// scrolled away is still polled as a paused script, and if that stamped it too, nothing old
+    /// would ever be evicted and every script its fences ever compiled would stay live.
     pub fn poll<S: TimelineHost>(&self, s: &S, now: f64, tx: &mut Tx) -> bool {
         if s.viz().is_none() {
             return false;
@@ -233,20 +237,21 @@ impl Vizzes {
         let mut slots = self.slots.borrow_mut();
         let mut redraw = false;
         for slot in slots.values_mut() {
-            slot.seen.set(frame);
             let animating = visible(slot.rect.get(), viewport) && !still;
-            if step(&mut slot.state, VizEvent::Motion(animating)) != VizEffect::Poll {
-                continue;
+            if step(&mut slot.state, VizEvent::Motion(animating)) == VizEffect::Poll
+                && let VizState::Live { script, .. } = &mut slot.state
+            {
+                let ran = script.poll(now, tx);
+                if ran {
+                    tx.live_only();
+                    redraw = true;
+                }
+                step(&mut slot.state, VizEvent::Ticked { now, ran });
             }
-            let VizState::Live { script, .. } = &mut slot.state else { continue };
-            let ran = script.poll(now, tx);
-            let errors = script.error();
-            step(&mut slot.state, VizEvent::Ticked { now, ran });
-            if ran {
-                tx.live_only();
-                redraw = true;
-            }
-            if let Some(errors) = errors {
+            // A paused visual still draws its last frame, so an error it hit while rendering is
+            // news even when nothing polls it (offscreen, or under reduced motion): the card says
+            // so instead of a frame that silently stopped changing.
+            if let Some(errors) = slot.state.script().and_then(|script| script.error()) {
                 step(&mut slot.state, VizEvent::Broke(errors));
                 redraw = true;
             }

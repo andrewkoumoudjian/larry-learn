@@ -352,6 +352,7 @@ levels move only through `raise` (which enforces §9.3) or a failed review.
 | `prompted` | bool | see §9.2.1; kept for v1 files, computed for v2 ones |
 | `note` | string? | the tutor's note on the answer |
 | `session` | string? | the ACP session it came from, i.e. `sessions/<id>.jsonl` |
+| `source` | string? | the origin of an entry another tool recorded (`learnharness-import`, `codex-learn-import`); such an entry is `kind: imported`, never graded, so it can never count toward a raise ([`IMPORT.md`](IMPORT.md)) |
 | `tags` | string[] | `edge_case`, `challenge_defended`, `integrative`, `revealed` |
 | `question_id` | string? | set by `learn_ask` / by the writer |
 | `seq` | u64? | the position in the objective's question stream (`skill_map.ask_seq`); 0 is written as absent |

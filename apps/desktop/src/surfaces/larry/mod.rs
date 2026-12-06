@@ -19,6 +19,7 @@
 //! the opencode path, untouched.
 
 pub mod ask;
+pub mod indexing;
 pub mod lesson;
 pub mod library;
 pub mod materials;
@@ -37,7 +38,7 @@ use crate::App;
 /// page, and nothing is ever waiting on `learn_ask`.
 #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
 mod seam {
-    pub use crate::servers::acp::{library_root, listed, mcp, own};
+    pub use crate::servers::acp::{agent_of, agents, library_root, mcp, refresh, server_of, set_agent, set_materials, warm};
 }
 
 #[cfg(any(not(feature = "larry"), target_arch = "wasm32"))]
@@ -56,12 +57,36 @@ mod seam {
         None
     }
 
-    pub fn own() -> Option<opencode_kit::client::Server> {
+    /// One agent row; a build without the backend has none.
+    pub struct Agent {
+        pub id: String,
+        pub name: String,
+        pub installed: bool,
+        pub install: String,
+    }
+
+    pub fn agents() -> Vec<Agent> {
+        Vec::new()
+    }
+
+    pub fn agent_of(_slug: &str) -> Option<Agent> {
         None
     }
 
-    pub fn listed() -> Vec<(opencode_kit::servers::ServerKey, opencode_servers::ServerConn, String, opencode_kit::client::Server)> {
-        Vec::new()
+    pub fn set_materials(_dir: &std::path::Path, _folder: &std::path::Path) -> Result<(), String> {
+        Ok(())
+    }
+
+    pub fn set_agent(_dir: &std::path::Path, _agent: &str) -> Result<(), String> {
+        Err("this build runs no agent".to_owned())
+    }
+
+    pub fn refresh() {}
+
+    pub fn warm(_slug: &str) {}
+
+    pub fn server_of(_slug: &str) -> Option<opencode_kit::servers::ServerKey> {
+        None
     }
 }
 
@@ -91,14 +116,32 @@ impl Feature<App> for LarryFeature {
         builder.register_slot(&library::SURFACE);
         builder.register_slot(&lesson::SURFACE);
         builder.register_slot(&materials::SURFACE);
+        builder.register_slot(&indexing::SURFACE);
         builder.register_slot(&ask::SURFACE);
         builder.register_slot(&viewer::SURFACE);
         builder.register_slot(&annotate::SURFACE);
-        builder.add_setup("larry.library", |s: &mut App, _waker| library::setup(s));
+        builder.add_setup("larry.library", |s: &mut App, _waker| {
+            #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+            larry_acp::shell_path::warm_user_path();
+            library::setup(s);
+        });
         builder.add_setup("larry.viewer", |_s: &mut App, waker| viewer::setup(waker));
+        builder.register_escape_layer(opencode_kernel::EscapeLayer::<App>::new(
+            "escape.larry_dialog",
+            crate::overlays::escape_band::PAGE_POPOVER,
+            library::dialog_open,
+            |s, _, _| library::close_dialog(s),
+        ));
+        builder.register_escape_layer(opencode_kernel::EscapeLayer::<App>::new(
+            "escape.larry_annotate",
+            crate::overlays::escape_band::CHROME,
+            annotate::bar_open,
+            |s, _, _| annotate::dismiss(s),
+        ));
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "larry.poll", |s: &mut App, _now, tx| {
                 library::poll(s);
+                library::poll_imports(s, tx);
                 lesson::poll(s, tx);
                 sources::drain(s, tx);
                 viewer::poll(s);

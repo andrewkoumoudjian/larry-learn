@@ -151,6 +151,8 @@ impl Dialog {
 pub struct NewSubject {
     /// Why the last Create was refused, in the writer's words.
     pub error: Option<String>,
+    /// The tutor agent picked in the dialog; `None` takes the app's default.
+    pub agent: Option<String>,
 }
 
 /// One thing that happened to the surface.
@@ -179,6 +181,18 @@ pub enum Event {
     CreateSubject {
         /// What the learner typed, trimmed.
         title: String,
+        /// The course folder field, trimmed; empty when they named none.
+        folder: String,
+    },
+    /// A tutor agent was picked in the new-subject dialog.
+    PickAgent {
+        /// The agent's id (`claude`, `codex`, `opencode`, …).
+        agent: String,
+    },
+    /// A tutor agent was picked on the dashboard, for the subject shown.
+    SetAgent {
+        /// The agent's id.
+        agent: String,
     },
     /// The library created the subject: the dialog closes.
     SubjectCreated,
@@ -197,11 +211,15 @@ pub enum Event {
     Practice,
     /// New objective in the subject being shown.
     NewObjective,
+    /// Import progress from another learning tool into the subject being shown.
+    ImportProgress,
     /// A session row was pressed.
     OpenSession {
         /// The session id.
         session: String,
     },
+    /// Archive the subject being shown: out of the library's list, still on disk.
+    ArchiveSubject,
     /// The learner profile entry point.
     OpenLearnerProfile,
 }
@@ -301,7 +319,7 @@ pub fn step(state: &mut LibraryViewState, event: Event) -> Effects<Effect> {
             *dialog = Dialog::NewSubject(NewSubject::default());
             Effects::one(Effect::Redraw)
         }
-        Event::CreateSubject { title } => {
+        Event::CreateSubject { title, folder } => {
             let title = title.trim().to_owned();
             let Some(Dialog::NewSubject(fields)) = state.dialog_mut() else {
                 return Effects::none();
@@ -311,7 +329,22 @@ pub fn step(state: &mut LibraryViewState, event: Event) -> Effects<Effect> {
                 return Effects::one(Effect::Redraw);
             }
             fields.error = None;
-            Effects::one(Effect::Intent(Intent::CreateSubject { title }))
+            let agent = fields.agent.clone();
+            let folder = Some(folder.trim().to_owned()).filter(|folder| !folder.is_empty());
+            Effects::one(Effect::Intent(Intent::CreateSubject { title, agent, folder }))
+        }
+        Event::PickAgent { agent } => {
+            let Some(Dialog::NewSubject(fields)) = state.dialog_mut() else {
+                return Effects::none();
+            };
+            fields.agent = Some(agent);
+            Effects::one(Effect::Redraw)
+        }
+        Event::SetAgent { agent } => {
+            let LibraryViewState::Subject { subject, .. } = state else {
+                return Effects::none();
+            };
+            Effects::one(Effect::Intent(Intent::SetAgent { subject: subject.clone(), agent }))
         }
         Event::SubjectCreated => {
             let Some(dialog) = state.dialog_mut() else {
@@ -355,6 +388,15 @@ pub fn step(state: &mut LibraryViewState, event: Event) -> Effects<Effect> {
             };
             Effects::one(Effect::Intent(intent))
         }
+        Event::ImportProgress => {
+            let LibraryViewState::Subject { subject, .. } = state else {
+                return Effects::none();
+            };
+            let intent = Intent::ImportProgress {
+                subject: subject.clone(),
+            };
+            Effects::one(Effect::Intent(intent))
+        }
         Event::OpenSession { session } => {
             let LibraryViewState::Subject { subject, .. } = state else {
                 return Effects::none();
@@ -362,6 +404,15 @@ pub fn step(state: &mut LibraryViewState, event: Event) -> Effects<Effect> {
             let intent = Intent::OpenSession {
                 subject: subject.clone(),
                 session,
+            };
+            Effects::one(Effect::Intent(intent))
+        }
+        Event::ArchiveSubject => {
+            let LibraryViewState::Subject { subject, .. } = state else {
+                return Effects::none();
+            };
+            let intent = Intent::ArchiveSubject {
+                slug: subject.clone(),
             };
             Effects::one(Effect::Intent(intent))
         }
@@ -395,13 +446,12 @@ fn subject_action(
     state: &LibraryViewState,
     intent: impl Fn(String, String) -> Intent,
 ) -> Effects<Effect> {
+    // A subject with no objective yet still starts: its first session is where one is named.
     let LibraryViewState::Subject {
-        subject,
-        objective: Some(objective),
-        ..
+        subject, objective, ..
     } = state
     else {
         return Effects::none();
     };
-    Effects::one(Effect::Intent(intent(subject.clone(), objective.clone())))
+    Effects::one(Effect::Intent(intent(subject.clone(), objective.clone().unwrap_or_default())))
 }

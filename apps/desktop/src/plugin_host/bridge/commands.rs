@@ -225,7 +225,7 @@ pub fn current_tool_scope(ctx: &HostCtx<'_>) -> (Option<Option<String>>, Vec<Str
 
 /// Original calling MCP session ID (which may be a child subagent of the target tab) for the
 /// running JS execution, used for per-session `experimental.browser` suppression checks.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn current_tool_caller(ctx: &HostCtx<'_>) -> (Option<Option<String>>, Vec<String>) {
     read_tool_scope(ctx, true)
 }
@@ -374,6 +374,7 @@ pub fn key(app: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 /// here: a focused terminal lets it go to the app (New terminal, Toggle terminal), as Desktop's
 /// keymap takes a modified chord on the document's capture phase before the terminal sees it
 /// (`command.tsx` `handleKeyDown`).
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 pub fn takes_chord(app: &App, ev: &KeyEvent, tx: &Tx) -> bool {
     if !(ev.mods.cmd || ev.mods.ctrl || ev.mods.alt) {
         return false;

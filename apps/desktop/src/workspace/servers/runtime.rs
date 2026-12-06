@@ -244,12 +244,27 @@ fn sync(s: &App) {
         // other one is listed here, and its half connects to its agent when a tab asks for it.
         #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
         {
-            let before = r.listed.len();
+            let before: Vec<(ServerKey, String)> = r
+                .listed
+                .iter()
+                .filter(|l| l.key.as_str().starts_with("acp:"))
+                .map(|l| (l.key.clone(), l.server.base.clone()))
+                .collect();
             r.listed.retain(|l| !l.key.as_str().starts_with("acp:"));
-            for (key, conn, name, server) in crate::servers::acp::listed() {
+            let fresh = crate::servers::acp::listed();
+            let after: Vec<(ServerKey, String)> = fresh
+                .iter()
+                .map(|(key, _, _, server)| (key.clone(), server.base.clone()))
+                .collect();
+            for (old_key, old_base) in &before {
+                if !after.iter().any(|(k, b)| k == old_key && b == old_base) {
+                    r.peers.remove(old_key);
+                }
+            }
+            for (key, conn, name, server) in fresh {
                 r.listed.push(Listed { key, attempt: Attempt(1), server, conn, name, signed_out: false });
             }
-            if r.listed.len() != before {
+            if before != after {
                 r.version += 1;
             }
         }

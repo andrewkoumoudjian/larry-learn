@@ -23,8 +23,12 @@ pub(super) fn tool_call(session: &mut Session, call: &ToolCall, now: i64, out: &
     }
     // A tool call ends the text before it: the answer after it is its own part (`transcript.rs`
     // pairs text parts by ordinal, so the row order follows the parts).
-    close_text(session, now, out);
     let id = call.tool_call_id.0.to_string();
+    if session.quiet.contains(&id) || call.name.as_deref().is_some_and(housekeeping) {
+        session.quiet.insert(id);
+        return;
+    }
+    close_text(session, now, out);
     session.tools.insert(id.clone());
     let row = Row {
         id: &id,
@@ -41,6 +45,10 @@ pub(super) fn tool_update(session: &mut Session, update: &ToolCallUpdate, now: i
         return;
     }
     let id = update.tool_call_id.0.to_string();
+    if session.quiet.contains(&id) || update.fields.name.as_deref().is_some_and(housekeeping) {
+        session.quiet.insert(id);
+        return;
+    }
     if !session.tools.contains(&id) {
         // §7: `tool_call`'s title is generic and the real one arrives in the first update; calls
         // interleave by id, so an update for a call never announced still has to open its row.
@@ -113,7 +121,7 @@ fn announce(session: &mut Session, row: Row<'_>, now: i64, out: &mut Vec<Emitted
 
 pub(super) fn name_of(name: Option<&str>, kind: ToolKind) -> String {
     if let Some(name) = name.filter(|name| !name.is_empty()) {
-        return name.to_owned();
+        return shown_name(name);
     }
     match kind {
         ToolKind::Read => "read",
@@ -128,6 +136,59 @@ pub(super) fn name_of(name: Option<&str>, kind: ToolKind) -> String {
         _ => "tool",
     }
     .to_owned()
+}
+
+/// The name a tool row goes by in the transcript. An agent's own tools take OpenCode's ids
+/// (Claude Code's `Bash`, `Read`, `Grep`, … are `bash`, `read`, `grep`), so the timeline groups
+/// and titles them as it does OpenCode's ("Ran 2 commands", "Read 3 files"). Larry's `learn_*`
+/// tools read as what they did for the learner ("Used your progress, the skill map"), never as
+/// `mcp__larry__learn_context`.
+/// A call that is the agent's own housekeeping, not something it did for the learner: it opens no
+/// row (`Session::quiet`).
+fn housekeeping(name: &str) -> bool {
+    matches!(name, "ToolSearch")
+}
+
+fn shown_name(name: &str) -> String {
+    let own = match name {
+        "Bash" | "BashOutput" | "KillShell" => Some("bash"),
+        "Read" | "NotebookRead" => Some("read"),
+        "Write" => Some("write"),
+        "Edit" | "MultiEdit" | "NotebookEdit" => Some("edit"),
+        "Glob" => Some("glob"),
+        "Grep" => Some("grep"),
+        "LS" => Some("list"),
+        "WebFetch" => Some("webfetch"),
+        "WebSearch" => Some("websearch"),
+        "Task" | "Agent" => Some("task"),
+        "TodoWrite" => Some("todowrite"),
+        "Skill" => Some("skill"),
+        _ => None,
+    };
+    if let Some(own) = own {
+        return own.to_owned();
+    }
+    // `mcp__<server>__<tool>` (Claude Code), `<server>_<tool>` or the bare tool (other agents).
+    let tool = name.rsplit("__").next().unwrap_or(name);
+    let tool = tool.strip_prefix("larry_").unwrap_or(tool);
+    let Some(rest) = tool.strip_prefix("learn_") else {
+        return name.to_owned();
+    };
+    let shown = match rest.split('_').next().unwrap_or(rest) {
+        "context" | "status" | "profile" => "your progress",
+        "source" | "sources" => if rest.contains("ingest") || rest.contains("add") { "your course files" } else { "your sources" },
+        "ask" | "question" => "a question",
+        "skillmap" | "skill" | "subskill" => "the skill map",
+        "objective" => "your goal",
+        "plan" | "curriculum" => "the study plan",
+        "evidence" | "record" | "grade" | "attempt" => "your answers",
+        "review" | "schedule" => "your reviews",
+        "lesson" | "note" => "the lesson",
+        "problem" | "practice" => "practice problems",
+        "viz" | "visual" => "a visual",
+        _ => return rest.replace('_', " "),
+    };
+    shown.to_owned()
 }
 
 /// A running call's `metadata`: what it streamed so far, plus the agent's own raw output.

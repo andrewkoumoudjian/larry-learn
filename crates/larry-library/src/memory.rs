@@ -394,9 +394,18 @@ struct Step {
 /// **One sitting, one step.** A sitting asks several graded questions per subskill by design, and
 /// FSRS schedules from whole days: a second correct answer ten minutes later confirms short-term
 /// recall but is not another day of memory, and rating every entry would inflate stability for
-/// free. So the first rated entry of a session (`Evidence::session`) moves the card and the rest of
-/// that session leaves it at the first rating — FSRS's own same-day handling. An entry with no
-/// session cannot be tied to a sitting and moves the card on its own.
+/// free. So the first rated entry of a sitting (`Evidence::session`) moves the card and the rest of
+/// that sitting leaves it at the first rating — FSRS's own same-day handling. A sitting that fails
+/// its first question and passes the next one therefore keeps the failed step on purpose: the
+/// recovery is the same day's, and the pass still earns its place under the level rules
+/// ([`crate::evidence::can_raise`]), because memory only decides *when* the subskill comes back, not
+/// what the learner proved. A reveal rates `Again` on the same terms, so it moves the card when it is
+/// the sitting's first rated entry. An entry with no session cannot be tied to a sitting and moves
+/// the card on its own.
+///
+/// A blank session id is no sitting ([`sitting`]): treating `Some("")` as one would make every
+/// blank-session entry in the file share a sitting, and the second of them onwards would be skipped
+/// for every future replay — the card would never move again.
 ///
 /// A `predict` is asked *before* the material is taught, so the first prediction on a subskill is
 /// that pre-teaching probe and says nothing about memory; once the trail holds anything else, a
@@ -414,7 +423,7 @@ pub fn replay(evidence: &[Evidence]) -> Option<Memory> {
         if first && entry.r#move == Some(Move::Predict) {
             continue;
         }
-        match entry.session.as_deref() {
+        match sitting(entry.session.as_deref()) {
             Some(session) if stepped != Some(session) => stepped = Some(session),
             Some(_) => continue,
             None => stepped = None,
@@ -422,6 +431,16 @@ pub fn replay(evidence: &[Evidence]) -> Option<Memory> {
         memory = memory.reviewed(rating, &entry.at);
     }
     (!memory.is_new()).then_some(memory)
+}
+
+/// A session id as a sitting: `None` for absent, empty and whitespace-only ids.
+///
+/// `Some("")` names no sitting, and a writer that stamped it (an empty ACP session id, a
+/// half-filled import) must not be read as one. [`replay`] compares these, so a blank id taken as a
+/// sitting would freeze the card: the first blank entry steps it and every later blank entry — in
+/// this sitting or any future one — is skipped as already stepped.
+pub fn sitting(session: Option<&str>) -> Option<&str> {
+    session.map(str::trim).filter(|session| !session.is_empty())
 }
 
 /// Recompute a subskill's cached memory from its evidence trail, and keep the legacy review dates

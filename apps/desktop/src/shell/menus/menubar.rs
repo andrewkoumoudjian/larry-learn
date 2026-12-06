@@ -250,7 +250,7 @@ fn go() -> Vec<MenuItem<App>> {
 
 fn help() -> Vec<MenuItem<App>> {
     vec![
-        MenuItem::new(t!("desktop.menu.documentation"), |s: &mut App, tx: &mut Tx| run(s, Act::Open("https://opencode.ai/docs"), tx)).id("Help/Documentation").menu("Help"),
+        MenuItem::new(t!("desktop.menu.documentation"), |s: &mut App, tx: &mut Tx| run(s, Act::Open(crate::launch::DOCS_URL), tx)).id("Help/Documentation").menu("Help"),
         MenuItem::new(t!("desktop.menu.supportForum"), |s: &mut App, tx: &mut Tx| run(s, Act::Open("https://discord.com/invite/opencode"), tx)).id("Help/SupportForum").menu("Help"),
         MenuItem::new(t!("desktop.menu.exportLogs"), |s: &mut App, tx: &mut Tx| run(s, Act::ExportLogs, tx)).id("Help/ExportLogs").menu("Help"),
         MenuItem::separator().menu("Help"),

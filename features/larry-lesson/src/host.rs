@@ -7,8 +7,10 @@
 
 use larry_library::SourceTarget;
 
+use crate::indexing::IndexState;
 use crate::knowledge::KnowledgeBase;
 use crate::material::MaterialState;
+use crate::sources::RowStage;
 use crate::state::{Effects, LessonEvent, LessonPanelState, step};
 use crate::view::curriculum::CurriculumState;
 use crate::view::sources::SourcesState;
@@ -126,15 +128,28 @@ pub trait LessonHost {
     /// Open a place in a source: `crates/larry-library/src/source_link.rs`'s target, in the source
     /// viewer (`surfaces/larry/sources.rs::open_source` in the app).
     fn open_source(&mut self, _target: SourceTarget) {}
-    /// *Add material*: the shell opens a file picker and runs the ingest
-    /// (`crates/larry-mcp/src/source.rs`'s `start`). The panel asks; it never touches a file.
-    /// A host that keeps [`MaterialState`](crate::material::MaterialState) steps it here with
-    /// `crate::material::dispatch(self, MaterialEvent::Add)`.
+    /// *Add material*: the shell opens a file picker and copies what it gets into the subject's
+    /// `sources/`, where the indexer finds it on its next pass (`crate::indexing`). The panel asks;
+    /// it never touches a file. A host that keeps [`MaterialState`](crate::material::MaterialState)
+    /// steps it here with `crate::material::dispatch(self, MaterialEvent::Add)`.
     fn add_material(&mut self) {}
-    /// Adding a material's state: the picker, the copy, the index jobs and their stages.
+    /// Adding a material's state: the picker, and the copy landing.
     fn material(&self) -> &MaterialState {
         const IDLE: MaterialState = MaterialState::Idle;
         &IDLE
+    }
+    /// Indexing the subject's materials: the pass over `sources/`, and the worker's percentage
+    /// (`crate::indexing`). A host with no indexer answers `Idle` and the rows show the index as
+    /// the host last read it.
+    fn index(&self) -> &IndexState {
+        const IDLE: IndexState = IndexState::Idle;
+        &IDLE
+    }
+    /// What `path`'s row says while the indexer is on it: the pass's own percentage, or the
+    /// sentence after it gave up. A host may add the files it has just handed to the index but not
+    /// yet read back, so a row never falls back to `not indexed` for a frame in between.
+    fn index_row(&self, path: &str) -> Option<RowStage> {
+        self.index().stage(path)
     }
     /// Adding a material's state, for stepping.
     fn material_mut(&mut self) -> &mut MaterialState;

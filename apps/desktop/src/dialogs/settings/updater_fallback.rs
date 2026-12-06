@@ -34,11 +34,11 @@ pub(super) fn maybe_push(app: &App, p: &Pal, sections: &mut Vec<El>) {
 }
 
 fn updater_phase(app: &App) -> Option<&'static str> {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         opencode_feature_updater::state_view(app).map(|v| v.phase)
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = app;
         None
@@ -81,7 +81,7 @@ fn release_notes_enabled() -> bool {
         .unwrap_or(true)
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
 fn auto_check_enabled() -> bool {
     crate::plugin_host::stores::text("updater", "plugin.updater", "autoCheck")
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
@@ -89,7 +89,7 @@ fn auto_check_enabled() -> bool {
         .unwrap_or(true)
 }
 
-#[cfg(any(target_os = "macos", windows))]
+#[cfg(all(any(target_os = "macos", windows), feature = "updater"))]
 fn install_on_quit_enabled() -> bool {
     crate::plugin_host::stores::text("updater", "plugin.updater", "installOnQuit")
         .and_then(|raw| serde_json::from_str::<serde_json::Value>(&raw).ok())
@@ -100,7 +100,7 @@ fn install_on_quit_enabled() -> bool {
 /// Why updates are off: the isolated-run text when the updater said so (`ISOLATED`), else the
 /// package-manager text `action.ts` shows.
 fn disabled_description(error: Option<&str>) -> String {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     if error == Some(opencode_feature_updater::ISOLATED) {
         return msg("check.isolated", "Updates are off in this isolated run (RUNE_DIRS_ROOT).");
     }
@@ -109,11 +109,11 @@ fn disabled_description(error: Option<&str>) -> String {
 }
 
 fn updater_error(app: &App) -> Option<String> {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         opencode_feature_updater::state_view(app).and_then(|v| v.error)
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "updater")))]
     {
         let _ = app;
         None
@@ -163,7 +163,7 @@ fn view(app: &App, p: &Pal) -> El {
     let lit_notes = crate::settings::search::reveal_of(app, "settings-release-notes");
     let lit_check = crate::settings::search::reveal_of(app, "settings-check-updates");
     let mut rows = vec![crate::settings::pages::revealed(p, lit_notes, 20.0, notes_row)];
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     {
         let pref_disabled = phase.is_none() || phase == Some("disabled");
         let auto_on = !pref_disabled && auto_check_enabled();
@@ -235,9 +235,10 @@ fn view(app: &App, p: &Pal) -> El {
 fn run_action(s: &mut App, tx: &mut Tx, action: &'static str) {
     if action == "check" && crate::plugin_host::ensure_plugin_running(s, "updater") {
         crate::plugin_host::run_command(s, "updater.check", tx);
+        #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
         return;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "updater"))]
     match action {
         "check" => {
             let toast_id = crate::status_toast::waiting(s, &msg("action.checking", "Checking…"));

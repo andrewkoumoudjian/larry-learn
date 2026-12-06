@@ -10,7 +10,7 @@
 
 use larry_library::SourceTarget;
 
-use crate::host::SourceDoc;
+use crate::host::{OutlineRow, SourceDoc};
 
 /// How many times over the page is drawn: the steps the toolbar's zoom moves through.
 pub const ZOOMS: [f32; 5] = [0.75, 1.0, 1.25, 1.5, 2.0];
@@ -54,6 +54,10 @@ pub enum ViewerState {
         page: u32,
         /// How many times over the page is drawn.
         zoom: f32,
+        /// The pixel width the page on screen was rendered at, once a render has landed: a render
+        /// for another width is a stale one (the page was zoomed or the pane resized since it was
+        /// asked for), so it is not the page the reader is looking at. `0` until the first lands.
+        width: u32,
         /// The boxes the cited chunk inks, and the page they are on, as fractions of the page.
         highlight: Option<(u32, Vec<[f32; 4]>)>,
         /// Whether the outline is beside the page.
@@ -63,6 +67,8 @@ pub enum ViewerState {
     Failed {
         /// What to say, in one sentence.
         message: String,
+        /// Where the reader asked to go, when it is known: what a retry opens again.
+        target: Option<SourceTarget>,
     },
 }
 
@@ -150,9 +156,59 @@ impl Effects {
     }
 }
 
-/// The page a target opens at, when it names one (`#page=278`), else the first page.
-fn start_page(target: &SourceTarget) -> u32 {
-    target.page.unwrap_or(1)
+/// The page a target opens at: the one it names (`#page=278`), else the page its cited chunk is on,
+/// else the page the heading it names starts on — else the first page.
+///
+/// A citation carries a chunk and a link's `#section` carries a heading, and in both cases page one
+/// is not where the reader asked to go.
+fn start_page(doc: &SourceDoc) -> u32 {
+    let target = &doc.target;
+    if let Some(page) = target.page {
+        return page.max(1);
+    }
+    if let Some((page, _)) = &doc.highlight {
+        return (*page).max(1);
+    }
+    if let Some(section) = target.section.as_deref()
+        && let Some(page) = section_page(&doc.outline, section)
+    {
+        return page.max(1);
+    }
+    1
+}
+
+/// The page a heading starts on: its `Title`, its number (`2.2`), or its slug, whichever the link
+/// spelled. The outline is the book's own, so a match there is the book's own page.
+fn section_page(outline: &[OutlineRow], section: &str) -> Option<u32> {
+    let wanted = section.trim().trim_start_matches('§').trim().to_lowercase();
+    if wanted.is_empty() {
+        return None;
+    }
+    let slug = settle(&wanted);
+    outline
+        .iter()
+        .find(|row| {
+            let title = row.title.trim().to_lowercase();
+            title == wanted
+                || title.starts_with(&format!("{wanted} "))
+                || settle(&title) == slug
+                || settle(&title).starts_with(&format!("{slug}-"))
+        })
+        .and_then(|row| row.page)
+}
+
+/// A heading or id as a link spells it: lower case, words joined by `-`
+/// (`apps/desktop/src/surfaces/larry/sources.rs::slug`).
+fn settle(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.trim().chars() {
+        if ch.is_alphanumeric() {
+            out.extend(ch.to_lowercase());
+        } else if (ch == ' ' || ch == '-' || ch == '_') && !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').to_owned()
 }
 
 /// The chunk's boxes if it is on `page`, so a highlight only ever belongs to the page it is on.
@@ -160,16 +216,29 @@ fn highlight_on(chunk: &Option<(u32, Vec<[f32; 4]>)>, page: u32) -> Option<(u32,
     chunk.clone().filter(|(on, _)| *on == page)
 }
 
+/// Where the reader is, when the state still knows: what a failure offers to open again.
+fn reading_target(state: &ViewerState) -> Option<SourceTarget> {
+    match state {
+        ViewerState::Loading { target } => Some(target.clone()),
+        ViewerState::Ready { source, page, .. } => {
+            Some(SourceTarget { page: Some(*page), ..source.target.clone() })
+        }
+        ViewerState::Closed | ViewerState::Failed { .. } => None,
+    }
+}
+
 /// Turn `by` pages, clamped to the source, asking for the one that lands.
 fn turn_page(state: &mut ViewerState, effects: &mut Effects, by: i64) {
     if by == 0 {
         return;
     }
-    if let ViewerState::Ready { source, page, highlight, .. } = state {
+    if let ViewerState::Ready { source, page, width, highlight, .. } = state {
         let pages = source.pages.max(1);
         let next = (i64::from(*page) + by).clamp(1, i64::from(pages)) as u32;
         if next != *page {
             *page = next;
+            // A new page is a new bitmap at a new width: nothing on screen for it yet.
+            *width = 0;
             *highlight = highlight_on(highlight, next);
             effects.render = Some(next);
         }
@@ -186,32 +255,48 @@ pub fn step(state: &mut ViewerState, event: ViewerEvent) -> Effects {
         }
         ViewerEvent::Loaded(Ok(doc)) => {
             // A text source never comes here: `dispatch` turns it into `open_in_files`.
-            let page = start_page(&doc.target).min(doc.pages.max(1));
+            let page = start_page(&doc).min(doc.pages.max(1));
             let highlight = doc.highlight.clone();
             *state = ViewerState::Ready {
                 source: doc,
                 page,
                 zoom: 1.0,
+                width: 0,
                 highlight: highlight_on(&highlight, page),
                 outline: Outline::Shown,
             };
             effects.render = Some(page);
         }
-        ViewerEvent::Loaded(Err(message)) => *state = ViewerState::Failed { message },
-        ViewerEvent::PageRendered { page, highlight, error, .. } => {
+        ViewerEvent::Loaded(Err(message)) => {
+            let target = reading_target(state);
+            *state = ViewerState::Failed { message, target };
+        }
+        ViewerEvent::PageRendered { page, width, highlight, error } => {
             if let Some(message) = error {
-                *state = ViewerState::Failed { message };
+                // The source itself is open and readable by name; what failed is one page of it, so
+                // a retry reopens the place the reader was at.
+                let target = reading_target(state).map(|mut target| {
+                    target.page = Some(page);
+                    target
+                });
+                *state = ViewerState::Failed { message, target };
                 return effects;
             }
             if let ViewerState::Ready {
                 page: current,
+                width: drawn,
                 highlight: current_highlight,
                 ..
             } = state
                 && *current == page
-                && !highlight.is_empty()
+                // A render asked for before the pane resized or the page zoomed is a stale width:
+                // drawing its boxes here would ink the page at the wrong size.
+                && (*drawn == 0 || width >= *drawn)
             {
-                *current_highlight = Some((page, highlight));
+                *drawn = width;
+                if !highlight.is_empty() {
+                    *current_highlight = Some((page, highlight));
+                }
             }
         }
         ViewerEvent::Scroll(fraction) => {
@@ -222,18 +307,21 @@ pub fn step(state: &mut ViewerState, event: ViewerEvent) -> Effects {
             turn_page(state, &mut effects, turn);
         }
         ViewerEvent::Zoom(zoom) => {
-            if let ViewerState::Ready { page, zoom: current, .. } = state {
+            if let ViewerState::Ready { page, zoom: current, width, .. } = state {
                 *current = zoom.clamp(ZOOMS[0], ZOOMS[ZOOMS.len() - 1]);
-                // A new width is a new bitmap: the host renders at the zoom's pixels.
+                // A new width is a new bitmap: the host renders at the zoom's pixels, and the one
+                // on screen now belongs to the old zoom.
+                *width = 0;
                 effects.render = Some(*page);
             }
         }
         ViewerEvent::Next => turn_page(state, &mut effects, 1),
         ViewerEvent::Prev => turn_page(state, &mut effects, -1),
         ViewerEvent::OutlinePick { page } => {
-            if let ViewerState::Ready { source, page: current, highlight, .. } = state {
+            if let ViewerState::Ready { source, page: current, width, highlight, .. } = state {
                 let next = page.clamp(1, source.pages.max(1));
                 *current = next;
+                *width = 0;
                 *highlight = highlight_on(highlight, next);
                 effects.render = Some(next);
             }

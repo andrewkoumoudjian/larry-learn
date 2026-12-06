@@ -119,6 +119,12 @@ impl InitializeOutcome {
     pub fn can_load_session(&self) -> bool {
         self.agent_capabilities.load_session
     }
+
+    /// Whether the agent supports Streamable HTTP MCP servers (`agentCapabilities.mcpCapabilities.http`).
+    #[must_use]
+    pub fn supports_mcp_http(&self) -> bool {
+        self.agent_capabilities.mcp_capabilities.http
+    }
 }
 
 /// A live session: the id the agent assigned, and the state it started in.

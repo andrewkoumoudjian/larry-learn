@@ -111,7 +111,7 @@ pub fn parent_app(app: &App) -> Option<AppHandle<App>> {
 }
 
 /// Current DPI scale of an auxiliary window (live, updated from `Cx::env().scale`).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn aux_live_scale(app: &App) -> f32 {
     app.kernel
         .slots
@@ -123,7 +123,7 @@ pub fn aux_live_scale(app: &App) -> f32 {
 }
 
 /// Records which embed tab currently has keyboard/IME focus inside an auxiliary window.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn set_aux_focused_embed(app: &mut App, tab_id: Option<u64>) {
     if let Some(cfg) = app.kernel.slots.try_get_mut(&AUX_HOST).and_then(|s| s.config.as_mut()) {
         cfg.focused_embed_tab = tab_id;

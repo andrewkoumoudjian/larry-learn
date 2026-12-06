@@ -19,9 +19,10 @@ use rune::{El, Tx, col, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::host::LessonHost;
+use crate::indexing::IndexState;
 use crate::knowledge::OutlineNode;
-use crate::material::{MaterialState, RowStage};
-use crate::sources::{FileKind, SourceEntry, SourcesData};
+use crate::material::MaterialState;
+use crate::sources::{FileKind, RowStage, SourceEntry, SourcesData};
 use crate::state::Effects;
 use crate::view::{PAD, ROW_INSET, markdown, section};
 
@@ -113,8 +114,14 @@ pub fn dispatch<H: LessonHost + ?Sized>(host: &mut H, event: SourcesEvent) -> Ef
 
 fn data_changed(state: &mut SourcesState, data: Option<SourcesData>) -> Effects {
     let before = state.data().cloned();
+    let open = match state {
+        SourcesState::Ready(ready) => ready.open.clone(),
+        SourcesState::Unknown => Vec::new(),
+    };
     *state = match data {
-        Some(data) => SourcesState::ready(data),
+        // The open outlines carry over, as `CurriculumState`'s open objectives do: an index pass
+        // that finishes must not fold the tree the learner is reading.
+        Some(data) => SourcesState::Ready(Box::new(Ready { data, open })),
         None => SourcesState::Unknown,
     };
     Effects {
@@ -141,31 +148,35 @@ pub fn view<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let panel = host.panel_width();
     let state = host.sources_tab();
     let material = host.material();
+    let index = host.index();
     let frame = col()
         .key("sources-panel")
         .w_full()
         .h_full()
         .min_h(0.0)
         .fill(p.bg_base)
-        .child(header(p, state, material));
+        .child(header(p, state, material, index));
     let body = match state.data() {
-        Some(data) if !data.is_empty() => flow::<H>(p, state, data, material, panel),
+        Some(data) if !data.is_empty() => flow::<H>(host, p, state, data, panel),
         Some(_) => empty::<H>(p, material),
         None => unknown(p),
     };
     frame.child(body)
 }
 
-/// `Materials`, and how many the index has read — or what is being added, while it is.
-fn header(p: &Pal, state: &SourcesState, material: &MaterialState) -> El {
-    let meta = material.summary().or_else(|| state.data().filter(|data| !data.is_empty()).map(|data| {
-        let total = data.all().count();
-        match data.indexed() {
-            0 => format!("{total} provided · not indexed"),
-            indexed if indexed == total => format!("{total} provided · indexed"),
-            indexed => format!("{total} provided · {indexed} indexed"),
-        }
-    }));
+/// `Sources`, and how many the index has read — or what is being added or indexed, while it is.
+fn header(p: &Pal, state: &SourcesState, material: &MaterialState, index: &IndexState) -> El {
+    let meta = material
+        .summary()
+        .or_else(|| index.summary())
+        .or_else(|| state.data().filter(|data| !data.is_empty()).map(|data| {
+            let total = data.all().count();
+            match data.indexed() {
+                0 => format!("{total} provided · not indexed"),
+                indexed if indexed == total => format!("{total} provided · indexed"),
+                indexed => format!("{total} provided · {indexed} indexed"),
+            }
+        }));
     col()
         .key("sources-head")
         .w_full()
@@ -175,7 +186,7 @@ fn header(p: &Pal, state: &SourcesState, material: &MaterialState) -> El {
         .pb(6.0)
         .gap(4.0)
         .child(
-            text("Materials")
+            text("Sources".to_owned())
                 .key("sources-title")
                 .font(UI_MED)
                 .color(p.text)
@@ -193,24 +204,26 @@ fn header(p: &Pal, state: &SourcesState, material: &MaterialState) -> El {
 
 /// The scrolling list: every material, its outline when open, the catalog, and *Add material*.
 fn flow<H: LessonHost + 'static>(
+    host: &H,
     p: &Pal,
     state: &SourcesState,
     data: &SourcesData,
-    material: &MaterialState,
     panel: f32,
 ) -> El {
+    let material = host.material();
     let mut content = col().key("sources-flow").w_full().px(ROW_INSET).pt(4.0).pb(20.0);
     let mut list = col().key("sources-list").w_full();
     for entry in data.all() {
         let open = state.is_open(&entry.id);
+        // The copy in flight says one thing for every row; the indexer's own words are per file.
+        let stage = material_stage(material).or_else(|| host.index_row(&entry.path));
         list = list
-            .child(source_row::<H>(p, entry, open, material.row_stage(&entry.path), panel))
+            .child(source_row::<H>(p, entry, open, stage, panel))
             .children(open.then(|| outline::<H>(p, entry)));
     }
     content = content
         .child(list)
-        .child(section(p, "sources-add-head", "", None, 8.0))
-        .child(add::<H>(p))
+        .child(add::<H>(p).mt(8.0))
         .children(material.failure().map(|message| failure(p, message)));
     if !data.catalog.trim().is_empty() {
         content = content
@@ -233,7 +246,16 @@ fn text_width(panel: f32) -> f32 {
     (panel - 2.0 * (ROW_INSET + 8.0)).max(160.0)
 }
 
+/// While the chosen files copy in, every row says so: the copy is the tab's work, not one file's.
+fn material_stage(material: &MaterialState) -> Option<RowStage> {
+    matches!(material, MaterialState::Copying { .. }).then_some(RowStage::Preparing)
+}
+
 /// One material: its file glyph, its title, how much of it there is, and whether it is indexed.
+///
+/// A row is a door to the document: pressing it opens the file. Its outline is a second door of
+/// its own, held by the chevron at the row's start (`panel_chrome::tree_row`'s disclosure), so a
+/// textbook can be opened *and* unfolded rather than only one of the two.
 fn source_row<H: LessonHost + 'static>(
     p: &Pal,
     entry: &SourceEntry,
@@ -243,16 +265,11 @@ fn source_row<H: LessonHost + 'static>(
 ) -> El {
     let target = entry.target();
     let has_outline = !entry.outline.is_empty();
-    let id = entry.id.clone();
     let mut line = row()
         .key(format!("source-{}", entry.id))
         .role("button")
         .label(entry.title.clone())
-        .help(if has_outline {
-            "Show its outline".to_owned()
-        } else {
-            format!("Open {}", entry.path)
-        })
+        .help(format!("Open {}", entry.path))
         .w_full()
         .h(ROW_H)
         .pl(8.0)
@@ -261,18 +278,8 @@ fn source_row<H: LessonHost + 'static>(
         .center_y()
         .radius(6.0)
         .hover(p.hover)
-        .hover_motion(INSTANT, INSTANT);
-    if has_outline {
-        line = line.on_press_tx(move |s: &mut H, _: &mut Tx| {
-            dispatch(
-                s,
-                SourcesEvent::ToggleOutline {
-                    source: id.clone(),
-                },
-            );
-        });
-    } else {
-        line = line.on_press_tx(move |s: &mut H, _: &mut Tx| {
+        .hover_motion(INSTANT, INSTANT)
+        .on_press_tx(move |s: &mut H, _: &mut Tx| {
             dispatch(
                 s,
                 SourcesEvent::OpenSource {
@@ -280,10 +287,34 @@ fn source_row<H: LessonHost + 'static>(
                 },
             );
         });
-    }
     if has_outline {
+        let id = entry.id.clone();
         let glyph = if open { &ic::CHEVRON_DOWN } else { &ic::CHEVRON_RIGHT };
-        line = line.child(rune::icon(glyph, 12.0).color(p.icon_muted));
+        line = line.child(
+            row()
+                .key(format!("source-disclosure-{}", entry.id))
+                .role("button")
+                .label(if open {
+                    "Hide its outline".to_owned()
+                } else {
+                    "Show its outline".to_owned()
+                })
+                .size(14.0, 14.0)
+                .center()
+                // The outline's own row corner, which the headings below this row use.
+                .radius(4.0)
+                .hover(p.hover)
+                .hover_motion(INSTANT, INSTANT)
+                .on_press_tx(move |s: &mut H, _: &mut Tx| {
+                    dispatch(
+                        s,
+                        SourcesEvent::ToggleOutline {
+                            source: id.clone(),
+                        },
+                    );
+                })
+                .child(rune::icon(glyph, 12.0).color(p.icon_muted)),
+        );
     }
     line = line
         .child(rune::icon(kind_icon(entry.kind), 16.0).color(p.icon))
@@ -301,9 +332,10 @@ fn source_row<H: LessonHost + 'static>(
         // While a material is being added its own words replace the kind and page count: it is
         // not indexed yet, and `indexing…` says more than `PDF · not indexed`.
         let (words, ink) = match stage {
-            Some(RowStage::Failed(message)) => (message, p.danger),
-            Some(RowStage::Indexing(stage)) => (format!("Indexing… {stage}"), p.faint),
-            Some(RowStage::Preparing) => ("Adding…".to_owned(), p.faint),
+            Some(stage) => {
+                let (words, danger) = stage.words();
+                (words, if danger { p.danger } else { p.faint })
+            }
             None => (entry.detail(), p.faint),
         };
         line = line.child(

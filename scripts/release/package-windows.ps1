@@ -18,7 +18,9 @@
 #
 # Environment, as the macOS and Linux builds read it:
 #   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; the exe must report them
-#   OPENCODE_RUNE_BUNDLE_CLI                            0 skips bundling opencode-cli from npm
+#   OPENCODE_RUNE_BUNDLE_CLI                            1 bundles opencode-cli from npm; default 0,
+#                                                       because a Larry Learn build runs its tutor
+#                                                       as an ACP agent and does not ship that CLI
 #   WINDOWS_CERTIFICATE_PFX, WINDOWS_CERTIFICATE_PASSWORD   with -Sign (scripts/release/sign-windows.ps1)
 param(
     [Parameter(Mandatory)] [string] $Out,
@@ -77,13 +79,15 @@ if (-not $SetupOnly) {
     if (-not $reported.Contains("$version ($channel)")) {
         throw "$ExeName.exe reported '$reported', expected version '$version' on channel '$channel'"
     }
-    if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
+    if ($env:OPENCODE_RUNE_BUNDLE_CLI -eq '1') {
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch the bundled opencode-cli.' }
         & $js (Join-Path $root 'scripts/fetch-cli.mjs') --target "windows-$Arch" --dest $stage --channel $channel
         if ($LASTEXITCODE -ne 0) { throw 'fetching the bundled opencode-cli failed' }
     }
     Copy-Item (Join-Path $root 'apps/desktop/assets/icon/art-512.png') (Join-Path $stage 'notification-icon.png')
     Copy-Item (Join-Path $root 'LICENSE') (Join-Path $stage 'LICENSE')
+    Copy-Item (Join-Path $root 'LICENSE-AGPL') (Join-Path $stage 'LICENSE-AGPL')
+    Copy-Item (Join-Path $root 'NOTICE') (Join-Path $stage 'NOTICE')
     Copy-Item (Join-Path $root 'THIRD_PARTY_NOTICES.md') (Join-Path $stage 'THIRD_PARTY_NOTICES.md')
     # Signed before they are archived: a signature does not survive inside a zip, and the files
     # the setup installs are the ones in the archive.

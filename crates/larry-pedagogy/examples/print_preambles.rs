@@ -156,6 +156,8 @@ fn sample_context() -> SessionContext {
         objective_title: "Ownership and borrowing".to_owned(),
         objective_slug: "ownership".to_owned(),
         target_level: 4,
+        course_folder: String::new(),
+        sources: Vec::new(),
     }
 }
 

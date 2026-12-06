@@ -337,7 +337,7 @@ whatever URLs a learner clicks.
 | `apps/desktop/src/workspace/system/errors.rs` | the one arm the WP-A seam needs: `WireKind::Unsupported` → "This backend doesn't answer that." — a quiet typed answer, since the surface behind a path no backend answers is hidden |
 | `apps/desktop/src/dialogs/settings/updater_fallback.rs`, `apps/desktop/src/surfaces/updater.rs` | the updater's fallback strings |
 | `apps/desktop/src/main.rs`, `apps/desktop/README.md` | docs |
-| `apps/desktop/scripts/package-linux.sh` | AppImage stem `Larry-Learn-…`, `/usr/bin/larry-learn`, `dev.larrylearn.app.desktop`, `Icon`/`StartupWMClass=dev.larrylearn.app`, hicolor `dev.larrylearn.app.png`, docs and AppArmor profile `larry-learn`, `.deb`/`.rpm` `larry-learn`, `Maintainer: Larry Learn <noreply@larrylearn.dev>`, and the script's own post-build assertions updated to match |
+| `apps/desktop/scripts/package-linux.sh` | AppImage stem `Larry-Learn-…`, `/usr/bin/larry-learn`, `dev.larrylearn.app.desktop`, `Icon`/`StartupWMClass=dev.larrylearn.app`, hicolor `dev.larrylearn.app.png`, docs `larry-learn`, `.deb`/`.rpm` `larry-learn`, `Maintainer: Larry Learn <noreply@larrylearn.dev>`, and the script's own post-build assertions updated to match |
 | `features/updater/src/linux.rs` | `PACKAGE = "larry-learn"`, `PACKAGED_EXE = "/usr/bin/larry-learn"` |
 | `crates/opencode-i18n/locales/official/en.json`, `…/rune/en.json` | 62 user-visible values say Larry Learn; **keys are untouched** (42 official + 20 rune) |
 | `apps/desktop/assets/icon/build.py`, `assets/icon/*`, `assets/icon.ico`, `assets/icon.icns`, `apps/web/pwa/icons/*` | every app icon regenerated from `docs/larry/brand/larry-icon-source.png` (§9) |

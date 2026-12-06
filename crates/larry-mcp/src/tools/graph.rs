@@ -28,9 +28,29 @@ fn schema() -> Value {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct BatchProposition {
+    #[serde(default)]
+    id: Option<String>,
+    text: String,
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct BatchChain {
+    #[serde(default)]
+    id: Option<String>,
+    premises: Vec<String>,
+    conclusion: String,
+    #[serde(default)]
+    sources: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct Args {
-    /// proposition | chain
-    kind: String,
+    /// proposition | chain (optional when passing batch `propositions` / `chains`).
+    #[serde(default)]
+    kind: Option<String>,
     /// Stable id; defaults from the text or the conclusion.
     #[serde(default)]
     id: Option<String>,
@@ -46,6 +66,12 @@ pub struct Args {
     /// The proposition id the premises lead to, for kind chain.
     #[serde(default)]
     conclusion: Option<String>,
+    /// Batch propositions to append in one call (mirrors `larry.graph.add`).
+    #[serde(default)]
+    propositions: Vec<BatchProposition>,
+    /// Batch chains to append in one call (may cite propositions added in the same batch).
+    #[serde(default)]
+    chains: Vec<BatchChain>,
 }
 
 impl Arguments for Args {
@@ -56,7 +82,11 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let args = Args::parse(arguments)?;
     let subject = ctx.subject()?;
     let graph = subject.graph().map_err(|e| Error::tool("learn_graph_add", e))?;
-    match args.kind.trim().to_ascii_lowercase().as_str() {
+    if !args.propositions.is_empty() || !args.chains.is_empty() {
+        return run_batch(&subject, &graph, &args.propositions, &args.chains);
+    }
+    let kind = args.kind.as_deref().unwrap_or_default().trim().to_ascii_lowercase();
+    match kind.as_str() {
         "proposition" | "claim" => {
             let text = args
                 .text
@@ -144,9 +174,106 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             })))
         }
         other => Err(Error::new(format!(
-            "learn_graph_add: `kind` is proposition or chain (got `{other}`)"
+            "learn_graph_add: pass `kind` (`proposition` or `chain`) or batch `propositions`/`chains` (got `{other}`)"
         ))),
     }
+}
+
+fn run_batch(
+    subject: &larry_library::Subject,
+    graph: &larry_library::Graph,
+    props_in: &[BatchProposition],
+    chains_in: &[BatchChain],
+) -> Result<Reply> {
+    let mut known_props: std::collections::HashSet<String> =
+        graph.propositions.iter().map(|item| item.id.clone()).collect();
+    let mut known_chains: std::collections::HashSet<String> =
+        graph.chains.iter().map(|item| item.id.clone()).collect();
+
+    let mut new_props = Vec::with_capacity(props_in.len());
+    for item in props_in {
+        let text = item.text.trim();
+        if text.is_empty() {
+            return Err(Error::new("learn_graph_add: every proposition in `propositions` needs non-empty `text`"));
+        }
+        let id = match &item.id {
+            Some(id) => paths::safe_id(id),
+            None => short_id("prop", text),
+        };
+        if !known_props.insert(id.clone()) {
+            return Err(Error::new(format!(
+                "learn_graph_add: proposition `{id}` is already in the graph or duplicated in this batch"
+            )));
+        }
+        let mut proposition = Proposition::new(&id, text);
+        for source in &item.sources {
+            proposition = proposition.from_source(source.clone());
+        }
+        new_props.push(proposition);
+    }
+
+    let mut new_chains = Vec::with_capacity(chains_in.len());
+    for item in chains_in {
+        let conclusion = item.conclusion.trim();
+        if conclusion.is_empty() || item.premises.is_empty() {
+            return Err(Error::new(
+                "learn_graph_add: every chain in `chains` needs non-empty `premises` and `conclusion`",
+            ));
+        }
+        if !known_props.contains(conclusion) {
+            return Err(Error::new(format!(
+                "learn_graph_add: conclusion `{conclusion}` is not a known proposition; include it in `propositions` first"
+            )));
+        }
+        for premise in &item.premises {
+            if !known_props.contains(premise) {
+                return Err(Error::new(format!(
+                    "learn_graph_add: premise `{premise}` is not a known proposition; include it in `propositions` first"
+                )));
+            }
+        }
+        let id = match &item.id {
+            Some(id) => paths::safe_id(id),
+            None => short_id("chain", conclusion),
+        };
+        if !known_chains.insert(id.clone()) {
+            return Err(Error::new(format!(
+                "learn_graph_add: chain `{id}` is already in the graph or duplicated in this batch"
+            )));
+        }
+        let mut chain = Chain::new(&id, conclusion);
+        for premise in &item.premises {
+            chain = chain.with_premise(premise.clone());
+        }
+        for source in &item.sources {
+            chain.sources.push(source.clone());
+        }
+        new_chains.push(chain);
+    }
+
+    let added_props = if new_props.is_empty() {
+        0
+    } else {
+        subject
+            .append_propositions(&new_props)
+            .map_err(|e| Error::tool("learn_graph_add", e))?
+    };
+    let added_chains = if new_chains.is_empty() {
+        0
+    } else {
+        subject
+            .append_chains(&new_chains)
+            .map_err(|e| Error::tool("learn_graph_add", e))?
+    };
+    let updated = subject.graph().map_err(|e| Error::tool("learn_graph_add", e))?;
+    Ok(Reply::json(json!({
+        "kind": "batch",
+        "added_propositions": added_props,
+        "added_chains": added_chains,
+        "propositions": new_props.iter().map(|p| &p.id).collect::<Vec<_>>(),
+        "chains": new_chains.iter().map(|c| &c.id).collect::<Vec<_>>(),
+        "counts": { "propositions": updated.propositions.len(), "chains": updated.chains.len() },
+    })))
 }
 
 /// `prop-<slug>`, kept short enough for a readable id.

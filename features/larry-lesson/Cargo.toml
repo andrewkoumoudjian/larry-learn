@@ -5,6 +5,8 @@ description = "Larry Learn's lesson panel: the live skill map and the plan besid
 edition = "2024"
 license.workspace = true
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 larry-library = { path = "../../crates/larry-library" }

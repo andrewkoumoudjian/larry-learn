@@ -37,31 +37,74 @@ learn_skillmap_init (the placement diagnostic). A failed review lowers a level b
 Learn_phase drives the objective's phase; mastery is the final mixed assessment, not coverage.
 - Never restate these rules to the learner, never flatter, and never ask two questions at once.";
 
-/// The handler for one server: `fixed` is set only in stdio mode, where the process *is* one session.
+/// Cancels any pending `learn_ask` question for `token` if the calling future is dropped before
+/// completing (client disconnect or MCP `notifications/cancelled`).
+pub(crate) struct CancelAskGuard {
+    server: Arc<Server>,
+    token: String,
+    armed: bool,
+}
+
+impl CancelAskGuard {
+    pub(crate) fn new(server: Arc<Server>, token: String) -> Self {
+        Self { server, token, armed: true }
+    }
+
+    pub(crate) fn disarm(&mut self) {
+        self.armed = false;
+    }
+}
+
+impl Drop for CancelAskGuard {
+    fn drop(&mut self) {
+        if self.armed {
+            let _ = self.server.questions.cancel_session(&self.token);
+        }
+    }
+}
+
+/// How the handler executes tools: directly against an in-process [`Server`], or proxied over
+/// loopback HTTP to the parent app's [`Server`] when running as `--larry-mcp-stdio`.
+#[derive(Clone)]
+enum Target {
+    Local {
+        server: Arc<Server>,
+        fixed: Option<SessionKey>,
+    },
+    Proxy {
+        base_url: String,
+        token: String,
+    },
+}
+
+/// The handler for one server.
 #[derive(Clone)]
 pub struct Handler {
-    server: Arc<Server>,
-    fixed: Option<SessionKey>,
+    target: Target,
 }
 
 impl Handler {
     /// The app's handler: the session comes from each HTTP request's token.
     pub fn http(server: Arc<Server>) -> Self {
-        Self { server, fixed: None }
+        Self { target: Target::Local { server, fixed: None } }
     }
 
-    /// A stdio child's handler: one session for the life of the process.
+    /// A standalone stdio child's handler: one session for the life of the process.
     pub fn stdio(server: Arc<Server>, session: SessionKey) -> Self {
-        Self { server, fixed: Some(session) }
+        Self { target: Target::Local { server, fixed: Some(session) } }
     }
 
-    /// The session a call belongs to.
-    fn session(&self, context: &RequestContext<RoleServer>) -> Result<SessionKey, Error> {
-        if let Some(fixed) = &self.fixed {
-            // One session for the process, but it started before `session/new` named it: take the
-            // id the app bound since, so evidence records the real session, not an empty string.
+    /// A proxied stdio child's handler: forwards every `tools/list` and `tools/call` to the parent
+    /// app's loopback HTTP `LarryMcp` server so there is only one authoritative `Server`.
+    pub fn stdio_proxy(base_url: String, token: String) -> Self {
+        Self { target: Target::Proxy { base_url, token } }
+    }
+
+    /// The session a local call belongs to.
+    fn session(server: &Server, fixed: Option<&SessionKey>, context: &RequestContext<RoleServer>) -> Result<SessionKey, Error> {
+        if let Some(fixed) = fixed {
             if fixed.session_id().is_empty()
-                && let Some(bound) = self.server.sessions.scope_for(&fixed.token)
+                && let Some(bound) = server.sessions.scope_for(&fixed.token)
             {
                 return Ok(bound);
             }
@@ -78,7 +121,7 @@ impl Handler {
             .and_then(|value| value.strip_prefix("Bearer "))
             .map(str::trim);
         let header = parts.headers.get("x-larry-session").and_then(|value| value.to_str().ok()).map(str::trim);
-        self.server.sessions.resolve(bearer, header).ok_or_else(|| {
+        server.sessions.resolve(bearer, header).ok_or_else(|| {
             Error::new(
                 "no known Larry session token on this request: send the token from the MCP server \
                  descriptor as `Authorization: Bearer <token>` (or `X-Larry-Session: <token>`)",
@@ -89,25 +132,101 @@ impl Handler {
     /// Runs a tool off the async runtime: the tools are synchronous file work, and `learn_ask`
     /// blocks for as long as the learner takes.
     async fn call(&self, name: &str, arguments: Option<JsonObject>, context: &RequestContext<RoleServer>) -> Result<CallToolResult, ErrorData> {
-        let session = self
-            .session(context)
-            .map_err(|error| ErrorData::invalid_params(error.message().to_owned(), None))?;
-        let server = self.server.clone();
-        let tool_name = name.to_owned();
-        let dispatched = tool_name.clone();
-        let arguments = arguments.unwrap_or_default();
-        let joined = tokio::task::spawn_blocking(move || {
-            let ctx = Ctx::new(server, session);
-            tools::call(&ctx, &dispatched, &arguments)
-        })
-        .await;
-        match joined {
-            Ok(Ok(reply)) => Ok(reply.into_result()),
-            Ok(Err(error)) => Ok(CallToolResult::error(vec![ContentBlock::text(error.message())])),
-            Err(error) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
-                "{tool_name}: the tool's worker did not finish ({error}); this is a Larry bug, not a mistake in the call"
-            ))])),
+        match &self.target {
+            Target::Local { server, fixed } => {
+                let session = Self::session(server, fixed.as_ref(), context)
+                    .map_err(|error| ErrorData::invalid_params(error.message().to_owned(), None))?;
+                let server_clone = server.clone();
+                let mut guard = (name == "learn_ask")
+                    .then(|| CancelAskGuard::new(server.clone(), session.token.clone()));
+                let tool_name = name.to_owned();
+                let dispatched = tool_name.clone();
+                let arguments = arguments.unwrap_or_default();
+                let joined = tokio::task::spawn_blocking(move || {
+                    let ctx = Ctx::new(server_clone, session);
+                    tools::call(&ctx, &dispatched, &arguments)
+                })
+                .await;
+                if let Some(guard) = guard.as_mut() {
+                    guard.disarm();
+                }
+                match joined {
+                    Ok(Ok(reply)) => Ok(reply.into_result()),
+                    Ok(Err(error)) => Ok(CallToolResult::error(vec![ContentBlock::text(error.message())])),
+                    Err(error) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                        "{tool_name}: the tool's worker did not finish ({error}); this is a Larry bug, not a mistake in the call"
+                    ))])),
+                }
+            }
+            Target::Proxy { base_url, token } => {
+                let base_url = base_url.clone();
+                let token = token.clone();
+                let name = name.to_owned();
+                let arguments = arguments.unwrap_or_default();
+                let joined = tokio::task::spawn_blocking(move || proxy_call(&base_url, &token, &name, &arguments)).await;
+                match joined {
+                    Ok(Ok(result)) => Ok(result),
+                    Ok(Err(error)) => Ok(CallToolResult::error(vec![ContentBlock::text(error.message())])),
+                    Err(error) => Ok(CallToolResult::error(vec![ContentBlock::text(format!(
+                        "larry-mcp proxy worker did not finish: {error}"
+                    ))])),
+                }
+            }
         }
+    }
+}
+
+fn proxy_list_tools(base_url: &str, token: &str) -> Result<Vec<Tool>, Error> {
+    let url = format!("{}/v1/tools", base_url.trim_end_matches('/'));
+    let agent: ureq::Agent = net_trust::agent_config()
+        .timeout_global(Some(std::time::Duration::from_secs(15)))
+        .build()
+        .into();
+    let mut response = agent
+        .get(&url)
+        .header("authorization", format!("Bearer {token}"))
+        .call()
+        .map_err(|e| Error::new(format!("larry-mcp proxy: GET {url} failed: {e}")))?;
+    let text = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| Error::new(format!("larry-mcp proxy: failed reading {url}: {e}")))?;
+    serde_json::from_str(&text)
+        .map_err(|e| Error::new(format!("larry-mcp proxy: invalid tool list from {url}: {e}")))
+}
+
+fn proxy_call(base_url: &str, token: &str, name: &str, arguments: &JsonObject) -> Result<CallToolResult, Error> {
+    let url = format!("{}/v1/call", base_url.trim_end_matches('/'));
+    let body = serde_json::to_string(&serde_json::json!({ "name": name, "arguments": arguments }))
+        .map_err(|e| Error::new(format!("larry-mcp proxy: could not encode {name}: {e}")))?;
+    // Allow long waits for `learn_ask` (up to 1h + margin); other calls complete quickly.
+    let timeout = if name == "learn_ask" {
+        std::time::Duration::from_secs(3_660)
+    } else {
+        std::time::Duration::from_secs(120)
+    };
+    let agent: ureq::Agent = net_trust::agent_config().timeout_global(Some(timeout)).build().into();
+    let mut response = agent
+        .post(&url)
+        .header("content-type", "application/json")
+        .header("authorization", format!("Bearer {token}"))
+        .send(body.as_str())
+        .map_err(|e| Error::new(format!("larry-mcp proxy: POST {url} ({name}) failed: {e}")))?;
+    let text = response
+        .body_mut()
+        .read_to_string()
+        .map_err(|e| Error::new(format!("larry-mcp proxy: failed reading reply for {name}: {e}")))?;
+    let value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| Error::new(format!("larry-mcp proxy: invalid JSON reply for {name}: {e}")))?;
+    if value["ok"].as_bool() == Some(true) {
+        let structured = value.get("structured").cloned().unwrap_or(serde_json::Value::Null);
+        let text = value["text"].as_str().unwrap_or_default().to_owned();
+        let mut result = CallToolResult::structured(structured);
+        result.content = vec![ContentBlock::text(text)];
+        Ok(result)
+    } else {
+        let err = value["error"].as_str().unwrap_or("the parent Larry app refused the tool call");
+        Ok(CallToolResult::error(vec![ContentBlock::text(err.to_owned())]))
     }
 }
 
@@ -131,15 +250,29 @@ impl ServerHandler for Handler {
         _request: Option<PaginatedRequestParams>,
         context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        let setting = match self.session(&context) {
-            Ok(session) => tools::code::setting(session.subject_dir()),
-            Err(_) => larry_library::course::CodeMode::Alongside,
-        };
-        let listed: Vec<Tool> = tools::tools()
-            .into_iter()
-            .filter(|tool| tools::code::visible(tool.name.as_ref(), setting))
-            .collect();
-        Ok(ListToolsResult::with_all_items(listed))
+        match &self.target {
+            Target::Local { server, fixed } => {
+                let setting = match Self::session(server, fixed.as_ref(), &context) {
+                    Ok(session) => tools::code::setting(session.subject_dir()),
+                    Err(_) => larry_library::course::CodeMode::Alongside,
+                };
+                let listed: Vec<Tool> = tools::tools()
+                    .into_iter()
+                    .filter(|tool| tools::code::visible(tool.name.as_ref(), setting))
+                    .collect();
+                Ok(ListToolsResult::with_all_items(listed))
+            }
+            Target::Proxy { base_url, token } => {
+                let base_url = base_url.clone();
+                let token = token.clone();
+                let listed = tokio::task::spawn_blocking(move || proxy_list_tools(&base_url, &token))
+                    .await
+                    .ok()
+                    .and_then(|res| res.ok())
+                    .unwrap_or_else(tools::tools);
+                Ok(ListToolsResult::with_all_items(listed))
+            }
+        }
     }
 
     async fn call_tool(

@@ -26,8 +26,8 @@ fn element_points(points: &[[f32; 3]], drawn: [f32; 2]) -> Vec<[f32; 3]> {
 /// drag.
 ///
 /// `drawn_w`/`drawn_h` are the page element's size in points: the layer covers exactly it, and a press
-/// is a fraction (`g.x / drawn_w`). With Select on, the layer takes no drag and the viewer's own
-/// pointer behaviour is untouched.
+/// is a fraction (`g.x / drawn_w`). Every tool takes the drag, Select first among them: the page is a
+/// bitmap, so the layer's own reading of the text layer is how a learner selects a passage at all.
 pub fn ink_layer<H: AnnotateHost + 'static>(
     host: &H,
     p: &Pal,
@@ -36,7 +36,6 @@ pub fn ink_layer<H: AnnotateHost + 'static>(
     drawn_w: f32,
     drawn_h: f32,
 ) -> El {
-    let tool = host.ink().tool;
     let drawn = [drawn_w.max(1.0), drawn_h.max(1.0)];
     let mut inked: Vec<(Stroke, Color)> = host
         .annotations()
@@ -70,10 +69,8 @@ pub fn ink_layer<H: AnnotateHost + 'static>(
         .size(drawn[0], drawn[1])
         .child(canvas)
         .children(wash(host, source, page, drawn));
-    if tool.draws() {
-        let owned = source.to_owned();
-        layer = layer.on_drag(move |s: &mut H, g: &mut Drag, tx: &mut Tx| drag(s, g, tx, &owned, page, drawn));
-    }
+    let owned = source.to_owned();
+    layer = layer.on_drag(move |s: &mut H, g: &mut Drag, tx: &mut Tx| drag(s, g, tx, &owned, page, drawn));
     layer
 }
 
@@ -141,8 +138,10 @@ fn drag<H: AnnotateHost + 'static>(s: &mut H, g: &mut Drag, tx: &mut Tx, source:
         }
         Phase::Up => {
             let from = s.ink().state.selecting(page).map(|(from, _)| from);
+            // Select and Highlight both read a range: Select is what the layer is in by default, and
+            // dragging a passage is the first thing a reader tries.
             let settled = match (tool, from) {
-                (ToolState::Highlight, Some(from)) => {
+                (ToolState::Select | ToolState::Highlight, Some(from)) => {
                     let boxes = s.page_text(source, page).map(<[(char, [f32; 4])]>::to_vec);
                     let points = s.page_points(source);
                     boxes.and_then(|boxes| selection(source, page, from, at, &boxes, points, drawn))
@@ -232,7 +231,15 @@ fn swatch<H: AnnotateHost + 'static>(p: &Pal, ink: InkColor, on: bool) -> El {
             tx.instant();
             s.set_tool(ToolState::Pen { color: ink });
         })
-        .child(el().key("sources-ink-dot").size(12.0, 12.0).radius(6.0).fill(color))
+        .child(
+            el().key("sources-ink-dot")
+                .size(12.0, 12.0)
+                .radius(6.0)
+                .fill(color)
+                // Graphite is the page's own ink, so it is near-black: on the dark theme's face it
+                // would be a hole. A hairline ring in the border ink keeps every dot a dot.
+                .box_shadow(rune::Shadow { spread: 1.0, color: p.border, inset: true, ..rune::Shadow::default() }),
+        )
 }
 
 /// A named ink as a palette colour: the page's own ink for graphite, and the theme's syntax colours

@@ -926,7 +926,7 @@
         "key": "q0",
         "type": "string",
         "title": "Predict",
-        "description": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+        "description": "Here are two bases of $\\mathbb{R}^2$: $e_1 = (1, 0)$, $e_2 = (0, 1)$, and $f_1 = (1, 1)$, $f_2 = (1, -1)$. A point has coordinates $(2, 3)$ in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
         "custom": true,
         "options": [
           {
@@ -1061,7 +1061,7 @@
             "subskill": "coordinates",
             "move": "predict",
             "kind": "choice",
-            "prompt": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+            "prompt": "Here are two bases of $\\mathbb{R}^2$: $e_1 = (1, 0)$, $e_2 = (0, 1)$, and $f_1 = (1, 1)$, $f_2 = (1, -1)$. A point has coordinates $(2, 3)$ in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
             "options": [
               {
                 "id": "flip",
@@ -1091,7 +1091,7 @@
               "key": "q0",
               "type": "string",
               "title": "Predict",
-              "description": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+              "description": "Here are two bases of $\\mathbb{R}^2$: $e_1 = (1, 0)$, $e_2 = (0, 1)$, and $f_1 = (1, 1)$, $f_2 = (1, -1)$. A point has coordinates $(2, 3)$ in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
               "custom": true,
               "options": [
                 {

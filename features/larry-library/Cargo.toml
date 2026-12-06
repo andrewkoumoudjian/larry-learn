@@ -1,10 +1,12 @@
 [package]
 name = "opencode-feature-larry-library"
 version = "0.0.1"
-description = "Larry Learn's Library views: the library home and the subject dashboard, built on opencode-ui for OpenCode (Rune)"
+description = "Larry Learn's Library views: the library home and the subject dashboard, built on opencode-ui for the desktop app"
 edition = "2024"
 license.workspace = true
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 larry-library = { path = "../../crates/larry-library" }

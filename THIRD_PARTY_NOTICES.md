@@ -1,6 +1,6 @@
 # Third-Party Notices
 
-OpenCode (Rune) incorporates the third-party software, fonts, dictionaries, and libraries listed below. Original copyright notices and license texts are reproduced verbatim for attribution and redistribution compliance.
+Larry Learn incorporates the third-party software, fonts, dictionaries, and libraries listed below. Original copyright notices and license texts are reproduced verbatim for attribution and redistribution compliance. Larry Learn is a fork of OpenCode (Rune), and these notices cover the code it inherited as well as its own.
 
 ---
 
@@ -1092,7 +1092,6 @@ The icon designs are originally by [Lukas Bischoff](http://www.twitter.com/artil
 * Code licensed under [MIT License](http://opensource.org/licenses/mit-license.html)
 * Documentation licensed under [CC BY 3.0](http://creativecommons.org/licenses/by/3.0)
 
-[showing lines 195-1237 of 1237; full output saved to C:\Users\Lukem\.local\share\opencode\shell\d5439d74c0af00e3dde76e2f14f9cf0590a309ef\sh_2199c851c0014f3keYfjlabpl5.out]
 ```
 
 ---
@@ -1529,7 +1528,7 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ## 6. MPL-2.0 Rust Dependencies
 
-The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public License, Version 2.0** (`https://mozilla.org/MPL/2.0/`). OpenCode (Rune) uses these crates unmodified; their complete source code is publicly available at the upstream repositories below and on crates.io (`https://crates.io/crates/<name>/<version>`). In accordance with MPL-2.0 Section 3.2(a), any covered source code remains available under the terms of the MPL-2.0.
+The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public License, Version 2.0** (`https://mozilla.org/MPL/2.0/`). Larry Learn uses these crates unmodified; their complete source code is publicly available at the upstream repositories below and on crates.io (`https://crates.io/crates/<name>/<version>`). In accordance with MPL-2.0 Section 3.2(a), any covered source code remains available under the terms of the MPL-2.0.
 
 | Crate | Version | Source |
 | --- | --- | --- |
@@ -1553,3 +1552,43 @@ The following 14 crates in `Cargo.lock` are licensed under the **Mozilla Public 
 ## 7. Other Rust Dependencies
 
 All remaining external Rust dependencies locked in `Cargo.lock` and `apps/browser-engine/Cargo.lock` are permissively licensed under MIT, Apache-2.0 (including `Apache-2.0 WITH LLVM-exception`), BSD-2-Clause, BSD-3-Clause, 0BSD, ISC, Zlib, Unicode-3.0, BSL-1.0, CC0-1.0, Unlicense, CDLA-Permissive-2.0, or bzip2-1.0.6. Multi-licensed crates that include a copyleft option alongside permissive options (such as `r-efi`: `MIT OR Apache-2.0 OR LGPL-2.1-or-later`) are used under their MIT or Apache-2.0 license.
+
+---
+
+## 8. Larry Learn's Own Engines and Upstream Inspirations
+
+The pieces Larry's own crates (`crates/larry-*`, `AGPL-3.0-only`) depend on or were written from, with the licence each one carries and the part of Larry it serves. Everything Larry links here is permissively licensed (MIT, Apache-2.0, BSD-3-Clause, or the public domain); the one AGPL-3.0 source, LearnHarness, is an inspiration whose text was rewritten, not a dependency, and stands under the same terms as Larry's own crates.
+
+### Runtime-loaded engines
+
+- **PDFium** (`https://pdfium.googlesource.com/pdfium`, the PDF renderer behind Chromium) — BSD-3-Clause, with Apache-2.0 components
+  - `Copyright (c) 2014 PDFium Authors` / the PDFium Authors, Google Inc.
+  - **How it is used:** not linked and not bundled. `crates/larry-kb/src/pdfium.rs` downloads the pinned release of `bblanchon/pdfium-binaries` (`https://github.com/bblanchon/pdfium-binaries`, release `chromium/7988`, per platform) on first need, verifies its SHA-256 against the pin in `firecrawl-pdfium`'s `pdfium.lock.json`, and loads `libpdfium.{so,dylib}` / `pdfium.dll` at run time. It renders the page crops a textbook's figures and formulas need; without it, ingestion still runs and simply keeps no crops.
+  - On macOS the app is signed with the Hardened Runtime, and this library carries no signature of its own: `.github/release/larry-learn.entitlements` asks for `com.apple.security.cs.disable-library-validation` so the load is allowed.
+- **SQLite** (`https://sqlite.org`, bundled and compiled by `rusqlite` with its `bundled` feature) — Public Domain
+  - Larry's knowledge base (`crates/larry-kb`) and the app's storage (`crates/opencode-storage`) keep their tables in it. `rusqlite` itself is MIT.
+
+### Crates Larry's own features are built on
+
+- **pdf-inspector** (`1.27`, `https://github.com/firecrawl/pdf-inspector`) — MIT License
+  - The per-page Markdown and positioned text `crates/larry-kb/src/extract.rs` reads a PDF with.
+- **firecrawl-pdfium** (`0.1`, `https://github.com/firecrawl/firecrawl-pdfium`) — MIT OR Apache-2.0
+  - The pinned PDFium release, its lockfile and the loader declaration behind the download above.
+  - **lopdf** (used with it for `/Outlines` and `/MediaBox`) — MIT License.
+- **model2vec-rs** (`0.6`, `https://github.com/MinishLab/model2vec-rs`) — MIT License
+  - Static embeddings for the knowledge base's search index (`crates/larry-kb/src/embed.rs`): one table lookup per token, no ONNX runtime, no GPU.
+  - **potion-base-8M** (`https://huggingface.co/minishlab/potion-base-8M`, MinishLab) — MIT License. The 28 MiB model itself, downloaded on first use and kept under the app's data folder.
+- **freedraw** (`1.0.4`, `https://github.com/ducflair/freedraw`) — MIT License
+  - `Copyright (c) Jorge Soares`. A Rust port of `perfect-freehand`: the freehand ink a source page's
+  annotations are drawn with (`features/larry-sources`).
+
+### Upstream inspirations (no code copied)
+
+Larry's pedagogy prompts were read, ported and merged into one method rather than copied; `crates/larry-pedagogy/NOTICE.md` records which files came from where.
+
+- **LearnHarness** (`https://github.com/amosblomqvist/learnharness`) — AGPL-3.0
+  - `Copyright (c) amosblomqvist`. The largest source of the teaching doctrine, the modes and the extraction prompts.
+- **codex-learn** (`https://github.com/carterj-c/codex-learn`) — MIT License
+  - `Copyright (c) 2026 carterj-c`. The curriculum and record layer: its skills, subagents and templates.
+- **janestreet/agent_skills**, `socratic-tutor/SKILL.md` (`https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md`) — MIT License
+  - The tutoring method itself: one question at a time, strict evaluation, spaced review, mastery and the final mixed assessment.

@@ -1,5 +1,16 @@
 //! The index: one SQLite file per subject. FTS5 for BM25, int8 vectors for cosine, and reciprocal
 //! rank fusion over both.
+//!
+//! Two callers share the file: an ingest rewrites a source, and every panel and tool reads it while
+//! that happens. So every connection waits for a lock instead of failing on one
+//! (`PRAGMA busy_timeout`), a read-only open never writes a byte, and a caller that only wants
+//! sources and locators goes through [`crate::kb::Kb::open_metadata_only`] rather than opening the
+//! embedding model to read a table.
+//!
+//! The anchors table is its own file (`store/anchors.rs`): it is the one half a *judgement* writes.
+
+mod anchors;
+mod vectors;
 
 use std::path::{Path, PathBuf};
 
@@ -8,8 +19,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use crate::embed;
 use crate::error::{Error, Result};
 use crate::types::{
-    Anchor, AnchorStatus, AnchorTarget, Chunk, Exercise, Figure, Hit, Locator, SourceKind,
-    SourceMeta,
+    Chunk, Exercise, Figure, Hit, Locator, Section, SourceKind, SourceMeta,
 };
 
 /// Which retrievers a query uses.
@@ -51,6 +61,7 @@ pub struct Store {
 const SCHEMA: &str = r#"
 PRAGMA journal_mode = WAL;
 PRAGMA synchronous = NORMAL;
+PRAGMA busy_timeout = 5000;
 CREATE TABLE IF NOT EXISTS sources (
     id TEXT PRIMARY KEY, title TEXT, short TEXT, kind TEXT, path TEXT,
     sha256 TEXT, bytes INTEGER, pages INTEGER, license TEXT, indexed_at TEXT,
@@ -88,8 +99,17 @@ CREATE TABLE IF NOT EXISTS anchors (
     status TEXT, by_who TEXT, quote TEXT, reason TEXT, updated TEXT, locator TEXT,
     PRIMARY KEY (target_kind, target_id, chunk_id)
 );
+CREATE TABLE IF NOT EXISTS sections (
+    source_id TEXT NOT NULL, ordinal INTEGER NOT NULL, level INTEGER, number TEXT,
+    title TEXT, page INTEGER, path TEXT, PRIMARY KEY (source_id, ordinal)
+);
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 "#;
+
+/// How long a blocked writer or reader waits for another connection. An ingest holds the write lock
+/// for a second or two on a whole textbook, and a panel reading sources must wait that out instead
+/// of failing with `database is locked`.
+const BUSY_TIMEOUT: &str = "PRAGMA busy_timeout = 5000;";
 
 impl Store {
     /// Open (or create) an index at `path` for vectors of `dim` dimensions.
@@ -109,13 +129,27 @@ impl Store {
         Ok(store)
     }
 
-    /// Open an index that already exists, without creating or migrating it: what a search tool does,
-    /// so asking a question never writes into a subject's directory.
+    /// Open an index that already exists, without creating, migrating or writing it: what a search
+    /// tool and a panel do, so asking a question never touches a subject's directory.
+    ///
+    /// Read-only, with one exception: SQLite recovers a write-ahead log by writing to it, so a
+    /// database left with an unrecovered `-wal` (a crash mid-ingest) cannot be opened read-only at
+    /// all. That one case falls back to a read-write handle rather than reporting no index; every
+    /// statement here is a `SELECT`, so nothing is written through it.
     pub fn open_existing(path: &Path, dim: usize) -> Result<Option<Self>> {
         if !path.is_file() {
             return Ok(None);
         }
-        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+        let read_only = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
+        let conn = match Connection::open_with_flags(path, read_only) {
+            Ok(conn) => conn,
+            Err(_) => Connection::open_with_flags(
+                path,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            )
+            .map_err(|error| Error::Sqlite(error.to_string()))?,
+        };
+        conn.execute_batch(BUSY_TIMEOUT)
             .map_err(|error| Error::Sqlite(error.to_string()))?;
         Ok(Some(Self {
             conn,
@@ -240,6 +274,7 @@ impl Store {
             "DELETE FROM chunks WHERE source_id = ?1",
             "DELETE FROM figures WHERE source_id = ?1",
             "DELETE FROM exercises WHERE source_id = ?1",
+            "DELETE FROM sections WHERE source_id = ?1",
             "DELETE FROM sources WHERE id = ?1",
         ] {
             transaction
@@ -374,6 +409,98 @@ impl Store {
             .commit()
             .map_err(|error| Error::Sqlite(error.to_string()))?;
         Ok(())
+    }
+
+    /// Replace one source's section tree: the raw material of `index.md`, which lists every
+    /// source's, not only the one just ingested.
+    pub fn write_sections(&mut self, source: &str, sections: &[Section]) -> Result<()> {
+        let transaction = self
+            .conn
+            .transaction()
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        transaction
+            .execute("DELETE FROM sections WHERE source_id = ?1", params![source])
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        {
+            let mut insert = transaction
+                .prepare(
+                    "INSERT OR REPLACE INTO sections(source_id, ordinal, level, number, title, page,
+                        path)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                )
+                .map_err(|error| Error::Sqlite(error.to_string()))?;
+            for (ordinal, section) in sections.iter().enumerate() {
+                // JSON, not a joined string: a heading is free text and the separator would be a
+                // guess about what a title may contain.
+                let path = serde_json::to_string(&section.path).unwrap_or_default();
+                insert
+                    .execute(params![
+                        source,
+                        ordinal as i64,
+                        i64::from(section.level),
+                        section.number,
+                        section.title,
+                        section.page as i64,
+                        path,
+                    ])
+                    .map_err(|error| Error::Sqlite(error.to_string()))?;
+            }
+        }
+        transaction
+            .commit()
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        Ok(())
+    }
+
+    /// Every source's stored section tree, in id order.
+    pub fn all_sections(&self) -> Result<Vec<(String, Vec<Section>)>> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT source_id, level, number, title, page, path FROM sections
+                 ORDER BY source_id, ordinal",
+            )
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        let rows = statement
+            .query_map([], |row| {
+                let path: String = row.get(5)?;
+                Ok((
+                    row.get::<_, String>(0)?,
+                    Section {
+                        level: row.get::<_, i64>(1)? as u8,
+                        number: row.get(2)?,
+                        title: row.get(3)?,
+                        page: row.get::<_, i64>(4)? as u32,
+                        path: serde_json::from_str(&path).unwrap_or_default(),
+                    },
+                ))
+            })
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        let mut out: Vec<(String, Vec<Section>)> = Vec::new();
+        for row in rows {
+            let (id, section) = row.map_err(|error| Error::Sqlite(error.to_string()))?;
+            match out.iter_mut().find(|(known, _)| *known == id) {
+                Some((_, sections)) => sections.push(section),
+                None => out.push((id, vec![section])),
+            }
+        }
+        Ok(out)
+    }
+
+    /// Every chunk of one source, in reading order: what a backfill embeds.
+    pub fn chunks_of(&self, source: &str) -> Result<Vec<Chunk>> {
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT id, source_id, ordinal, kind, text, tokens, locator FROM chunks
+                 WHERE source_id = ?1 ORDER BY ordinal",
+            )
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        let rows = statement
+            .query_map(params![source], row_to_chunk)
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        rows.collect::<std::result::Result<Vec<_>, _>>()
+            .map_err(|error| Error::Sqlite(error.to_string()))
     }
 
     /// Counts: chunks, vectors, figures.
@@ -569,124 +696,6 @@ impl Store {
             }
         }
         Ok(hits)
-    }
-
-    /// Replace every anchor of one target.
-    pub fn write_anchors(&mut self, targets: &[AnchorTarget]) -> Result<()> {
-        let transaction = self
-            .conn
-            .transaction()
-            .map_err(|error| Error::Sqlite(error.to_string()))?;
-        for target in targets {
-            transaction
-                .execute(
-                    "DELETE FROM anchors WHERE target_kind = ?1 AND target_id = ?2",
-                    params![target.kind, target.id],
-                )
-                .map_err(|error| Error::Sqlite(error.to_string()))?;
-            for anchor in &target.anchors {
-                transaction
-                    .execute(
-                        "INSERT OR REPLACE INTO anchors(target_kind, target_id, target_name,
-                            chunk_id, score, status, by_who, quote, reason, updated, locator)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-                        params![
-                            target.kind,
-                            target.id,
-                            target.name,
-                            anchor.chunk,
-                            f64::from(anchor.score),
-                            anchor.status.as_str(),
-                            anchor.by,
-                            anchor.quote,
-                            anchor.reason,
-                            anchor.updated,
-                            serde_json::to_string(&anchor.locator).unwrap_or_default(),
-                        ],
-                    )
-                    .map_err(|error| Error::Sqlite(error.to_string()))?;
-            }
-        }
-        transaction
-            .commit()
-            .map_err(|error| Error::Sqlite(error.to_string()))?;
-        Ok(())
-    }
-
-    /// Every target with its anchors, confirmed first.
-    pub fn anchors(&self) -> Result<Vec<AnchorTarget>> {
-        let mut statement = self
-            .conn
-            .prepare(
-                "SELECT target_kind, target_id, target_name, chunk_id, score, status, by_who,
-                        quote, reason, updated, locator
-                 FROM anchors ORDER BY target_kind, target_id, status, score DESC",
-            )
-            .map_err(|error| Error::Sqlite(error.to_string()))?;
-        let rows = statement
-            .query_map([], |row| {
-                Ok((
-                    row.get::<_, String>(0)?,
-                    row.get::<_, String>(1)?,
-                    row.get::<_, String>(2)?,
-                    row.get::<_, String>(3)?,
-                    row.get::<_, f64>(4)? as f32,
-                    row.get::<_, String>(5)?,
-                    row.get::<_, String>(6)?,
-                    row.get::<_, String>(7)?,
-                    row.get::<_, String>(8)?,
-                    row.get::<_, String>(9)?,
-                    row.get::<_, String>(10)?,
-                ))
-            })
-            .map_err(|error| Error::Sqlite(error.to_string()))?;
-        let mut targets: Vec<AnchorTarget> = Vec::new();
-        for row in rows {
-            let (
-                kind,
-                id,
-                name,
-                chunk,
-                score,
-                status,
-                by,
-                quote,
-                reason,
-                updated,
-                locator,
-            ) = row.map_err(|error| Error::Sqlite(error.to_string()))?;
-            let locator: Locator = serde_json::from_str(&locator)
-                .map_err(|error| Error::Sqlite(error.to_string()))?;
-            let anchor = Anchor {
-                chunk,
-                locator,
-                score,
-                status: AnchorStatus::parse(&status).unwrap_or(AnchorStatus::Proposed),
-                by,
-                quote,
-                reason,
-                updated,
-            };
-            match targets
-                .iter_mut()
-                .find(|target| target.kind == kind && target.id == id)
-            {
-                Some(target) => target.anchors.push(anchor),
-                None => targets.push(AnchorTarget {
-                    kind,
-                    id,
-                    name,
-                    outcome: String::new(),
-                    anchors: vec![anchor],
-                }),
-            }
-        }
-        for target in &mut targets {
-            target
-                .anchors
-                .sort_by_key(|a| (a.status != AnchorStatus::Confirmed, -(a.score * 1000.0) as i32));
-        }
-        Ok(targets)
     }
 }
 

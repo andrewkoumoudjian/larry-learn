@@ -20,6 +20,15 @@ thread_local! {
     static HOST: Rc<Host> = Rc::new(Host::default());
     /// Set by a scene that wants the source view open from the first frame. Learners get it shut.
     static SOURCES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The active subject directory, so ```` ```viz <name> ```` fences load saved visuals from
+    /// `<subject>/artifacts/viz/<name>.js`.
+    static SUBJECT_DIR: std::cell::RefCell<Option<std::path::PathBuf>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Points the viz host at the active subject directory so saved visuals resolve from disk.
+#[cfg_attr(not(feature = "larry"), allow(dead_code))]
+pub(crate) fn set_subject(dir: Option<std::path::PathBuf>) {
+    SUBJECT_DIR.with(|slot| *slot.borrow_mut() = dir);
 }
 
 /// [`TimelineHost::viz`](session_view::TimelineHost::viz): one clone of the window's host per fence,
@@ -42,11 +51,20 @@ impl VizHost for Host {
             .map_err(errors)
     }
 
-    fn saved(&self, _name: &str) -> Option<String> {
-        // A subject's library lives with the `larry` MCP server, not in this app: a visual saved
-        // there reaches a reply as a fence carrying its source. A host that keeps its own library
-        // answers here instead.
-        None
+    fn saved(&self, name: &str) -> Option<String> {
+        let dir = SUBJECT_DIR.with(|slot| slot.borrow().clone())?;
+        let trimmed = name.trim().rsplit(['/', '\\']).next().unwrap_or(name.trim());
+        let stem = trimmed.strip_suffix(".js").unwrap_or(trimmed);
+        let safe: String = stem
+            .chars()
+            .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '-' })
+            .collect();
+        let safe = safe.trim_matches('-');
+        if safe.is_empty() {
+            return None;
+        }
+        let path = dir.join("artifacts").join("viz").join(format!("{safe}.js"));
+        std::fs::read_to_string(path).ok()
     }
 
     fn vizzes(&self) -> &Vizzes {

@@ -198,6 +198,12 @@ pub struct SessionContext {
     pub objective_slug: String,
     /// The objective's target level, 1–5. Zero means unset and is left out.
     pub target_level: u8,
+    /// The learner's own course folder (`subject.json` `materials`), when they named one: what the
+    /// tutor surveys to define the subject's sources. Empty when there is none.
+    pub course_folder: String,
+    /// The sources the subject already has, by file name (`sources/`, without the index's own
+    /// files). Empty means the subject has none yet.
+    pub sources: Vec<String>,
 }
 
 impl SessionContext {
@@ -351,6 +357,10 @@ pub fn session_preamble(mode: Mode, context: &SessionContext) -> String {
         mode.description()
     ));
     out.push_str(&header);
+    if let Some(setup) = sources_setup(context) {
+        out.push_str("\n---\n\n");
+        out.push_str(&setup);
+    }
     out.push_str("\n---\n\n");
     out.push_str(DOCTRINE.trim_end());
     out.push_str("\n\n---\n\n");
@@ -364,6 +374,40 @@ pub fn session_preamble(mode: Mode, context: &SessionContext) -> String {
     );
 
     out
+}
+
+/// The sources step, while the learner named a course folder the subject has not drawn from yet:
+/// the tutor, not the app, decides what in a real course folder is a source (a textbook, notes,
+/// assignments, past exams) and what is not (a duplicate, a stray paper, `.DS_Store`).
+fn sources_setup(context: &SessionContext) -> Option<String> {
+    let folder = context.course_folder.trim();
+    if folder.is_empty() || !context.sources.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "## First: set up this subject's sources\n\n\
+         The learner pointed Larry at their course folder: `{folder}`. The subject has no sources yet. \
+         Before teaching, and without asking the learner to do it:\n\n\
+         1. List the folder recursively and open what you need to tell files apart (title pages, \
+         first pages).\n\
+         2. Decide what each file is for this course: the course outline or syllabus, the textbook, \
+         lecture notes, assignments and their solutions, past exams, or not a course source at all. \
+         Skip duplicates (keep one copy), system files (`.DS_Store`, `__MACOSX`), and anything \
+         unrelated to the course; say what you skipped and why.\n\
+         3. Bring in **every** course source, not only the textbook: the outline, the textbook, \
+         the instructor's notes, past exams and their solutions, assignments and worked guides. \
+         Start them all with `learn_source_ingest {{ path: \"<absolute path>\" }}` (each returns a job \
+         at once and indexes on its own thread; notes in Markdown or LaTeX are copied without \
+         indexing), then poll the jobs with `learn_source_ingest {{ job: \"<id>\" }}`. One copy of a \
+         notes set is enough (a PDF and its `.md` say the same: bring the PDF).\n\
+         4. `sources/catalog.md` is the indexer's table, one row per source. Fill in each row's \
+         *Authority and scope* (outline, textbook, notes, past exam, solutions, assignment) and \
+         *Relevant units*, and keep its other columns as they are.\n\
+         5. Tell the learner in two or three sentences what you brought in and what you left out, \
+         then carry on with this session's mode. Do not narrate tool mechanics (\"let me check how the \
+         tool handles…\"): the learner sees what you do, not how the tools work. Cite sources with \
+         `learn_source_search` from now on.\n"
+    ))
 }
 
 /// Render the subject's `AGENTS.md` from the template.

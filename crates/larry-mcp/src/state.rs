@@ -12,8 +12,8 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use larry_library::Library;
 use larry_library::ask::Question;
+use larry_library::{EvidenceResult, Library};
 use serde_json::json;
 
 use crate::ask::{LearnerIo, QuestionRegistry, Settled, DEFAULT_ASK_TIMEOUT};
@@ -22,6 +22,15 @@ use crate::session::{Registry, SessionKey};
 
 /// How many asked questions the server remembers for `learn_grade`.
 const ASKED_CAP: usize = 1_024;
+
+/// One question this process posed, remembered so `learn_grade` and `learn_viz_check` can look up
+/// its objective, committed answer, and choice `auto_result`.
+#[derive(Clone, Debug)]
+pub struct AskedRecord {
+    pub objective: String,
+    pub question: Question,
+    pub auto_result: Option<EvidenceResult>,
+}
 
 /// Everything a transport needs, shared by the app's HTTP service and a stdio child's handler.
 pub struct Server {
@@ -34,9 +43,8 @@ pub struct Server {
     /// Set only in a stdio child: the app's question bridge.
     pub bridge: Option<Bridge>,
     pub ask_timeout: Duration,
-    /// The questions posed in this process, by id: the objective they were asked in and the
-    /// question itself, so `learn_grade` gets the move, subskill and `seq` from the record.
-    asked: Mutex<BTreeMap<String, (String, Question)>>,
+    /// The questions posed in this process, by id.
+    asked: Mutex<BTreeMap<String, AskedRecord>>,
 }
 
 impl Server {
@@ -60,7 +68,14 @@ impl Server {
     /// Remembers the question a `learn_grade` may refer to later.
     pub fn remember(&self, objective: &str, question: &Question) {
         if let Ok(mut asked) = self.asked.lock() {
-            asked.insert(question.question_id.clone(), (objective.to_owned(), question.clone()));
+            asked.insert(
+                question.question_id.clone(),
+                AskedRecord {
+                    objective: objective.to_owned(),
+                    question: question.clone(),
+                    auto_result: None,
+                },
+            );
             while asked.len() > ASKED_CAP {
                 let Some(oldest) = asked.keys().next().cloned() else {
                     break;
@@ -70,8 +85,24 @@ impl Server {
         }
     }
 
-    /// The objective and question `id` was posed as, when this process still remembers it.
-    pub fn question(&self, id: &str) -> Option<(String, Question)> {
+    /// Removes an unanswered question (cancelled or timed out) so it cannot be graded later.
+    pub fn forget(&self, id: &str) {
+        if let Ok(mut asked) = self.asked.lock() {
+            asked.remove(id);
+        }
+    }
+
+    /// Stores the automatic result computed for a choice question once the learner answers.
+    pub fn record_auto_result(&self, id: &str, auto_result: Option<EvidenceResult>) {
+        if let Ok(mut asked) = self.asked.lock()
+            && let Some(record) = asked.get_mut(id)
+        {
+            record.auto_result = auto_result;
+        }
+    }
+
+    /// The objective, question, and choice `auto_result` for `id`, when this process remembers it.
+    pub fn question(&self, id: &str) -> Option<AskedRecord> {
         self.asked.lock().ok()?.get(id).cloned()
     }
 
@@ -104,7 +135,11 @@ impl Bridge {
     /// Posts `question` to the app and blocks until the dock answers, the learner dismisses it, or
     /// the app's timeout passes.
     pub fn ask(&self, session: &SessionKey, question: &Question, timeout: Duration) -> Result<Settled> {
-        let body = serde_json::to_string(&json!({ "session": session.token, "question": question }))
+        let body = serde_json::to_string(&json!({
+            "session": session.token,
+            "question": question,
+            "timeout_seconds": timeout.as_secs().clamp(5, 3_600),
+        }))
             .map_err(|e| Error::new(format!("learn_ask: could not encode the question: {e}")))?;
         let agent: ureq::Agent = net_trust::agent_config()
             .timeout_global(Some(timeout + Duration::from_secs(30)))

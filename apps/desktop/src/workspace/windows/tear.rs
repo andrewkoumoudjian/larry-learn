@@ -271,9 +271,9 @@ impl App {
         // Collect and close browser tabs owned by the moved-out session (and its non-tabbed
         // subagents) BEFORE `self.tabs.remove(i)` so `panel_root` resolves subagent strips cleanly
         // and without polluting `ClosedSideTab` (`⇧⌘T`) history.
-        let id = self.tabs[i].id.clone();
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
+            let id = self.tabs[i].id.clone();
             let moved_sids: Vec<String> = self
                 .workspace_panes
                 .browser

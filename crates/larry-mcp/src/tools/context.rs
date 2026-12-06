@@ -42,6 +42,7 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let curriculum = ctx.curriculum()?;
     let library = ctx.library()?;
     let today = ctx.today();
+    let now = larry_library::date::now_rfc3339();
 
     let objective = ctx.objective(args.objective.as_deref()).ok();
     let skill_map = objective.as_ref().and_then(|objective| objective.skill_map().ok());
@@ -49,21 +50,52 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
 
     let due: Vec<serde_json::Value> = match &skill_map {
         Some(map) => map
-            .due_reviews(&today)
+            .due(&now)
             .into_iter()
             .map(|subskill| {
+                let next = subskill
+                    .memory
+                    .as_ref()
+                    .and_then(|memory| memory.due_date())
+                    .or_else(|| subskill.next_review.clone());
                 let overdue = subskill
-                    .next_review
-                    .as_deref()
-                    .and_then(|next| larry_library::date::days_between(next, &today))
+                    .memory
+                    .as_ref()
+                    .and_then(|memory| larry_library::memory::instant(&now).and_then(|secs| memory.overdue_days(secs)))
+                    .or_else(|| next.as_deref().and_then(|d| larry_library::date::days_between(d, &today)))
                     .unwrap_or_default();
                 json!({
                     "id": subskill.id,
                     "name": subskill.name,
                     "level": subskill.level,
-                    "next_review": subskill.next_review,
+                    "next_review": next,
                     "overdue_days": overdue.max(0),
                 })
+            })
+            .collect(),
+        None => Vec::new(),
+    };
+    let recent_evidence: Vec<serde_json::Value> = match &skill_map {
+        Some(map) => map
+            .subskills
+            .iter()
+            .filter_map(|subskill| {
+                let tail: Vec<serde_json::Value> = subskill
+                    .evidence
+                    .iter()
+                    .rev()
+                    .take(3)
+                    .map(|entry| {
+                        json!({
+                            "kind": entry.kind.as_str(),
+                            "result": entry.result.map(|r| r.as_str()),
+                            "spaced": !entry.prompted,
+                            "at": entry.at,
+                            "note": entry.note,
+                        })
+                    })
+                    .collect();
+                (!tail.is_empty()).then(|| json!({ "subskill": subskill.id, "recent": tail }))
             })
             .collect(),
         None => Vec::new(),
@@ -80,10 +112,17 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             "title": subject.title(),
             "dir": subject.dir().display().to_string(),
             "active_objective": subject.meta().active_objective,
+            "materials": subject.meta().materials,
         },
         "objective": objective.as_ref().map(objective_json),
         "skill_map": skill_map.as_ref().map(|map| skill_map_json(map, &today)),
         "due_reviews": due,
+        "recent_evidence": recent_evidence,
+        "sitting": {
+            "session_id": ctx.non_empty_session_id(),
+            "ask_seq": skill_map.as_ref().map(|map| map.ask_seq).unwrap_or(0),
+            "due_count": due.len(),
+        },
         "plan": plan.as_ref().map(|plan| json!({
             "nodes": plan.nodes.len(),
             "complete": plan.is_complete(),

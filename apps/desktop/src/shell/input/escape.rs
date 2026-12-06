@@ -26,7 +26,7 @@ pub(crate) fn key(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
     if dispatcher.handle_escape(s, ev, tx) {
         return true;
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     if !(ev.mods.ctrl || ev.mods.cmd || ev.mods.alt || ev.mods.shift) {
         if s.workspace_panes.browser.host.popup_tab_id().is_some() {
             s.workspace_panes.browser.host.close_extension_popup();

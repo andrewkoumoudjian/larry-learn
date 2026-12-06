@@ -135,7 +135,7 @@ fn continue_button<H: LibraryHost + 'static>(p: &Pal, snapshot: &Snapshot) -> El
     let slug = subject.slug.clone();
     let objective = subject.active_objective().map(|o| o.slug.clone());
     let label = format!("Continue {}", subject.title);
-    let button = crate::action(&label, &ic::ARROW_RIGHT, ButtonVariant::Submit);
+    let button = crate::action(&label, &ic::ARROW_RIGHT, ButtonVariant::Contrast);
     let button = match objective {
         Some(objective) => button.on_press_tx(move |s: &mut H, _: &mut Tx| {
             s.intent(crate::Intent::StartSession {
@@ -205,7 +205,7 @@ fn empty<H: LibraryHost + 'static>(p: &Pal, width: f32) -> El {
                 .mt(6.0),
         )
         .child(
-            crate::action("Add a subject", &ic::PLUS, ButtonVariant::Submit)
+            crate::action("Add a subject", &ic::PLUS, ButtonVariant::Contrast)
                 .on_press_tx(|s: &mut H, _: &mut Tx| s.post(Event::BeginNewSubject))
                 .build(kit(p))
                 .key("larry-empty-add")

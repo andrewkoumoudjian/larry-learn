@@ -79,21 +79,57 @@ fn resolve(subject: &Path, source: &str) -> Option<PathBuf> {
         }
     }
     let wanted = slug(source);
-    std::fs::read_dir(&sources).ok()?.flatten().map(|entry| entry.path()).find(|path| {
-        path.is_file() && path.file_stem().is_some_and(|stem| slug(&stem.to_string_lossy()) == wanted)
-    })
+    find_by_slug(&sources, &wanted, 0)
 }
 
-/// A heading or id as a link fragment: lower case, words joined by `-` (GitHub's anchors, which
-/// the file viewer's `#heading` follows).
-fn slug(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for ch in text.trim().chars() {
-        if ch.is_alphanumeric() {
-            out.extend(ch.to_lowercase());
-        } else if (ch == ' ' || ch == '-' || ch == '_') && !out.ends_with('-') {
-            out.push('-');
+fn find_by_slug(dir: &Path, wanted: &str, depth: usize) -> Option<PathBuf> {
+    if depth > 8 {
+        return None;
+    }
+    let mut dirs = Vec::new();
+    for entry in std::fs::read_dir(dir).ok()?.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        if path.is_file() {
+            if path.file_stem().is_some_and(|stem| slug(&stem.to_string_lossy()) == wanted) {
+                return Some(path);
+            }
+        } else if path.is_dir() {
+            dirs.push(path);
         }
     }
-    out.trim_matches('-').to_owned()
+    dirs.sort();
+    for sub in dirs {
+        if let Some(found) = find_by_slug(&sub, wanted, depth + 1) {
+            return Some(found);
+        }
+    }
+    None
+}
+
+/// A heading or source stem as a slug: unified with `larry_kb::layout::slug` on native so filenames
+/// with dots, parens, or punctuation match KB source ids identically.
+fn slug(text: &str) -> String {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        larry_kb::layout::slug(text)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let mut out = String::with_capacity(text.len());
+        let mut dash = false;
+        for ch in text.trim().chars() {
+            if ch.is_ascii_alphanumeric() {
+                out.push(ch.to_ascii_lowercase());
+                dash = false;
+            } else if !dash && !out.is_empty() {
+                out.push('-');
+                dash = true;
+            }
+        }
+        out.trim_end_matches('-').to_owned()
+    }
 }

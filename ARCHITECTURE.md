@@ -1,6 +1,6 @@
 # Architecture
 
-`anomalyco/opencode-rune` uses **progressive disclosure** in its folder layout so contributors and agents can ship features without navigating core internals.
+`anomalyco/opencode-rune` uses **progressive disclosure** in its folder layout so contributors and agents can ship features without navigating core internals. Larry Learn is a fork of it: the shell, `crates/opencode-*` and the `features/*` around it are upstream's, the `larry-*` crates and features are Larry's own, and the layout below is shared by both.
 
 ## 1. Progressive-Disclosure Layout
 
@@ -30,6 +30,7 @@ Decoupled Rust feature crates in a flat, parallel layer with zero cross-feature 
 | `features/larry-ask` | `opencode-feature-larry-ask` | Larry's Socratic question dock (`learn_ask`): choice/free/explain-back answers, optional think-out-loud, confidence, the command bar (Just tell me, Harder, Easier, Show progress, Save state), and the `DockState` machine |
 | `features/larry-lesson` | `opencode-feature-larry-lesson` | Larry lesson panel: the current objective, level ladder, misconceptions, and sitting progress beside the session |
 | `features/larry-library` | `opencode-feature-larry-library` | Larry Library home (classes, subjects, due reviews) and the subject dashboard |
+| `features/larry-sources` | `opencode-feature-larry-sources` | Larry's source viewer: the subject's textbook page beside the session, the cited passage tinted, highlights and ink on the page, and *Ask Larry* on a selection |
 | `features/mcp` | `opencode-feature-mcp` | MCP server toggle state machine, MCPs dialog, and browser OAuth sign-in dialog |
 | `features/mentions` | `opencode-feature-mentions` | Composer `@` mentions popover, search state machine, badges, session chips, and wire encoding |
 | `features/narrow` | `opencode-feature-narrow` | Narrow-window (`< 768` px) layout mode, view switcher, tabs/More drawers, and draggable sheets |
@@ -61,7 +62,16 @@ Shell kernel, UI foundation, headless runtime, platform utilities, and embeddabl
 | `crates/browser-extensions` | `browser-extensions` | Pure-Rust (`#![forbid(unsafe_code)]`) MV3 extension manager: CRX3 signature verification, bounded safe ZIP unpacker, SHA-256 tree digest, manifest & compatibility classification, permissions review, and explicit install state machine |
 | `crates/browser-pane` | `browser-pane` | Pure-Rust Rune client for the on-demand `OpenCode Browser Engine` CEF sidecar (behind the `engine` feature) |
 | `crates/browser-policy` | `browser-policy` | Shared browser URL policy, workspace `file://` confinement, address resolution, and CDP allow-list used by both `browser-pane` and `opencode-browser-engine` (`#![forbid(unsafe_code)]`) |
+| `crates/harness-log` | `harness-log` | A proof run's record of external opens (`HARNESS_OPEN_EXTERNAL_LOG`) rather than making them: app side only, the browser engine does not link it |
 | `crates/hex-client` | `hex-client` | Local HTTP/capture client for driving Hex voice dictation |
+| `crates/larry-acp` | `larry-acp` | Larry's ACP client: any Agent Client Protocol agent as a subprocess behind a sync, channel-based facade (AGPL-3.0-only) |
+| `crates/larry-backend` | `larry-backend` | The ACP backend behind `opencode_kit::client::Server`: `session/update` translated to opencode's `session.*` events, the app's reads answered from local state, sessions persisted as `<subject>/sessions/<id>.jsonl` (AGPL-3.0-only) |
+| `crates/larry-codemode` | `larry-codemode` | Code mode for Larry's MCP server: one tool that runs a sandboxed script against the real library (AGPL-3.0-only) |
+| `crates/larry-kb` | `larry-kb` | Larry's per-subject knowledge base: ingest, chunk, embed, retrieve, anchor (AGPL-3.0-only) |
+| `crates/larry-library` | `larry-library` | Larry's library on disk: read model and atomic writers (`docs/larry/PLAN.md` §3) (AGPL-3.0-only) |
+| `crates/larry-mcp` | `larry-mcp` | Larry's in-app MCP server: the `learn_*` tools, a blocking `learn_ask`, and the ACP MCP descriptors for both transports (AGPL-3.0-only) |
+| `crates/larry-pedagogy` | `larry-pedagogy` | Larry's teaching text: doctrine, mode preambles, subagent briefs and the `AGENTS.md` template (AGPL-3.0-only) |
+| `crates/net-trust` | `net-trust` | The certificate check of every HTTPS request and `wss://` socket the app makes: webpki against the compiled-in roots and the operating system's store (`#![forbid(unsafe_code)]`) |
 | `crates/office-protocol` | `office-protocol` | Versioned binary-framed stdio protocol and metadata types shared by `opencode-feature-office` and `opencode-office-engine` |
 | `crates/office-preview` | `office-preview` | Read-only Word, Excel, and PowerPoint layout and Vello display-list engine over BetterOffice (standalone sidecar dependency of `apps/office-engine`, excluded from root workspace) |
 | `crates/opencode-code-view` | `opencode-code-view` | Virtualized syntax-highlighted code and diff viewers plus review, delimited table, and label-find data models (built on `opencode-ui`, zero `session-view` dependency) |
@@ -91,7 +101,7 @@ Shell kernel, UI foundation, headless runtime, platform utilities, and embeddabl
 
 ### Tier 4: `apps/`
 
-Host shells, installer, and sidecar binary.
+Host shells, installer, and sidecar binaries.
 
 | Path | Crate | Scope |
 | --- | --- | --- |
@@ -101,6 +111,7 @@ Host shells, installer, and sidecar binary.
 | `apps/desktop-thin` | `opencode-desktop-thin` | The exe of a packaged Windows build (`opencode-desktop.exe` in an install): loads the app from the library beside it. Windows Defender checks a new exe before its first process exists at 30-36 ms per MiB, and a library not at all |
 | `apps/desktop-library` | `opencode-desktop-library` | `opencode-desktop` as a library (`opencode-desktop.dll` in an install): `apps/desktop/src/main.rs` with an export in place of `main`. Empty off Windows |
 | `apps/browser-engine` | `opencode-browser-engine` | Standalone out-of-process CEF sidecar bundle (`OpenCode Browser Engine`), excluded from the Cargo workspace in root `Cargo.toml` |
+| `apps/office-engine` | `opencode-office-engine` | Standalone lazy-downloaded BetterOffice + Vello sidecar binary for Word, Excel and PowerPoint previews (`crates/office-preview`, `crates/office-protocol`), excluded from the Cargo workspace in root `Cargo.toml` |
 
 Inside `apps/desktop/src/`:
 

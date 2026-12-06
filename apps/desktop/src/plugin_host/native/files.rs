@@ -160,7 +160,7 @@ pub fn build(ctx: &mut HostCtx<'_>, obj: Val) -> JsResult<()> {
             // marked `agent_driven` (`notes/review-rd281.md` PR 2 2nd read #2). When the session
             // folder is too broad for browser previews (e.g. `$HOME`), non-hidden HTML files fall
             // back to the Files source viewer instead of falsely claiming the file is hidden/secret.
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if is_builtin && in_tool && lines.is_none() && app.opens_as_page(&path) {
                 let win_rules = browser_policy::preview::root_is_windows(&dir);
                 if browser_policy::preview::is_hidden_or_secret_path(&path, win_rules) {

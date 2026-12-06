@@ -1,10 +1,12 @@
 [package]
 name = "opencode-feature-larry-ask"
 version = "0.0.1"
-description = "Larry Learn's question dock: the one question a tutor turn waits on, its command bar, and the quiet assessment variant, for OpenCode (Rune)"
+description = "Larry Learn's question dock: the one question a tutor turn waits on, its command bar, and the quiet assessment variant, for the desktop app"
 edition = "2024"
 license.workspace = true
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 larry-library = { path = "../../crates/larry-library" }

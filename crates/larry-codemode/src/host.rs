@@ -21,6 +21,7 @@ use crate::refusal::Refused;
 pub struct LarryHost {
     dir: PathBuf,
     kb: Arc<dyn KbProvider>,
+    pinned_objective: Option<String>,
 }
 
 impl LarryHost {
@@ -34,7 +35,14 @@ impl LarryHost {
         LarryHost {
             dir: dir.into(),
             kb,
+            pinned_objective: None,
         }
+    }
+
+    /// Pins a default objective slug for sessions scoped to a specific objective.
+    pub fn with_objective(mut self, objective: Option<String>) -> Self {
+        self.pinned_objective = objective.filter(|slug| !slug.trim().is_empty());
+        self
     }
 
     /// A host over `dir`, having checked that it is a subject: what a run opens with.
@@ -68,10 +76,11 @@ impl LarryHost {
         })
     }
 
-    /// One objective: the named one, else the subject's active one.
+    /// One objective: the named one, else the session-pinned one, else the subject's active one.
     pub fn objective(&self, requested: Option<&str>) -> Result<Objective, Refused> {
         let subject = self.subject()?;
-        if let Some(slug) = requested {
+        let effective = requested.or(self.pinned_objective.as_deref());
+        if let Some(slug) = effective {
             return subject.objective(slug).map_err(|error| {
                 Refused::rule("larry", format!("no objective {slug:?}: {error}"))
                     .hints(known_objectives(&subject))

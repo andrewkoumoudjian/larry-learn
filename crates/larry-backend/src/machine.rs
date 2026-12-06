@@ -165,6 +165,8 @@ pub fn step(state: &mut State, event: Event) -> Vec<Effect> {
         (State::Initializing, Event::SessionOpened { session }) => {
             (Some(State::Ready { session }), vec![announce("connected")])
         }
+        // One process serves every session of its subject: between turns, it may open another.
+        (State::Ready { .. }, Event::SessionOpened { session }) => (Some(State::Ready { session }), Vec::new()),
         (State::Ready { session }, Event::Prompt { session: asked, turn }) if *session == asked => {
             let prompting = State::Prompting { session: session.clone(), turn };
             (Some(prompting), vec![Effect::SendPrompt { session: asked, turn }])

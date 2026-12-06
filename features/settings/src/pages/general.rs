@@ -43,7 +43,9 @@ fn start_rows<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> Vec<(&'s
         (StartIn::Project, _) => t!("rune.settings.newSession.startIn.description").to_owned(),
     };
     let mut rows = vec![("settings-new-session-start", setting(p, "settings-new-session-start", title, &about, choice(s, p, "settings-new-session-start-select", title, st.start_in, pick_start_in)))];
-    if st.start_in == StartIn::Project {
+    // Larry Learn starts a session in the subject's folder, not in a git worktree of a project
+    // (docs/larry/PRUNE.md §0.3): the row is only offered by a build that has worktrees.
+    if st.start_in == StartIn::Project && !cfg!(feature = "larry") {
         let title = t!("rune.settings.newSession.worktree.title");
         let about = match st.worktree {
             Worktree::Default => t!("rune.settings.newSession.worktree.defaultDescription"),
@@ -310,6 +312,16 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
             rows.push((shell.setting_key(), setting(p, shell.setting_key(), &title, &description, control)));
         }
     }
+    // Larry Learn: the rows below are upstream's own surfaces, and its build has none of them
+    // (docs/larry/PRUNE.md §0.3) — where the terminal opens, macOS Option-as-Meta, the Windows
+    // shells whose prompts get OSC 133 marks, the diff's line wrapping, and the OpenCode service
+    // kept running in the background. Each control is still built above, so no function loses its
+    // last caller in either feature set; the row just does not reach the page.
+    if cfg!(feature = "larry") {
+        rows.retain(|(id, _)| {
+            !matches!(*id, "settings-keep-service-running" | "settings-mobile-diff-wrap") && !id.starts_with("terminal-")
+        });
+    }
     let rows = super::rows(s, p, 20.0, rows);
     let general = super::section(p, "settings-general-section", Some(t!("settings.general.section.general")), list(p, "settings-list", rows));
     let body = col()
@@ -331,7 +343,13 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
 /// `ExternalLink` adds `underline` which wins over `no-underline` in Tailwind v4 cascade, so the
 /// link rests underlined in `text-muted` and shifts to `text-base` on hover/focus.
 fn help_feedback_link<H: SettingsHost + 'static>(p: &Pal) -> El {
-    const URL: &str = "https://opencode.ai/desktop-feedback";
+    // A build of this fork files its bugs on its own tracker; the upstream page is a form for
+    // upstream's own desktop, which would send a Larry Learn report to the wrong project.
+    const URL: &str = if cfg!(feature = "larry") {
+        "https://github.com/andrewkoumoudjian/larry-learn/issues"
+    } else {
+        "https://opencode.ai/desktop-feedback"
+    };
     let words = t!("settings.helpFeedback");
     row()
         .key("settings-help-feedback")

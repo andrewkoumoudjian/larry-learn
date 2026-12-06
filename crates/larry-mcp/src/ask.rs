@@ -118,6 +118,10 @@ struct Entry {
     session: SessionKey,
     state: State,
     answer: Option<Answer>,
+    /// True once `pose()` has read the settled outcome and exited its wait loop.
+    waiter_done: bool,
+    /// True if `dismiss()` was called before `pose()` woke up, so `pose()` removes it on exit.
+    dismissed: bool,
 }
 
 /// A pending question as the app renders it: the learner-safe view, and who it belongs to.
@@ -186,7 +190,7 @@ impl QuestionRegistry {
         inner.order.push(id.clone());
         inner.entries.insert(
             id.clone(),
-            Entry { question, session, state: State::Pending, answer: None },
+            Entry { question, session, state: State::Pending, answer: None, waiter_done: false, dismissed: false },
         );
         let outcome = loop {
             if let Some(entry) = inner.entries.get(&id)
@@ -209,9 +213,19 @@ impl QuestionRegistry {
             }
             inner = match self.resolved.wait_timeout(inner, left.min(Duration::from_millis(500))) {
                 Ok((guard, _)) => guard,
-                Err(_) => break Settled::Cancelled,
+                Err(_) => return Settled::Cancelled,
             };
         };
+        let remove = if let Some(entry) = inner.entries.get_mut(&id) {
+            entry.waiter_done = true;
+            entry.dismissed
+        } else {
+            false
+        };
+        if remove {
+            inner.entries.remove(&id);
+            inner.order.retain(|queued| queued != &id);
+        }
         self.resolved.notify_all();
         outcome
     }
@@ -256,6 +270,26 @@ impl QuestionRegistry {
         self.settle(id, Event::Cancel)
     }
 
+    /// Cancels any pending question belonging to `session_token` (e.g. when the MCP client
+    /// disconnects or cancels an in-flight `learn_ask` request).
+    pub fn cancel_session(&self, session_token: &str) -> bool {
+        let Ok(mut inner) = self.inner.lock() else {
+            return false;
+        };
+        let mut changed = false;
+        for entry in inner.entries.values_mut() {
+            if entry.session.token == session_token && entry.state == State::Pending {
+                step(entry, Event::Cancel);
+                changed = true;
+            }
+        }
+        drop(inner);
+        if changed {
+            self.resolved.notify_all();
+        }
+        changed
+    }
+
     fn settle(&self, id: &str, event: Event) -> bool {
         let Ok(mut inner) = self.inner.lock() else {
             return false;
@@ -272,21 +306,29 @@ impl QuestionRegistry {
         true
     }
 
-    /// Forgets a settled question. A pending one is cancelled first, so the blocked call returns.
+    /// Forgets a settled question. A pending one is cancelled first; its entry stays in the map
+    /// until `pose()` wakes and consumes the cancellation, so `pose()` can never miss the wakeup
+    /// and block until timeout.
     pub fn dismiss(&self, id: &str) -> bool {
         let Ok(mut inner) = self.inner.lock() else {
             return false;
         };
-        if let Some(entry) = inner.entries.get_mut(id)
-            && entry.state == State::Pending
-        {
+        let Some(entry) = inner.entries.get_mut(id) else {
+            return false;
+        };
+        if entry.state == State::Pending {
             step(entry, Event::Cancel);
         }
-        let removed = inner.entries.remove(id).is_some();
-        inner.order.retain(|queued| queued != id);
+        let waiter_done = entry.waiter_done;
+        if waiter_done {
+            inner.entries.remove(id);
+            inner.order.retain(|queued| queued != id);
+        } else {
+            entry.dismissed = true;
+        }
         drop(inner);
         self.resolved.notify_all();
-        removed
+        true
     }
 
     /// The state of question `id`, for a dock that reconnects.
@@ -360,7 +402,7 @@ fn check(question: &Question, answer: &Answer) -> Result<(), String> {
 }
 
 fn prune(inner: &mut Inner) {
-    inner.entries.retain(|_, entry| entry.state == State::Pending);
+    inner.entries.retain(|_, entry| entry.state == State::Pending || !entry.waiter_done);
     inner.order.retain(|id| inner.entries.contains_key(id));
 }
 

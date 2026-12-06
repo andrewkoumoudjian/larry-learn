@@ -51,11 +51,24 @@ pub struct Surface {
     pane: Cell<(f32, f32)>,
     /// The steer a row's action asked for, until the poll has written it.
     steer: Cell<Option<String>>,
+    /// Whether `learn_ask` had a question open when `panel` was last updated (SOCRATIC §3.4).
+    question_open: Cell<bool>,
 }
 
 impl Default for Surface {
     fn default() -> Self {
-        Self { panel: LessonPanelState::Empty, curriculum: CurriculumState::default(), sources: SourcesState::default(), material: MaterialState::default(), source: RefCell::new(None), checked: Cell::new(0.0), opened: RefCell::new(None), pane: Cell::new((392.0, 0.0)), steer: Cell::new(None) }
+        Self {
+            panel: LessonPanelState::Empty,
+            curriculum: CurriculumState::default(),
+            sources: SourcesState::default(),
+            material: MaterialState::default(),
+            source: RefCell::new(None),
+            checked: Cell::new(0.0),
+            opened: RefCell::new(None),
+            pane: Cell::new((392.0, 0.0)),
+            steer: Cell::new(None),
+            question_open: Cell::new(false),
+        }
     }
 }
 
@@ -82,12 +95,21 @@ impl LessonHost for App {
     }
 
     fn objective(&self) -> ObjectiveView {
-        let directory = self.active_session_id().and_then(|id| self.session(id)).map(|info| PathBuf::from(&info.directory));
-        let Some(directory) = directory else { return ObjectiveView::default() };
-        let Some(objective) = objective(&directory) else { return ObjectiveView::default() };
-        // The sitting's mode is the composer picker's, not the panel's: the header names the
-        // objective it is about and leaves the mode to the picker.
-        ObjectiveView { title: objective.title().to_owned(), mode: String::new() }
+        let Some(directory) = routed_directory(self) else { return ObjectiveView::default() };
+        if let Some(objective) = objective(&directory) {
+            let title = objective.title().trim();
+            if !title.is_empty() {
+                // The sitting's mode is the composer picker's, not the panel's: the header names the
+                // objective it is about and leaves the mode to the picker.
+                return ObjectiveView { title: title.to_owned(), mode: String::new() };
+            }
+        }
+        let title = larry_core::Subject::open(&directory)
+            .ok()
+            .map(|subject| subject.title().trim().to_owned())
+            .filter(|title| !title.is_empty())
+            .unwrap_or_else(|| TITLE.to_owned());
+        ObjectiveView { title, mode: String::new() }
     }
 
     fn panel_width(&self) -> f32 {
@@ -152,6 +174,14 @@ impl LessonHost for App {
     fn add_material(&mut self) {
         larry_lesson::dispatch_material(self, larry_lesson::MaterialEvent::Add);
     }
+
+    fn index(&self) -> &larry_lesson::IndexState {
+        super::indexing::state(self)
+    }
+
+    fn index_row(&self, path: &str) -> Option<larry_lesson::RowStage> {
+        super::indexing::row_stage(self, path)
+    }
 }
 
 /// The panel's one tab, as the strip lists it: first in the side pane, and the one a session with
@@ -174,11 +204,17 @@ pub(crate) fn view(s: &App, p: &Pal, ctx: &crate::panels::PanelViewCtx<'_>) -> r
 /// The once-a-second read of the session's subject, and the steer the learner queued.
 pub(crate) fn poll(s: &mut App, tx: &mut rune::Tx) {
     steer(s);
-    let Some(directory) = routed_directory(s) else { return };
+    let Some(directory) = routed_directory(s) else {
+        crate::session::timeline::viz::set_subject(None);
+        return;
+    };
+    crate::session::timeline::viz::set_subject(Some(directory.clone()));
     // A session that belongs to a subject opens the lesson panel where the Review panel used to
     // be, as the opencode build opened that one. The `--larry-subject` lever opens it too.
     open_once(s, &directory);
     let clock = *s.clock;
+    let question_open = super::ask::bare(s);
+    let question_flipped = s.kernel.slots.untracked(&SURFACE).question_open.get() != question_open;
     let (checked, primed) = {
         let surface = s.kernel.slots.untracked(&SURFACE);
         (surface.checked.get(), surface.source.borrow().is_some())
@@ -191,27 +227,38 @@ pub(crate) fn poll(s: &mut App, tx: &mut rune::Tx) {
             open_tabs(s, &id, &shown_tab());
         }
     }
-    // A finished index read lands on the frame it wakes, not a second later.
-    super::materials::land(s, &directory);
-    if checked > 0.0 && clock - checked < POLL_SECS {
+    // A finished index read, and a finished indexing job, land on the frame they wake, not a
+    // second later. The folder is compared with the index on its own gate (`SCAN_SECS`), so a file
+    // *Add material* just copied starts indexing in the frame that copied it rather than after the
+    // next second of `not indexed`.
+    super::materials::land(s, tx, &directory);
+    super::indexing::land(s);
+    super::indexing::poll(s, &directory);
+    if !question_flipped && checked > 0.0 && clock - checked < POLL_SECS {
         return;
     }
     s.kernel.slots.get_mut(&SURFACE).checked.set(clock);
     let Some(subject) = larry_core::Subject::open(&directory).ok() else { return };
     let fingerprint = subject.fingerprint();
-    // The index is read off the frame thread, its result landed by a later poll, and the add's
-    // jobs are read once a second: both run before the fingerprint short-circuit below, or a
-    // subject whose files have not moved would never get either.
+    // The index is read off the frame thread, and its result is landed by a later poll: it runs
+    // before the fingerprint short-circuit below, or a subject whose files have not moved would
+    // never get one. A file that appears in `sources/` moves the fingerprint, so the row is there
+    // when the indexer starts on it.
     super::materials::poll(s, tx, &directory, fingerprint);
     let source = s.kernel.slots.untracked(&SURFACE).source.borrow().clone();
-    if let Some((seen, seen_stamp)) = &source
+    if !question_flipped
+        && let Some((seen, seen_stamp)) = &source
         && seen == &directory
         && *seen_stamp == fingerprint
     {
         return;
     }
-    s.kernel.slots.get_mut(&SURFACE).source.replace(Some((directory.clone(), fingerprint)));
-    let data = load(&directory);
+    {
+        let surface = s.kernel.slots.get_mut(&SURFACE);
+        surface.source.replace(Some((directory.clone(), fingerprint)));
+        surface.question_open.set(question_open);
+    }
+    let data = load(&directory, question_open);
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
     reload_course(s, &directory);
@@ -240,11 +287,11 @@ pub(crate) fn reload_course(s: &mut App, directory: &std::path::Path) {
 /// The subject and objective the routed session runs in, read once: `subject.json`'s
 /// `active_objective`, which is the objective the agents' own preamble names
 /// (`servers::acp::objective`).
-fn load(directory: &std::path::Path) -> Option<LessonData> {
+fn load(directory: &std::path::Path, question_open: bool) -> Option<LessonData> {
     let objective = objective(directory)?;
     let map = objective.skill_map().ok()?;
     let plan = objective.plan().ok();
-    Some(LessonData::new(map, plan, objective.phase(), larry_core::date::today()))
+    Some(LessonData::new(map, plan, objective.phase(), larry_core::date::today()).with_question_open(question_open))
 }
 
 /// The subject's active objective, opened.
@@ -315,12 +362,14 @@ fn steer(s: &mut App) {
         edit.text.push('\n');
     }
     edit.text.push_str(&steer);
+    s.composer.focused = true;
+    crate::status_toast::say(s, "Added to composer".to_owned(), "Press Enter to send to Larry.".to_owned());
     s.kernel.slots.touch(&SURFACE);
 }
 
 /// A story's stage, or a restore: the panel's data for `directory`, without waiting for the poll.
 pub(crate) fn prime(s: &mut App, directory: &std::path::Path) {
-    let data = load(directory);
+    let data = load(directory, super::ask::bare(s));
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
     reload_course(s, directory);

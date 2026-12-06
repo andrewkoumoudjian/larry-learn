@@ -5,6 +5,8 @@ description = "Larry's teaching text: doctrine, mode preambles, subagent briefs 
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 

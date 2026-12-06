@@ -83,8 +83,18 @@ pub fn note_created(directory: &str, session: &str) {
     }
 }
 
+/// [`framed`] with mid-session mode-switch framing when the learner switches modes mid-session.
+pub fn framed_for(app: &mut crate::App, write: opencode_kit::client::Write) -> opencode_kit::client::Write {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    let write = acp::framed_for(app, write);
+    #[cfg(not(all(feature = "larry", not(target_arch = "wasm32"))))]
+    let _ = app;
+    write
+}
+
 /// `write` as Larry frames it: the first prompt of a session carries its mode's preamble
 /// (`servers::acp::framed`). A build without the ACP backend sends the write as it is.
+#[allow(dead_code)]
 pub fn framed(write: opencode_kit::client::Write) -> opencode_kit::client::Write {
     #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
     let write = acp::framed(write);

@@ -37,6 +37,7 @@
 
 pub mod curriculum;
 pub mod host;
+pub mod indexing;
 pub mod knowledge;
 pub mod material;
 pub mod model;
@@ -53,14 +54,13 @@ pub use knowledge::{
     AnchorKind, AnchorState, KbAnchor, KbAnchorTarget, KbOutline, KbSource, KnowledgeBase,
     OutlineNode, OutlineRow, Reference,
 };
-pub use material::{
-    JobOutcome, MaterialEffects, MaterialEvent, MaterialJob, MaterialState, RowStage, step as step_material,
-};
+pub use indexing::{Failure, IndexEffects, IndexEvent, IndexState};
+pub use material::{MaterialEffects, MaterialEvent, MaterialState, step as step_material};
 pub use model::{
     LessonData, Misconception, SkillNode, SkillRow, TrailEntry, TrailKind, TrailResult,
 };
 pub use sources::{
-    FileKind, SourceEntry, SourcesData, load as load_sources,
+    FileKind, RowStage, SourceEntry, SourcesData, load as load_sources,
 };
 pub use state::{Effects, FxKind, LessonEvent, LessonPanelState, LevelFx, Popover, Ready, step};
 pub use material::dispatch as dispatch_material;

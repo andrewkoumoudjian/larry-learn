@@ -162,11 +162,13 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let answer = match settled {
         Settled::Answered(answer) => answer,
         Settled::Cancelled => {
+            ctx.forget(&question_id);
             return Err(Error::new(format!(
                 "learn_ask: the learner dismissed question {question_id} unanswered. Do not re-ask it: ask what made it unclear, or move to something else and come back"
             )));
         }
         Settled::TimedOut => {
+            ctx.forget(&question_id);
             return Err(Error::new(format!(
                 "learn_ask: no answer to question {question_id} within {}s. The learner may be away: wait for them to write, or continue with something that needs no question",
                 timeout.unwrap_or(ctx.ask_timeout()).as_secs()
@@ -176,8 +178,11 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
 
     // The automatic result is the tutor's own commitment grading the choice; free answers need
     // learn_grade. A reveal is the learner pressing *Just tell me*: record `told` now so the spacing
-    // rule counts from it.
+    // rule counts from it. Reload the skill map AFTER blocking so concurrent writes are never
+    // clobbered by the pre-pose snapshot.
     let auto_result = question.auto_result(&answer);
+    ctx.record_auto_result(&question_id, auto_result);
+    let mut map = objective.skill_map().map_err(|e| Error::tool("learn_ask", e))?;
     let recorded = map.misses_in_a_row(&args.subskill);
     let misses = match auto_result {
         Some(larry_library::EvidenceResult::Pass) => 0,
@@ -185,7 +190,7 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         None => recorded,
     };
     if answer.revealed {
-        map.record_reveal(&question, Some(ctx.session_id()))
+        map.record_reveal(&question, ctx.non_empty_session_id())
             .map_err(|e| Error::tool("learn_ask", e))?;
         objective.save_skill_map(&map).map_err(|e| Error::tool("learn_ask", e))?;
     }

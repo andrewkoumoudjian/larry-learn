@@ -281,6 +281,8 @@ pub fn fingerprint(store: &Store) -> Result<String> {
 }
 
 /// `chunk_id` for anchors that point at a section rather than a chunk (kept explicit for clarity).
+///
+/// Ordinal 0: an anchor names no position within the section, so it is the section's first slot.
 pub fn anchor_key(source: &str, locator: &Locator, text: &str) -> String {
-    chunk::chunk_id(source, locator, text)
+    chunk::chunk_id(source, locator, text, 0)
 }

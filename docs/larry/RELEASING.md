@@ -44,10 +44,10 @@ reads correctly. A draft that is missing an optional platform only warns.
 
 | Platform | Artifacts | What it is |
 | --- | --- | --- |
-| linux x64 | `Larry-Learn-<version>-linux-x64.AppImage` | one file, `chmod +x` and run; carries the menu entry, icons and the bundled OpenCode CLI |
-| | `Larry-Learn-<version>-linux-x64.deb` | Debian/Ubuntu package, `apt install ./…deb`; installs `/usr/bin/larry-learn`, the desktop entry, hicolor icons and an AppArmor profile for the browser sandbox |
+| linux x64 | `Larry-Learn-<version>-linux-x64.AppImage` | one file, `chmod +x` and run; carries the menu entry and icons |
+| | `Larry-Learn-<version>-linux-x64.deb` | Debian/Ubuntu package, `apt install ./…deb`; installs `/usr/bin/larry-learn`, the desktop entry and hicolor icons |
 | | `Larry-Learn-<version>-linux-x64.rpm` | the same install as the `.deb` |
-| | `Larry-Learn-<version>-linux-x64.tar.gz` | portable: the binary, `icons/`, the `.desktop` file and the licences, unpacked anywhere; no menu entry and no bundled CLI |
+| | `Larry-Learn-<version>-linux-x64.tar.gz` | portable: the binary, `icons/`, the `.desktop` file and the licences, unpacked anywhere |
 | macos arm64 | `Larry-Learn-<version>-macos-arm64.dmg` | the `.app` beside a link to `/Applications` |
 | | `Larry-Learn-<version>-macos-arm64.zip` | the same `.app`, for a scripted install |
 | macos x64 | `…-macos-x64.dmg`, `…-macos-x64.zip` | the same, Intel; best effort (the leg may be skipped by GitHub) |

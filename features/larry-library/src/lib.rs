@@ -29,6 +29,7 @@ use opencode_ui::palette::Pal;
 use rune::{El, Icon, col};
 use rune_kit::{Button, ButtonVariant};
 
+mod agents;
 mod dashboard;
 mod dialog;
 mod home;
@@ -38,7 +39,7 @@ mod model;
 mod sections;
 mod tokens;
 
-pub use host::{Intent, LibraryHost};
+pub use host::{AgentRow, Intent, LibraryHost};
 pub use machine::{Dialog, Effect, Event, LibraryViewState, NewSubject, poll, step};
 pub use model::{
     Clock, LessonView, ObjectiveView, PlanStep, SessionView, Snapshot, SubjectView, SubskillView,
@@ -70,7 +71,13 @@ pub fn page<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2]) -> El {
     let scroller = opencode_ui::scroller::scroller("larry-page")
         .bar(opencode_ui::scroller::Bar::Native)
         .build::<H>(p, viewport, content);
-    tokens::page("larry-library", p, view[1])
+    col()
+        .key("larry-library")
+        .w_full()
+        .h_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .fill(p.bg_base)
         .child(scroller)
         .children(dialog::overlay(host, p, view))
 }

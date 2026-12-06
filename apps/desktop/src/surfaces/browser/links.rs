@@ -4,16 +4,16 @@
 //! plus the host-owned 500 ms guarded app-link review lifecycle (60 s expiring 128-bit CSPRNG
 //! token + live `fits()` full-visibility check).
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use std::time::Duration;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use browser_policy::{is_confirmed_app_scheme_url, is_strict_rfc3986_uri};
 use browser_policy::{
     AppSchemeAction, AppSchemeSource, classify_app_link, destination_origin, is_file_scheme,
     is_http_with_credentials,
 };
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::time::Instant;
 use rune::{PointerButton, Tx};
 
@@ -31,7 +31,7 @@ pub enum LinkSource {
 /// on the native 500 ms guarded review bar (`prompts/app_link.rs`), matching official
 /// `notice-actions.ts:16-50` (60 s expiring random token) and `refusal-bar.tsx:18-63` (`fits()`
 /// live full-visibility downgrade to Copy).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 #[derive(Clone, Debug)]
 pub struct AppLinkReview {
     /// 128-bit CSPRNG hex token (never exposed to plugins).
@@ -73,12 +73,12 @@ pub struct AppLinkReview {
     pub ttl_wake_scheduled: bool,
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const REVIEW_GUARD_MS: u64 = 500;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const REVIEW_TTL_SECS: u64 = 60;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn random_review_token() -> Option<String> {
     let mut bytes = [0u8; 16];
     getrandom::fill(&mut bytes).ok()?;
@@ -159,7 +159,7 @@ impl App {
             if browser_policy::preview::is_artifact_scheme(trimmed) {
                 return;
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if let Some((_, srv)) = self.preview_server_for(sid)
                 && browser_policy::preview::artifact_link(trimmed, &srv.base).is_some()
             {
@@ -208,13 +208,13 @@ impl App {
                 // Land the tab switch immediately when the side region is already open;
                 // fly open on SIDE_SPRING when it was closed (matching files/review/terminal).
                 self.show_pane_tab(tx, |s| {
-                    #[cfg(not(target_arch = "wasm32"))]
+                    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                     if agent {
                         s.open_new_agent_browser_tab_for_session(sid, trimmed, None, true);
                     } else {
                         s.open_new_browser_tab_for_session(sid, trimmed, None, true);
                     }
-                    #[cfg(target_arch = "wasm32")]
+                    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
                     {
                         let _ = agent;
                         s.open_new_browser_tab_for_session(sid, trimmed, None, true);
@@ -266,11 +266,11 @@ impl App {
     }
 
     fn browser_unsupported_for_links(&self) -> bool {
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         {
             true
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             self.browser_unsupported()
         }
@@ -282,12 +282,12 @@ impl App {
         href: &str,
         source: AppSchemeSource,
     ) -> bool {
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         {
             let _ = (sid, href, source);
             false
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             if classify_app_link(href, source).is_none() {
                 return false;
@@ -314,7 +314,7 @@ impl App {
         }
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn queue_browser_app_link_review_for_tab(
         &mut self,
         tab_id: u64,
@@ -382,7 +382,7 @@ impl App {
     }
 
     /// Drains page-origin `EngineMsg::AppLinkBlocked` notices and prunes/expires active reviews.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn poll_app_link_reviews(&mut self) -> bool {
         let mut changed = false;
         if self.workspace_panes.browser.host.has_app_links() {
@@ -400,7 +400,7 @@ impl App {
         changed
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn is_browser_tab_currently_selected_and_open(&self, tab_id: u64) -> bool {
         !self.plugins.window_blurred.get()
             && self.side_open()
@@ -411,7 +411,7 @@ impl App {
     /// Tears down any review whose tab closed, navigated, started loading, switched tabs,
     /// switched sessions, closed the side panel, or lost window focus, and downgrades any review
     /// whose 60 s token TTL expired (`notice-actions.ts:21-25`) to Copy-only.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn sync_app_link_reviews(&mut self) -> bool {
         if self.workspace_panes.browser.active_app_reviews.borrow().is_empty() {
             return false;
@@ -466,7 +466,7 @@ impl App {
 
     /// Tracks the drawn screen rect of an active review bar so the 500 ms activation timer starts
     /// ONLY once the bar is visible AND stationary in the focused window.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn observe_app_link_review_layout(&mut self, token: &str, rect: [f32; 4], tx: &mut Tx) {
         tx.live_only();
         if self.plugins.window_blurred.get() {
@@ -532,7 +532,7 @@ impl App {
     /// Records pointer-down (`Phase::Down`) on the Open/Copy or Dismiss button so the 500 ms
     /// activation guard is enforced when the press BEGINS (matching official `activation-delay.ts:13-53`),
     /// never allowing a press started before 500 ms and released after 500 ms to activate.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn note_app_link_pointer(
         &mut self,
         token: &str,
@@ -565,12 +565,12 @@ impl App {
     /// Re-evaluates `fits()` whenever the window viewport resizes while a review bar is active,
     /// so shrinking a window past the target box immediately downgrades Open to Copy.
     pub(crate) fn observe_app_link_window_rect(&mut self, win_rect: [f32; 4], tx: &mut Tx) -> bool {
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         {
             let _ = (win_rect, tx);
             false
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             let mut flipped = false;
             {
@@ -612,7 +612,7 @@ impl App {
 
     /// Live `fits()` viewport-box observation (`refusal-bar.tsx:18-61`), including window viewport
     /// clipping so a short or narrow window downgrades Open to Copy.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn observe_app_link_target_box(
         &mut self,
         token: &str,
@@ -624,12 +624,12 @@ impl App {
     }
 
     /// Live `fits()` full target-text observation (`refusal-bar.tsx:18-61`).
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn observe_app_link_target_text(&mut self, token: &str, rect: [f32; 4], tx: &mut Tx) {
         self.update_app_link_target_fit(token, None, None, Some([rect[2], rect[3]]), tx);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     fn update_app_link_target_fit(
         &mut self,
         token: &str,
@@ -688,7 +688,7 @@ impl App {
 
     /// Clears all active app-link reviews immediately (called on window blur).
     pub(crate) fn clear_app_link_reviews(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             if !self.workspace_panes.browser.active_app_reviews.borrow().is_empty() {
                 self.workspace_panes.browser.active_app_reviews.borrow_mut().clear();
@@ -699,7 +699,7 @@ impl App {
 
     /// Handles a native click/key activation (`El::on_press_tx`) on the review bar's Open/Copy
     /// button. Never reachable from hover, timers, signals, third-party plugins, or MCP tools.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn confirm_app_link_review(&mut self, token: &str, tx: &mut Tx) {
         self.sync_app_link_reviews();
         if self.plugins.window_blurred.get() {
@@ -752,7 +752,7 @@ impl App {
     }
 
     /// Handles a native click/key activation (`El::on_press_tx`) on the review bar's Dismiss button.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub(crate) fn dismiss_app_link_review(&mut self, token: &str, tx: &mut Tx) {
         self.sync_app_link_reviews();
         let by_keys = tx.by_keys();

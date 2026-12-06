@@ -18,7 +18,7 @@ use rune::{AppHandle, Tx, WindowHandle};
 #[cfg(not(target_arch = "wasm32"))]
 use rune_psychoscript::LogLevel;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub use host::{aux_live_scale, set_aux_focused_embed};
 pub use host::{AUX_HOST, aux_render_context, forward_requests, is_aux, parent_app};
 pub use machine::{AuxWindowEffect, AuxWindowEvent, AuxWindowPhase, OpenRequest};

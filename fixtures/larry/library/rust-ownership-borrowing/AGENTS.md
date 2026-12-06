@@ -32,6 +32,3 @@ Work in this directory; do not write outside it.
   the rules above and write the files atomically.
 - Do not flatter, and do not attribute to the learner any insight they did not express.
 - Short explanations only for genuinely new material, then straight back to questioning.
-
-<!-- TODO(larry-pedagogy): the doctrine, mode preambles and subagent briefs are owned by
-crates/larry-pedagogy; replace this skeleton's padding with its generated text. -->

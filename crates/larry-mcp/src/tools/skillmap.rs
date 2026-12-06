@@ -27,6 +27,20 @@ pub const INIT: Tool = Tool {
     read_only: false,
 };
 
+pub const PLACE: Tool = Tool {
+    name: "learn_skillmap_place",
+    title: "Place existing subskills",
+    description: "Set or adjust starting diagnostic levels (0-5) on subskills already in the skill \
+                  map before they receive non-diagnostic graded checks. Use this after running \
+                  diagnostic `learn_ask` probes on an initialized skill map (breaking the catch-22 \
+                  where `learn_ask` needs subskills to exist first). Once a subskill has a graded \
+                  non-diagnostic check, placement closes and only `learn_skillmap_update` can raise \
+                  it.",
+    schema: schema_place,
+    run: run_place,
+    read_only: false,
+};
+
 pub const UPDATE: Tool = Tool {
     name: "learn_skillmap_update",
     title: "Request a level raise",
@@ -57,6 +71,10 @@ pub const EVIDENCE: Tool = Tool {
 
 fn schema_init() -> Value {
     super::schema_of::<InitArgs>()
+}
+
+fn schema_place() -> Value {
+    super::schema_of::<PlaceArgs>()
 }
 
 fn schema_update() -> Value {
@@ -102,6 +120,26 @@ pub struct InitArgs {
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
+pub struct PlacementItem {
+    /// Existing subskill id.
+    subskill: String,
+    /// Starting diagnostic level: 0-5.
+    level: u8,
+    /// One-line summary of what the diagnostic showed.
+    #[serde(default)]
+    note: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct PlaceArgs {
+    /// Objective slug; defaults to the session's or the active objective.
+    #[serde(default)]
+    objective: Option<String>,
+    /// One or more subskills to place from the diagnostic.
+    placements: Vec<PlacementItem>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
 pub struct UpdateArgs {
     /// Objective slug; defaults to the session's or the active objective.
     #[serde(default)]
@@ -135,6 +173,9 @@ pub struct EvidenceArgs {
 impl Arguments for InitArgs {
     const TOOL: &'static str = "learn_skillmap_init";
 }
+impl Arguments for PlaceArgs {
+    const TOOL: &'static str = "learn_skillmap_place";
+}
 impl Arguments for UpdateArgs {
     const TOOL: &'static str = "learn_skillmap_update";
 }
@@ -148,7 +189,7 @@ fn run_init(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let mut map = objective.skill_map().map_err(|e| Error::tool("learn_skillmap_init", e))?;
     if !map.subskills.is_empty() {
         return Err(Error::new(format!(
-            "learn_skillmap_init: the skill map already has {} subskills ({}) — the diagnostic runs once; record checks with learn_grade and raise levels with learn_skillmap_update",
+            "learn_skillmap_init: the skill map already has {} subskills ({}) — use learn_skillmap_place to record diagnostic starting levels on ungraded subskills, or learn_grade + learn_skillmap_update to earn raises",
             map.subskills.len(),
             map.subskills.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")
         )));
@@ -191,7 +232,7 @@ fn run_init(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             .map_err(|e| Error::tool("learn_skillmap_init", e))?;
         // The library owns the rule: a start above 0 is a placement, it records the diagnostic that
         // backs it, and it is refused once the subskill has graded checks of its own.
-        map.place(&id, level, init.placement_note.as_deref(), Some(ctx.session_id()))
+        map.place(&id, level, init.placement_note.as_deref(), ctx.non_empty_session_id())
             .map_err(|e| Error::tool("learn_skillmap_init", e))?;
     }
 
@@ -216,12 +257,48 @@ fn run_init(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     })))
 }
 
+fn run_place(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
+    let args = PlaceArgs::parse(arguments)?;
+    if args.placements.is_empty() {
+        return Err(Error::new("learn_skillmap_place: `placements` must contain at least one subskill"));
+    }
+    let objective = ctx.objective(args.objective.as_deref())?;
+    let mut map = objective.skill_map().map_err(|e| Error::tool("learn_skillmap_place", e))?;
+    let mut placed = Vec::with_capacity(args.placements.len());
+    for item in &args.placements {
+        if item.level > 5 {
+            return Err(Error::new(format!(
+                "learn_skillmap_place: `level` for `{}` is 0-5 (was {})",
+                item.subskill, item.level
+            )));
+        }
+        let from = map.subskill(&item.subskill).map(|s| s.level).unwrap_or(0);
+        let outcome = map
+            .place(&item.subskill, item.level, item.note.as_deref(), ctx.non_empty_session_id())
+            .map_err(|e| Error::tool("learn_skillmap_place", e))?;
+        placed.push(json!({
+            "subskill": item.subskill,
+            "from": from,
+            "to": outcome.level,
+            "note": item.note,
+        }));
+    }
+    objective.save_skill_map(&map).map_err(|e| Error::tool("learn_skillmap_place", e))?;
+    let today = ctx.today();
+    Ok(Reply::json(json!({
+        "placed": placed,
+        "skill_map": skill_map_json(&map, &today),
+        "ascii": map.render_ascii(),
+        "next": "finish Diagnosing with learn_phase, then set the plan with learn_plan_set",
+    })))
+}
+
 fn run_update(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let args = UpdateArgs::parse(arguments)?;
     let objective = ctx.objective(args.objective.as_deref())?;
     let mut map = objective.skill_map().map_err(|e| Error::tool("learn_skillmap_update", e))?;
     // The library owns the rule: one step up, never lower, and only with evidence that earns it.
-    let change = match map.request_raise(&args.subskill, args.level, Some(ctx.session_id())) {
+    let change = match map.request_raise(&args.subskill, args.level, ctx.non_empty_session_id()) {
         Ok(change) => change,
         Err(Refusal::UnknownSubskill(refusal)) => {
             return Err(Error::new(format!(
@@ -283,7 +360,7 @@ fn run_evidence(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             let seq = map.next_seq();
             objective.save_skill_map(&map).map_err(|e| Error::tool("learn_evidence_add", e))?;
             let entry = map
-                .record_told(&args.subskill, reason, args.summary.trim(), Some(ctx.session_id()), seq)
+                .record_told(&args.subskill, reason, args.summary.trim(), ctx.non_empty_session_id(), seq)
                 .map_err(|e| Error::tool("learn_evidence_add", e))?;
             objective.save_skill_map(&map).map_err(|e| Error::tool("learn_evidence_add", e))?;
             Ok(Reply::json(json!({

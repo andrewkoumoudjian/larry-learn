@@ -23,13 +23,19 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
     // Native desktop never uses the touch composer dock (`packages/app/src/composer/editor/editor.tsx:121-124`).
     let touch = cfg!(target_arch = "wasm32") && session_view::style::touch_controls();
     let touch_server_ver = touch.then(|| (crate::servers::runtime::version(), crate::servers::health::version()));
+    let math_ver = rune_kit::math::version("composer-dock");
+    if (math_ver > 0 || s.composer_face_bare())
+        && let Some(math) = session_view::TimelineHost::math_client(s)
+    {
+        math.hold();
+    }
     let inputs = (
         (p.theme, p.generation, p.dark),
         opencode_i18n::locale().id(),
         session_view::style::dock_w().to_bits(),
         (touch, session_view::style::hover_none(), touch_server_ver),
         (s.narrow(), s.layout.narrow.sm()),
-        session_view::scroller::device_scale().to_bits(),
+        (session_view::scroller::device_scale().to_bits(), math_ver),
         crate::keymap::overrides::version(),
         crate::speech::listening(s),
         crate::plugin_host::composer_surfaces_version(s),
@@ -40,7 +46,7 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
         (session_ver, is_child),
         rune::Tracked::untracked(&s.composer),
     );
-    rune::region_with("composer-dock", inputs, || {
+    rune::region_with("composer-dock", inputs, || rune_kit::math::collect("composer-dock", || {
         // Child/subagent sessions hide the prompt composer, queue, and free-limit panel, showing
         // only any active question/permission dock (mb-2) above the quiet `SubagentBar`
         // (`packages/app/src/session/composer/session-composer-region.tsx:41,68-111`).
@@ -82,7 +88,7 @@ pub(super) fn composer_dock(s: &App, p: &Pal) -> El {
             .pb(crate::view::DOCK_SIDE)
             .children(queue)
             .child(body)
-    })
+    }))
 }
 
 /// The composer. A timeline image dragged onto it attaches, as a file from Finder does; the page
@@ -360,6 +366,15 @@ impl ComposerHost for App {
         let queued = matches!(&*self.route, Route::Session { id, .. } if self.inbox_for(id).is_some_and(|i| i.queued().next().is_some()));
         if self.kernel.slots.get(&crate::add_menu::ADD_MENU).shell() {
             t!("prompt.placeholder.shell", example = "git status")
+        } else if cfg!(feature = "larry") {
+            // `@` context and shell mode are the OpenCode server's: `/api/fs/find`, `/api/skill`
+            // and `POST …/shell` have no ACP answer (`docs/larry/BACKEND_SEAM.md` §3.3, §3.5), so
+            // Larry's hint names only the `/` commands it does serve.
+            if self.composer_busy() || queued {
+                t!("larry.composer.placeholder.followUp", slash = "/")
+            } else {
+                t!("larry.composer.placeholder", slash = "/")
+            }
         } else if self.composer_busy() || queued {
             t!("ui.promptInput.placeholder.followUp", slash = "/", at = "@")
         } else {
@@ -535,7 +550,7 @@ fn toolbar_items(s: &App, p: &Pal, scope: &str, queues: bool) -> Vec<El> {
     } else {
         model::capitalize(&model.variant)
     };
-    let agent = (s.settings.show_agent || s.subagent_page().is_some()).then(|| model::capitalize(&selected.agent));
+    let agent = (s.settings.show_agent || s.subagent_page().is_some()).then(|| crate::pickers::agent_label(s, &selected.agent));
     let model_name = s.composer_ext.pickers.composer_model_name(&model);
     let provider = s.composer_ext.pickers.provider_label(&model);
     // What the model's button measures to: the provider, its slash's 6 pt either side, the name.

@@ -45,7 +45,10 @@ fn open(s: &mut App, _: &mut Play<App>) {
     s.finish_stream();
     s.settings.show_agent = true;
     if s.fixture_run.variant == 1 {
-        for (kind, key) in [(Kind::Agent, "plan"), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
+        // Larry's picker offers its own seven modes and nothing else (`PickerHost::picker_agents`),
+        // so the pick shown here is one of those where the build has them.
+        let agent = if cfg!(feature = "larry") { "review" } else { "plan" };
+        for (kind, key) in [(Kind::Agent, agent), (Kind::Model, "openai:gpt-6-astra"), (Kind::Effort, "low")] {
             s.open_picker(kind);
             s.choose_picker(key);
         }

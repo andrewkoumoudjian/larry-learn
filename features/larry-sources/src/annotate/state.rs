@@ -109,7 +109,7 @@ impl Selection {
             quote: annotation.quote.clone(),
             prefix: annotation.prefix.clone(),
             suffix: annotation.suffix.clone(),
-            at: [0.0, 0.0],
+            at: anchor(annotation),
         }
     }
 
@@ -126,6 +126,21 @@ impl Selection {
             Some(note) => annotation.with_note(note),
             None => annotation,
         }
+    }
+}
+
+/// Where an existing annotation's mark is, as the corner the bar and the field float at.
+///
+/// A record stores boxes in PDF points and strokes in page fractions, neither of which is the pane's
+/// points, so the bar opens at the mark's own top-left and the view keeps it inside the pane
+/// (`super::view`). A Markdown record has neither: it opens at the pane's corner.
+fn anchor(annotation: &Annotation) -> [f32; 2] {
+    if let Some(bounds) = annotation.ink_bounds(0.0) {
+        return [bounds[0], bounds[1]];
+    }
+    match annotation.rects.first() {
+        Some(rect) => [rect[0].min(rect[2]), rect[1].min(rect[3])],
+        None => [0.0, 0.0],
     }
 }
 
@@ -151,6 +166,9 @@ pub enum SelectionState {
         kind: AnnotationKind,
         /// `Some` when an existing record is open.
         id: Option<String>,
+        /// The record as it was when the field opened, for one that already exists: a rewrite
+        /// keeps what a rewrite cannot change ([`keep`]).
+        origin: Option<Box<Annotation>>,
     },
     /// A write is in flight; the field shows it and takes no keys until [`Event::Saved`] lands.
     Saving {
@@ -160,6 +178,8 @@ pub enum SelectionState {
         kind: AnnotationKind,
         /// The id, when an existing record is being rewritten.
         id: Option<String>,
+        /// The record being rewritten, as it was: what a failed write reopens the field on.
+        origin: Option<Box<Annotation>>,
         /// Which write this is: a `Saved` for another attempt is ignored.
         attempt: Attempt,
     },
@@ -251,13 +271,14 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
                 selection: Selection::from_annotation(&annotation),
                 kind: annotation.kind,
                 id: Some(annotation.id.clone()),
+                origin: Some(annotation),
             };
             Effects::none()
         }
         Event::Highlight => {
             let Some(selection) = selected(state) else { return Effects::none() };
             let annotation = selection.annotation(AnnotationKind::Highlight, None);
-            start(state, seq, selection, AnnotationKind::Highlight, None, annotation)
+            start(state, seq, selection, AnnotationKind::Highlight, None, None, annotation)
         }
         Event::Note => {
             if let SelectionState::Selected { selection } = state {
@@ -265,6 +286,7 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
                     selection: selection.clone(),
                     kind: AnnotationKind::Note,
                     id: None,
+                    origin: None,
                 };
             }
             Effects::none()
@@ -283,7 +305,7 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
             _ => Effects::none(),
         },
         Event::Commit { note } => {
-            let Some((selection, kind, id)) = editing(state) else { return Effects::none() };
+            let Some(Open { selection, kind, id, origin }) = editing(state) else { return Effects::none() };
             let note = note.trim().to_owned();
             // A note with nothing in it is a highlight: the field's Save on a blank draft marks the
             // passage rather than storing an empty note.
@@ -293,23 +315,23 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
                 (_, false) => (kind, Some(note)),
             };
             let annotation = match &id {
-                Some(id) => selection.annotation(kind, note.as_deref()).with_id(id.clone()),
+                Some(id) => keep(selection.annotation(kind, note.as_deref()).with_id(id.clone()), origin.as_deref()),
                 None => selection.annotation(kind, note.as_deref()),
             };
-            start(state, seq, selection, kind, id, annotation)
+            start(state, seq, selection, kind, id, origin, annotation)
         }
         Event::Delete => {
-            let Some((selection, kind, Some(id))) = editing(state) else { return Effects::none() };
+            let Some(Open { selection, kind, id: Some(id), origin }) = editing(state) else { return Effects::none() };
             let attempt = seq.next();
-            *state = SelectionState::Saving { selection, kind, id: Some(id.clone()), attempt };
+            *state = SelectionState::Saving { selection, kind, id: Some(id.clone()), origin, attempt };
             Effects::one(Effect::Delete(id))
         }
         Event::Escape => {
             // A new note goes back to the selection it was made on (the bar returns); an existing
             // record simply closes, and so does a bar nobody used.
-            let back = editing(state).and_then(|(selection, ..)| match state {
-                SelectionState::Editing { id: None, .. } => Some(selection),
-                _ => None,
+            let back = editing(state).and_then(|open| match open.id {
+                None => Some(open.selection),
+                Some(_) => None,
             });
             *state = match back {
                 Some(selection) => SelectionState::Selected { selection },
@@ -318,14 +340,14 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
             Effects::none()
         }
         Event::Saved { attempt, ok } => match state {
-            SelectionState::Saving { selection, kind, id, attempt: flying } if *flying == attempt => {
-                let (selection, kind, id) = (selection.clone(), *kind, id.clone());
+            SelectionState::Saving { selection, kind, id, origin, attempt: flying } if *flying == attempt => {
+                let (selection, kind, id, origin) = (selection.clone(), *kind, id.clone(), origin.clone());
                 *state = if ok {
                     SelectionState::Idle
                 } else {
                     // The write did not land: the field reopens on what they wrote (the draft the
                     // host keeps is never cleared by a step), so nothing is lost.
-                    SelectionState::Editing { selection, kind, id }
+                    SelectionState::Editing { selection, kind, id, origin }
                 };
                 Effects::none()
             }
@@ -342,12 +364,40 @@ fn selected(state: &SelectionState) -> Option<Selection> {
     }
 }
 
-/// What an `Editing` state carries: the passage, the record's kind, and the id it rewrites.
-fn editing(state: &SelectionState) -> Option<(Selection, AnnotationKind, Option<String>)> {
+/// What an `Editing` state carries, copied out so the state can be written to: the passage, the
+/// record's kind, the id it rewrites, and the record itself as the field found it.
+struct Open {
+    selection: Selection,
+    kind: AnnotationKind,
+    id: Option<String>,
+    origin: Option<Box<Annotation>>,
+}
+
+fn editing(state: &SelectionState) -> Option<Open> {
     match state {
-        SelectionState::Editing { selection, kind, id } => Some((selection.clone(), *kind, id.clone())),
+        SelectionState::Editing { selection, kind, id, origin } => Some(Open {
+            selection: selection.clone(),
+            kind: *kind,
+            id: id.clone(),
+            origin: origin.clone(),
+        }),
         _ => None,
     }
+}
+
+/// A rewrite keeps what a rewrite cannot change: the stroke geometry of a drawing, whose word the
+/// mark is, the sitting and subskill it evidences, and when it was made. Only the kind, the words
+/// and the place are the field's to write (`LIBRARY_FORMAT.md` §13.1: an edit appends a newer record
+/// with the same id, and the newer record is the whole record).
+fn keep(mut rewrite: Annotation, origin: Option<&Annotation>) -> Annotation {
+    if let Some(origin) = origin {
+        rewrite.strokes = origin.strokes.clone();
+        rewrite.author = origin.author;
+        rewrite.session = origin.session.clone();
+        rewrite.subskill = origin.subskill.clone();
+        rewrite.created = origin.created.clone();
+    }
+    rewrite
 }
 
 /// The `Saving` arm of a write: the record goes out, the attempt is what a `Saved` must match.
@@ -357,9 +407,10 @@ fn start(
     selection: Selection,
     kind: AnnotationKind,
     id: Option<String>,
+    origin: Option<Box<Annotation>>,
     annotation: Annotation,
 ) -> Effects<Effect> {
     let attempt = seq.next();
-    *state = SelectionState::Saving { selection, kind, id, attempt };
+    *state = SelectionState::Saving { selection, kind, id, origin, attempt };
     Effects::one(Effect::Save(Box::new(annotation)))
 }

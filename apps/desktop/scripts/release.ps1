@@ -2,7 +2,9 @@
 # Cargo.toml's release profile) with the profile-guided optimisation profile of the target,
 # `apps/desktop/pgo/<target>.profdata`, when there is one. package.ps1 builds the app through this,
 # and so should any release build that times the app: without the profile it's 14-22 % slower per
-# frame (notes in apps/desktop/pgo/README.md).
+# frame (notes in apps/desktop/pgo/README.md). OPENCODE_RUNE_PGO_USE=0 builds without it, as
+# apps/desktop/scripts/build-app.sh does on macOS; the release workflow sets it, because the profile
+# the repository pins is stale.
 #
 #   pwsh apps/desktop/scripts/release.ps1 [-Target <triple>] [-Cargo <command>] [-Package <name>] [-Features <list>] [-StaleProfileOk]
 #
@@ -40,6 +42,11 @@ $root = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $hostTriple = ((rustc -vV | Select-String '^host: ').Line -replace '^host: ', '').Trim()
 $triple = if ($Target) { $Target } else { $hostTriple }
 $profdata = Join-Path $root "apps/desktop/pgo/$triple.profdata"
+# OPENCODE_RUNE_PGO_USE=0 builds without the profile, as apps/desktop/scripts/build-app.sh does on
+# macOS: the release workflow sets it, because the profile the repository pins is stale (the stale
+# check below says how), so what it buys is a quarter of its speed-up.
+$useProfile = $env:OPENCODE_RUNE_PGO_USE -ne '0'
+$profiled = $useProfile -and (Test-Path $profdata)
 $name = 'CARGO_TARGET_' + ($triple.ToUpperInvariant() -replace '[-.]', '_') + '_RUSTFLAGS'
 $before = [Environment]::GetEnvironmentVariable($name)
 # Only a target that has a profile is instrumented (Windows ARM64 has none and stays as it is).
@@ -47,7 +54,7 @@ $instrument = ($env:OPENCODE_RUNE_PGO_GENERATE -eq '1' -or $env:GITHUB_HEAD_REF 
 $symbols = $env:OPENCODE_RUNE_SYMBOLS -eq '1' -or $env:GITHUB_HEAD_REF -match 'symbols'
 if ($instrument) {
     Write-Host "profile-guided: an instrumented build of $triple for a training run (not for use)"
-} elseif (Test-Path $profdata) {
+} elseif ($profiled) {
     # Functions changed since the training run keep no counts and build as without a profile; LLVM
     # would warn once per such function.
     $stamp = Join-Path $root "apps/desktop/pgo/$triple.txt"
@@ -81,11 +88,12 @@ if ($instrument) {
         }
     }
 } else {
-    Write-Host "no profile for ${triple}: building without profile-guided optimisation"
+    $hint = if ($useProfile) { '' } else { ' (OPENCODE_RUNE_PGO_USE=0)' }
+    Write-Host "no profile for ${triple}: building without profile-guided optimisation$hint"
 }
 try {
     $flags = @(
-        if ($instrument) { '-Cprofile-generate=target/pgo-raw' } elseif (Test-Path $profdata) { "-Cprofile-use=$profdata"; '-Cllvm-args=-no-pgo-warn-mismatch' }
+        if ($instrument) { '-Cprofile-generate=target/pgo-raw' } elseif ($profiled) { "-Cprofile-use=$profdata"; '-Cllvm-args=-no-pgo-warn-mismatch' }
         # After cargo's own flags, so these win over the release profile's "no debug info".
         if ($symbols) { '-Cdebuginfo=line-tables-only'; '-Cstrip=none' }
     )

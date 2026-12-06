@@ -82,6 +82,10 @@ exclude = ["apps/browser-engine", "apps/office-engine", "crates/office-preview"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
+# Larry Learn's own repository. Crates shared with upstream leave these unset: they are published
+# as part of `anomalyco/opencode-rune`, and only the app and `crates/larry-*` inherit them.
+repository = "https://github.com/andrewkoumoudjian/larry-learn"
+homepage = "https://github.com/andrewkoumoudjian/larry-learn"
 
 [workspace.dependencies]
 # Rune's default features less two the app doesn't use: `embedded-fonts` (the app registers its own

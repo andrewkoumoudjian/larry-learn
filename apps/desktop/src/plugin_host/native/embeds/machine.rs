@@ -34,6 +34,7 @@ impl EmbedTarget {
         }
     }
 
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     pub fn inline_html(&self) -> Option<&str> {
         match self {
             Self::Url(_) => None,
@@ -126,7 +127,7 @@ impl EmbedPhase {
         }
     }
 
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     pub fn pending_html(&self) -> Option<(u64, &str)> {
         match self {
             Self::Loading { tab_id, pending_html: Some(html), html_injected: false, .. } => {
@@ -137,7 +138,7 @@ impl EmbedPhase {
     }
 
     /// Fast read-only equality check against an engine tab snapshot to avoid per-poll clones.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub fn matches_engine(
         &self,
         url: &str,
@@ -225,13 +226,13 @@ pub enum EmbedEvent {
     Reload,
     Back,
     Forward,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     HtmlInjectionDispatched,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     HtmlInjected,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     HtmlInjectFailed(String),
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     EngineSync {
         url: String,
         title: String,
@@ -241,7 +242,7 @@ pub enum EmbedEvent {
         error: Option<String>,
     },
     Close,
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     EngineClosed,
 }
 
@@ -684,14 +685,14 @@ pub struct EmbedEntry {
     pub background_color: Option<opencode_plugin_spec::ColorSpec>,
     pub injected_css: BTreeMap<String, String>,
     pub pending_messages: Vec<String>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub synced_ready: bool,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub next_msg_poll: Option<Instant>,
 }
 
 /// One in-flight `Embeds:EvalAsync`, `CaptureAsync`, HTML injection, or message-drain CDP request.
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
 pub struct PendingEmbedCdp {
     pub embed_id: String,
     pub tab_id: u64,
@@ -699,7 +700,7 @@ pub struct PendingEmbedCdp {
     pub kind: PendingEmbedCdpKind,
 }
 
-#[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+#[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
 pub enum PendingEmbedCdpKind {
     Eval(Completer),
     HtmlInject,
@@ -711,7 +712,7 @@ pub enum PendingEmbedCdpKind {
 pub type InboundEmbedMessage = (Rc<str>, Option<u64>, String, Data);
 
 /// Explicit timer-arming state for embed CDP/bridge poll deadlines so each deadline is scheduled once.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum EmbedWake {
     #[default]
@@ -719,7 +720,7 @@ pub enum EmbedWake {
     Armed(Instant),
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 impl EmbedWake {
     pub fn step(&mut self, now: Instant, want: Option<Instant>) -> Option<std::time::Duration> {
         match (*self, want) {
@@ -757,7 +758,7 @@ pub struct PluginEmbeds {
     /// Embed tab that most recently received a click in this window (for IME without clobbering
     /// `BrowserHost::focused_tab`).
     pub focused_embed_tab: Option<u64>,
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     pub poll_wake: Cell<EmbedWake>,
 }
 
@@ -773,6 +774,7 @@ impl PluginEmbeds {
         format!("css-{next}")
     }
 
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     pub fn is_embed_tab(&self, tab_id: u64) -> bool {
         self.tab_to_embed.contains_key(&tab_id)
     }

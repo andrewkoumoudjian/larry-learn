@@ -4,5 +4,11 @@
 <dict>
   <key>com.apple.security.device.audio-input</key>
   <true/>
+  <!-- Larry's knowledge base renders pages with PDFium, which is downloaded at run time and loaded
+       with dlopen (crates/larry-kb/src/pdfium.rs, libpdfium.dylib): under the Hardened Runtime that
+       library carries no signature from this Developer ID, so without this the dyld load fails and
+       a signed build crashes where an ad-hoc one works. -->
+  <key>com.apple.security.cs.disable-library-validation</key>
+  <true/>
 </dict>
 </plist>

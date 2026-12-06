@@ -151,16 +151,18 @@ pub fn dispatch<H: SourcesHost + ?Sized>(host: &mut H, tab: &str, event: ViewerE
     let mut effects = step(host.viewer_mut(tab), event);
     if let Some(target) = effects.load.clone() {
         let loaded = host.load(&target);
-        // A text source is not rendered here at all: it opens where it already reads well.
+        // A text source is not rendered here at all: it opens where it already reads well. It still
+        // has to be *opened* — the effects are run below, on the one way out of here, so the files
+        // viewer actually takes the reader to it.
         if let Ok(doc) = &loaded
             && doc.kind == SourceKind::Text
         {
             effects.open_in_files = Some((doc.id.clone(), doc.target.section.clone()));
             effects.render = None;
             *host.viewer_mut(tab) = ViewerState::Closed;
-            return effects;
+        } else {
+            effects = step(host.viewer_mut(tab), ViewerEvent::Loaded(loaded));
         }
-        effects = step(host.viewer_mut(tab), ViewerEvent::Loaded(loaded));
     }
     if let Some(page) = effects.render {
         host.render(tab, page);

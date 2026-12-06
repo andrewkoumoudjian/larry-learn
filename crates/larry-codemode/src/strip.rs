@@ -123,6 +123,10 @@ impl Eraser<'_> {
 }
 
 impl<'a> Visit<'a> for Eraser<'_> {
+    /// A declaration that exists only for TypeScript — a type alias, an interface, an enum, a
+    /// namespace, a `declare`d module, an import-equals — is blanked whole, so nothing of it reaches
+    /// the VM and every line after it keeps its number. The subtree is not walked: what it holds is
+    /// types, and blanking a child inside an already-blanked span would change nothing.
     fn visit_declaration(&mut self, it: &Declaration<'a>) {
         match it {
             Declaration::TSTypeAliasDeclaration(_)
@@ -131,7 +135,9 @@ impl<'a> Visit<'a> for Eraser<'_> {
             | Declaration::TSNamespaceDeclaration(_)
             | Declaration::TSGlobalDeclaration(_)
             | Declaration::TSExternalModuleDeclaration(_)
-            | Declaration::TSImportEqualsDeclaration(_) => {}
+            | Declaration::TSImportEqualsDeclaration(_) => {
+                self.erase(it.span());
+            }
             Declaration::VariableDeclaration(decl) => {
                 if decl.declare {
                     self.erase(decl.span);

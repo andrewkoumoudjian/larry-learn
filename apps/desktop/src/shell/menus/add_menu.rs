@@ -32,6 +32,15 @@ pub enum Item {
 impl Item {
     pub const ALL: [Item; 4] = [Item::Attach, Item::Commands, Item::Context, Item::Shell];
 
+    /// The rows the menu draws and the arrow keys step through. `@` context searches
+    /// `/api/fs/find` and `/api/skill`, and shell mode sends `POST /api/session/{id}/shell`, which
+    /// an ACP agent does not serve (`docs/larry/BACKEND_SEAM.md` §3.5): Larry's menu offers the two
+    /// rows that work rather than two that answer nothing.
+    #[cfg(feature = "larry")]
+    pub const DRAWN: [Item; 2] = [Item::Attach, Item::Commands];
+    #[cfg(not(feature = "larry"))]
+    pub const DRAWN: [Item; 4] = Item::ALL;
+
     fn key(self) -> &'static str {
         match self {
             Item::Attach => "attach",
@@ -105,9 +114,9 @@ pub fn step_menu(menu: &mut Menu, event: MenuEvent) -> Option<MenuEffect> {
             None
         }
         (Menu::Open { active, keyboard }, MenuEvent::Step(d)) => {
-            let n = Item::ALL.len() as i64;
-            let at = active.and_then(|i| Item::ALL.iter().position(|x| *x == i)).map_or(if d > 0 { -1 } else { 0 }, |p| p as i64);
-            *menu = Menu::Open { active: Some(Item::ALL[(at + d).rem_euclid(n) as usize]), keyboard };
+            let n = Item::DRAWN.len() as i64;
+            let at = active.and_then(|i| Item::DRAWN.iter().position(|x| *x == i)).map_or(if d > 0 { -1 } else { 0 }, |p| p as i64);
+            *menu = Menu::Open { active: Some(Item::DRAWN[(at + d).rem_euclid(n) as usize]), keyboard };
             None
         }
         (Menu::Open { keyboard, .. }, MenuEvent::Closed(why)) => {
@@ -241,7 +250,9 @@ impl App {
 
     /// The draft became exactly `!`: prompt mode switches to shell (`inputChanged`).
     pub fn composer_typed(&mut self) -> bool {
-        let bang = self.composer.text == "!" && self.composer.preedit().is_none();
+        // Larry: `POST /api/session/{id}/shell` is not an ACP method (`docs/larry/BACKEND_SEAM.md`
+        // §3.5), so the `!` prefix never puts the composer in a mode nothing can send.
+        let bang = !cfg!(feature = "larry") && self.composer.text == "!" && self.composer.preedit().is_none();
         self.composer_mode(Event::Input { bang })
     }
 
@@ -464,7 +475,7 @@ pub fn menu(s: &App, p: &Pal) -> Option<[El; 2]> {
         // What it holds comes in with it, not on fades of its own.
         .instant_changes()
         .on_press(|_: &mut App| {});
-    for item in Item::ALL {
+    for item in Item::DRAWN {
         if item == Item::Commands {
             // `menu-v2-separator`: edge to edge, through the menu's 2 pt inset.
             menu = menu.child(el().key("add-separator").h(1.0).mt(2.0).mb(2.0).ml(-2.0).mr(-2.0).fill(p.border_muted));

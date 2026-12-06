@@ -49,7 +49,7 @@ struct Entry {
     bind: Bind,
     phase: Phase,
     /// Whether a focused embedded browser page yields this shortcut to the app shell.
-    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    #[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
     claims_from_browser: bool,
     target: Target,
 }
@@ -255,7 +255,7 @@ pub(crate) fn run_global(s: &mut App, ev: &KeyEvent, tx: &mut Tx) -> bool {
 
 /// Whether `ev` is a window-wide shortcut that a focused browser page yields to the shell
 /// (every `Phase::AfterPlugins` entry in [`TABLE`] except in-page zoom).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn claims_from_browser(ev: &KeyEvent) -> bool {
     TABLE
         .iter()

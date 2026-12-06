@@ -26,6 +26,7 @@ pub fn mark_pasted(plugin: &str, index: usize) {
     });
 }
 
+#[cfg_attr(any(target_arch = "wasm32", not(feature = "browser")), allow(dead_code))]
 pub fn take_pasted(plugin: &str, index: usize) -> bool {
     PASTED.with(|p| p.borrow_mut().remove(&(plugin.to_owned(), index)))
 }

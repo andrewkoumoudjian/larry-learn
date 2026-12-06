@@ -101,9 +101,9 @@ pub fn build() -> Kernel<App> {
     b.with_feature(&crate::surfaces::office::OfficeFeature);
     #[cfg(not(target_arch = "wasm32"))]
     b.with_feature(&crate::surfaces::updater::UpdaterFeature);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     b.with_feature(&crate::surfaces::browser::BrowserFeature);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     b.with_feature(&crate::surfaces::browser::BrowserRpcFeature);
     b.with_feature(&crate::line_comments::AnnotationsFeature);
     b.with_feature(&crate::attachments::ComposerInputFeature);
@@ -551,17 +551,17 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
 
     // ── Phase 3: React ───────────────────────────────────────────────────────────────────────────
     // Precaution: `browser.poll` fires `Browser.Picked` into plugins; run after review/files/terminal.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     b.schedule(stage::REACT_PANELS, "browser.poll", |s, _, tx| {
         crate::plugin_host::native::browser::poll(s, tx)
     })
     .after_all(&["review.poll", "files.poll", "terminal.poll"]);
     // Known: `plugin_watched_stamp` hashes `review::REVIEW` and `workspace_panes.browser` and `browser.poll`
     // completes CDP promises / fires `Browser.Picked` before plugin VMs poll.
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     b.schedule(stage::REACT_PANELS, "plugin_host.poll", |s, _, tx| s.poll_plugins(tx))
         .after("browser.poll");
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     b.schedule(stage::REACT_PANELS, "plugin_host.poll", |s, _, tx| s.poll_plugins(tx))
         .after_all(&["review.poll", "files.poll", "terminal.poll"]);
     // Precaution: `plugin_host.poll` and `workspace_tools.rune_mcp` (`tools::execute`) can mutate
@@ -640,7 +640,8 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
         // name can't tell windows apart.
         #[cfg(not(target_arch = "wasm32"))]
         if !*s.kernel.slots.untracked(&crate::app::FRAMED) && s.window.id.is_empty() {
-            *s.kernel.slots.get_mut(&crate::app::FRAMED) = rune_mac::remember_frame("OpenCodeRuneMain");
+            let autosave = if cfg!(feature = "larry") { "LarryLearnMain" } else { "OpenCodeRuneMain" };
+            *s.kernel.slots.get_mut(&crate::app::FRAMED) = rune_mac::remember_frame(autosave);
         }
         false
     })

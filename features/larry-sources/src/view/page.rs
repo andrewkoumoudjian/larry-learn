@@ -6,11 +6,13 @@
 //! surface (DESIGN.md §2). An overlay from the annotation surface draws weaker, so the citation
 //! still reads as the mark the reader came here for.
 
+use larry_library::annotations::Annotation;
 use opencode_ui::palette::Pal;
 use opencode_ui::scroller::{self, Bar};
 use opencode_ui::style::UI_SMALL;
-use rune::{Color, El, Pixels, SurfaceFit, col, el, text};
+use rune::{Color, El, Pixels, SurfaceFit, Tx, col, el, text};
 
+use crate::annotate::{AnnotateHost, Event};
 use crate::host::{Overlay, OverlayKind, SourceDoc, SourcesHost};
 use crate::view::{Reading, PAD};
 
@@ -58,13 +60,13 @@ pub fn column<H: SourcesHost + crate::annotate::AnnotateHost + 'static>(host: &H
         Some((width, height)) if width > 0 && height > 0 => {
             let tall = drawn * height as f32 / width as f32;
             boxed = boxed.h(tall).child(paper_el(paper.as_ref(), drawn, tall));
-            boxed = boxed.children(washes(page, highlight, &boxes, drawn, tall));
+            boxed = boxed.children(washes::<H>(host, &source.id, page, highlight, &boxes, drawn, tall));
             // The ink layer takes the drag while a tool draws, and the bar and the note field
-            // float over the passage they are about.
+            // float over the passage they are about, kept inside the page box they sit on.
             boxed = boxed
                 .child(crate::annotate::ink::ink_layer(host, p, &source.id, page, drawn, tall))
-                .children(crate::annotate::bar(host, p))
-                .children(crate::annotate::editor(host, p));
+                .children(crate::annotate::bar(host, p, [drawn, tall]))
+                .children(crate::annotate::editor(host, p, [drawn, tall]));
         }
         _ => {
             let tall = drawn * ASPECT;
@@ -110,13 +112,19 @@ fn paper_el(paper: Option<&Pixels>, wide: f32, tall: f32) -> El {
 }
 
 /// The cited chunk's boxes, then whatever the annotation surface knows, as absolute washes.
-fn washes(
+///
+/// A wash the learner (or the tutor) kept is a door to its record: pressing it opens the note field on
+/// the passage, so a highlight made in one sitting can be rewritten or deleted in the next.
+fn washes<H: SourcesHost + AnnotateHost + 'static>(
+    host: &H,
+    source: &str,
     page: u32,
     highlight: Option<&(u32, Vec<[f32; 4]>)>,
     boxes: &[Overlay],
     wide: f32,
     tall: f32,
 ) -> Vec<El> {
+    let points = host.page_points(source);
     let mut out = Vec::new();
     let cited: &[[f32; 4]] = match highlight {
         Some((on, rects)) if *on == page => rects,
@@ -125,9 +133,17 @@ fn washes(
     for (index, rect) in cited.iter().enumerate() {
         out.push(rect_el(format!("sources-cited-{index}"), rect, wide, tall, wash::cited()));
     }
+    // Every record on this page, in the order the overlays were drawn, so each wash can open the
+    // record it is.
+    let records: Vec<_> = host
+        .annotations()
+        .iter()
+        .filter(|annotation| annotation.page == Some(page) && same_source(&annotation.source, source))
+        .cloned()
+        .collect();
     for (index, overlay) in boxes.iter().filter(|overlay| overlay.page == page).enumerate() {
         for (slot, rect) in overlay.rects.iter().enumerate() {
-            out.push(rect_el(
+            let mark = rect_el(
                 format!("sources-overlay-{index}-{slot}"),
                 rect,
                 wide,
@@ -136,10 +152,47 @@ fn washes(
                     OverlayKind::Highlight => wash::marker(),
                     OverlayKind::Comment | OverlayKind::Note => wash::noted(),
                 },
-            ));
+            );
+            // A box belongs to the first record it covers exactly: the overlay carries no id, and a
+            // record's own boxes are the ones the viewer drew for it.
+            match records.iter().find(|annotation| covers(annotation, rect, points)).cloned() {
+                Some(annotation) => {
+                    let owned = annotation.clone();
+                    out.push(
+                        mark.role("button")
+                            .label(annotation.quote.clone())
+                            .help("Open its note")
+                            .on_press_tx(move |s: &mut H, _tx: &mut Tx| {
+                                s.post(Event::Open(Box::new(owned.clone())))
+                            }),
+                    );
+                }
+                None => out.push(mark),
+            }
         }
     }
     out
+}
+
+/// Whether `annotation` marks the box `rect`, a fraction of the page: the overlay's boxes were made
+/// from the record's own (PDF points, [`fraction`]'d), so a pressed wash finds the record it is.
+fn covers(annotation: &Annotation, rect: &[f32; 4], points: [f32; 2]) -> bool {
+    annotation.rects.iter().any(|stored| {
+        let box_ = crate::annotate::overlay::fraction(*stored, points);
+        (box_[0] - rect[0]).abs() < 0.002
+            && (box_[1] - rect[1]).abs() < 0.002
+            && (box_[2] - rect[2]).abs() < 0.002
+            && (box_[3] - rect[3]).abs() < 0.002
+    })
+}
+
+/// Whether two source ids name the same file, with or without a leading `sources/`.
+fn same_source(stored: &str, wanted: &str) -> bool {
+    fn key(source: &str) -> &str {
+        let source = source.trim().trim_start_matches('/');
+        source.strip_prefix("sources/").unwrap_or(source)
+    }
+    key(stored) == key(wanted)
 }
 
 /// One fraction-of-the-page box as an absolute wash inside the page box.

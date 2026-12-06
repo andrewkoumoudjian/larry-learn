@@ -199,7 +199,7 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         ));
     }
     let subject = ctx.subject()?;
-    let report = mode().run(subject.dir(), &args.script, DEFAULT_BUDGET);
+    let report = mode().run_in(subject.dir(), ctx.session_objective(), &args.script, DEFAULT_BUDGET);
     let mut body = report.to_json();
     if let Some(intent) = args.intent.as_deref().map(str::trim).filter(|line| !line.is_empty())
         && let Some(fields) = body.as_object_mut()

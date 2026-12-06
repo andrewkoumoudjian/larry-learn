@@ -261,11 +261,13 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
         let label = items.iter().map(|i| rune::text::measure(&i.label, &[], crate::style::UI, None).0).fold(0.0, f32::max);
         label + gap + pop::SLOT + MENU.pad_l + MENU.pad_r + 2.0 * MENU.inset
     };
+    let has_notes = kind == Kind::Agent && items.iter().any(|i| !i.note.is_empty());
     let width = match kind {
         Kind::Project => 240.0,
         // `fitMenuToOptions` (`packages/app/src/composer/editor/editor.tsx`, opencode#60026): the
-        // agent menu is as wide as its longest option, with 24 pt before the check.
-        Kind::Agent => hug(24.0),
+        // agent menu is as wide as its longest option, with 24 pt before the check. When modes
+        // carry one-line descriptions (Larry's seven modes), give them room to read cleanly.
+        Kind::Agent => hug(24.0).max(if has_notes { 360.0 } else { 0.0 }),
         // `min-width: 160px` (`packages/ui/src/navigation/menu/menu.css`), wider for a longer option.
         Kind::Effort | Kind::Speed | Kind::Model => hug(MENU.gap).max(160.0),
     };
@@ -293,6 +295,9 @@ pub fn picker<S: PickerHost>(s: &S, p: &Pal) -> El {
             o = o.role("menuitem").lead(icon(&ic::PLUS, 16.0).color(p.icon_muted)).trailing(crate::keycap::chord(p, crate::keymap::Bind::OpenProject.keycaps(), crate::keycap::Size::Md, tone).key("hint"));
         } else {
             o = o.slides();
+            if kind == Kind::Agent && !item.note.is_empty() {
+                o = o.after(text(item.note.clone()).font(crate::style::UI_SMALL).color(p.faint).shrink().truncate_fade());
+            }
             if kind == Kind::Project && let Some(lead) = s.picker_project_lead(p, &item.key, &item.label) {
                 o = o.lead(lead);
             }

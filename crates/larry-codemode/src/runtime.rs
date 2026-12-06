@@ -244,6 +244,18 @@ impl CodeMode {
 
     /// Runs `script` (TypeScript or JavaScript) against `subject_dir` and returns what it produced.
     pub fn run(&self, subject_dir: &Path, script: &str, budget: Budget) -> RunReport {
+        self.run_in(subject_dir, None, script, budget)
+    }
+
+    /// Runs `script` against `subject_dir`, defaulting unqualified objective lookups to
+    /// `objective` when the session is pinned to one.
+    pub fn run_in(
+        &self,
+        subject_dir: &Path,
+        objective: Option<&str>,
+        script: &str,
+        budget: Budget,
+    ) -> RunReport {
         let started = Instant::now();
         if let Err(refusal) = LarryHost::open(subject_dir) {
             return self.finish(
@@ -261,7 +273,8 @@ impl CodeMode {
                 false,
             );
         }
-        let host = LarryHost::with_kb(subject_dir, Arc::clone(&self.kb));
+        let host = LarryHost::with_kb(subject_dir, Arc::clone(&self.kb))
+            .with_objective(objective.map(str::to_owned));
         if script.len() > budget.source_bytes {
             return self.finish(
                 started,

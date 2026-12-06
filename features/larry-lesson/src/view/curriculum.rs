@@ -175,8 +175,13 @@ pub fn view<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     frame.child(body)
 }
 
-/// The subject's name, then the one weak line the course gives: the next exam and the week.
+/// The subject's name, then the one weak line the course gives: the next exam and the week, or —
+/// before a course is written — how much of the map there is.
 fn header(p: &Pal, data: Option<&CurriculumData>) -> El {
+    let title = data
+        .map(|data| data.title.trim())
+        .filter(|title| !title.is_empty())
+        .unwrap_or("Curriculum");
     let mut head = col()
         .key("curriculum-head")
         .w_full()
@@ -186,13 +191,16 @@ fn header(p: &Pal, data: Option<&CurriculumData>) -> El {
         .pb(6.0)
         .gap(4.0)
         .child(
-            text(data.map_or_else(|| "Curriculum".to_owned(), |data| data.title.clone()))
+            text(title.to_owned())
                 .key("curriculum-title")
                 .font(UI_MED)
                 .color(p.text)
                 .truncate(),
         );
-    if let Some(line) = data.and_then(course_line) {
+    let subtitle = data
+        .and_then(|data| course_line(data).or_else(|| map_line(data)))
+        .or_else(|| (title != "Curriculum").then(|| "Curriculum".to_owned()));
+    if let Some(line) = subtitle {
         head = head.child(
             text(line)
                 .key("curriculum-meta")
@@ -202,6 +210,22 @@ fn header(p: &Pal, data: Option<&CurriculumData>) -> El {
         );
     }
     head.child(rune::rule(0.5, p.border_muted))
+}
+
+/// `4 units · 3 objectives`, whichever parts the map has: the header's line when no course gives
+/// one, so the tab always says what it is showing.
+fn map_line(data: &CurriculumData) -> Option<String> {
+    let mut parts = Vec::new();
+    if !data.units.is_empty() {
+        parts.push(format!("{} units", data.units.len()));
+    }
+    let objectives = data.objectives.len();
+    match objectives {
+        0 => {}
+        1 => parts.push("1 objective".to_owned()),
+        n => parts.push(format!("{n} objectives")),
+    }
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 /// `Midterm 1 · 12 days left · 150 min a week`, whichever parts the course gives.
@@ -223,20 +247,35 @@ fn flow<H: LessonHost + 'static>(p: &Pal, state: &CurriculumState, data: &Curric
         content = content.child(chips::<H>(p, std::slice::from_ref(syllabus)));
     }
     if !data.units.is_empty() {
+        let secure = data
+            .units
+            .iter()
+            .filter(|unit| unit.status == UnitStatus::Secure)
+            .count();
         content = content
-            .child(section(p, "curriculum-units-head", "Units", None, SECTION_GAP))
+            .child(section(
+                p,
+                "curriculum-units-head",
+                "Units",
+                Some(format!("{secure} of {} secure", data.units.len())),
+                SECTION_GAP,
+            ))
             .child(units::<H>(p, data, panel));
     }
     if !data.objectives.is_empty() {
-        let count = (!data.units.is_empty()).then(|| {
-            format!(
-                "{} of {} secure",
-                data.units.iter().filter(|unit| unit.status == UnitStatus::Secure).count(),
-                data.units.len()
-            )
-        });
+        let total = data.objectives.len();
         content = content
-            .child(section(p, "curriculum-objectives-head", "Objectives", count, SECTION_GAP))
+            .child(section(
+                p,
+                "curriculum-objectives-head",
+                "Objectives",
+                Some(if total == 1 {
+                    "1 objective".to_owned()
+                } else {
+                    format!("{total} objectives")
+                }),
+                SECTION_GAP,
+            ))
             .child(objectives::<H>(p, state, data));
     }
     if !data.subject_markdown.trim().is_empty() {
@@ -310,7 +349,7 @@ fn unit_row<H: LessonHost + 'static>(p: &Pal, unit: &UnitRow, active: bool, pane
         );
     }
     line = line.child(level_meter::meter_compact(p, unit.level, unit.target));
-    let mut block = col().key("unit-block").w_full().gap(2.0).child(line);
+    let mut block = col().key(format!("unit-block-{}", unit.id)).w_full().gap(2.0).child(line);
     for (key, value) in [
         ("after", depends(&unit.depends_on)),
         ("outcome", Some(unit.learner_outcome.clone())),
@@ -367,7 +406,7 @@ fn objectives<H: LessonHost + 'static>(p: &Pal, state: &CurriculumState, data: &
 fn objective_row<H: LessonHost + 'static>(p: &Pal, entry: &ObjectiveEntry, id: &str, open: bool) -> El {
     let glyph = if open { &ic::CHEVRON_DOWN } else { &ic::CHEVRON_RIGHT };
     let press = id.to_owned();
-    let mut line = row()
+    let line = row()
         .key(format!("objective-{id}"))
         .role("button")
         .label(entry.title.clone())
@@ -394,17 +433,12 @@ fn objective_row<H: LessonHost + 'static>(p: &Pal, entry: &ObjectiveEntry, id: &
                 .shrink()
                 .min_w(0.0),
         );
-    if let Some(progress) = entry.progress().filter(|_| open) {
-        line = line.child(
-            text(progress)
-                .key("progress")
-                .font(UI_SMALL)
-                .color(p.faint)
-                .shrink_by(0.0),
-        );
-    }
+    let trailing = match entry.progress().filter(|_| open) {
+        Some(progress) => format!("{progress} · {}", entry.phase),
+        None => entry.phase.clone(),
+    };
     line.child(
-        text(entry.phase.clone())
+        text(trailing)
             .key("phase")
             .font(UI_SMALL)
             .color(p.faint)

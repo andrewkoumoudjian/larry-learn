@@ -70,6 +70,10 @@ pub(crate) struct Session {
     next_reasoning: usize,
     /// Tool calls announced this turn (an id is never reused across turns).
     tools: HashSet<String>,
+    /// Calls that are the agent's own housekeeping (Claude Code's `ToolSearch`, which loads the
+    /// schemas of the tools it is about to use), never shown: a learner reads "Used its tools" as
+    /// noise, and the preamble asks the tutor not to narrate tool mechanics either.
+    quiet: HashSet<String>,
     /// The plan's synthetic `todowrite` calls so far.
     todos: u64,
     /// The prompt the app sent, until the agent's echo of it has been matched (§7: Vibe echoes).
@@ -137,9 +141,19 @@ impl Translator {
         session.sent = Some(text.to_owned());
         session.echo.clear();
         session.tools.clear();
+        session.quiet.clear();
         session.replaying = false;
         let app = session.app.clone();
         vec![event::stamp(session, "session.execution.started", now, event::session_only(&app))]
+    }
+
+    /// Rolls back [`Self::prompted`] when `session/prompt` fails before reaching the agent.
+    pub fn abort_prompt(&mut self, acp: &str) {
+        if let Some(session) = self.sessions.get_mut(acp) {
+            session.turn = None;
+            session.sent = None;
+            session.echo.clear();
+        }
     }
 
     /// `session/load` replays the earlier transcript before the new turn: display comes from the
@@ -178,11 +192,31 @@ impl Translator {
                     text::text_chunk(session, chunk, now, true, &mut out);
                 }
             }
-            SessionUpdate::ToolCall(call) => tool::tool_call(session, call, now, &mut out),
-            SessionUpdate::ToolCallUpdate(update) => tool::tool_update(session, update, now, &mut out),
-            SessionUpdate::Plan(plan) => plan::apply(session, plan, now, &mut out),
-            SessionUpdate::PlanUpdate(update) => plan::apply_update(session, update, now, &mut out),
-            SessionUpdate::PlanRemoved(_) => plan::entries(session, Vec::new(), now, &mut out),
+            SessionUpdate::ToolCall(call) => {
+                if !session.replaying {
+                    tool::tool_call(session, call, now, &mut out);
+                }
+            }
+            SessionUpdate::ToolCallUpdate(update) => {
+                if !session.replaying {
+                    tool::tool_update(session, update, now, &mut out);
+                }
+            }
+            SessionUpdate::Plan(plan) => {
+                if !session.replaying {
+                    plan::apply(session, plan, now, &mut out);
+                }
+            }
+            SessionUpdate::PlanUpdate(update) => {
+                if !session.replaying {
+                    plan::apply_update(session, update, now, &mut out);
+                }
+            }
+            SessionUpdate::PlanRemoved(_) => {
+                if !session.replaying {
+                    plan::entries(session, Vec::new(), now, &mut out);
+                }
+            }
             SessionUpdate::AvailableCommandsUpdate(commands) => {
                 if view.set_commands(&commands.available_commands) {
                     let app = session.app.clone();
@@ -197,6 +231,8 @@ impl Translator {
                 if view.set_config_options(&options.config_options) {
                     let app = session.app.clone();
                     out.push(event::stamp(session, "config.updated", now, event::session_only(&app)));
+                    out.push(event::stamp(session, "model.updated", now, event::session_only(&app)));
+                    out.push(event::stamp(session, "provider.updated", now, event::session_only(&app)));
                     // Agent rows carry `model`, and the pickers refetch `/api/agent` on
                     // `agent.updated` (`apps/desktop/src/session/events/invalidate.rs:39`).
                     if view.model_current() != model {

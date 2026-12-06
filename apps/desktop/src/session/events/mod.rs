@@ -574,24 +574,24 @@ impl App {
             let loc = data["eventLocation"]["directory"].as_str();
             crate::settings::pages::extensions::on_plugin_updated(self);
             crate::settings::pages::project_extensions::on_updated(self, loc);
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             {
                 let active_server = crate::servers::runtime::active(self).clone();
                 crate::surfaces::browser::rpc::on_plugin_updated(self, &active_server);
             }
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if ty == opencode_kit::browser_rpc::CONTROL_EVENT {
             let active_server = crate::servers::runtime::active(self).clone();
             crate::surfaces::browser::rpc::on_control_event(self, &active_server, data);
             changed = true;
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if matches!(ty, "session.created" | "session.moved" | "session.deleted") && !sid.is_empty() {
             let active_server = crate::servers::runtime::active(self).clone();
             crate::surfaces::browser::rpc::on_session_lifecycle(self, &active_server, ty, &sid);
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if ty == "location.shutdown"
             && let Some(dir) = data["eventLocation"]["directory"].as_str().filter(|d| !d.is_empty())
         {

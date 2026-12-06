@@ -24,14 +24,23 @@ const NAV_FADE: rune::Anim = rune::Anim::new(rune::Curve::tween(0.12, rune::Easi
 /// `RootSettings`'s groups: client preferences, server pages, plugin pages and about.
 pub fn groups(s: &dyn SettingsHost) -> Vec<Vec<Page>> {
     let client = vec![Page::General, Page::Appearance, Page::Notifications, Page::Shortcuts];
-    let mut server = vec![Page::Providers, Page::Models, Page::Extensions, Page::Projects];
+    // Larry Learn: the pages that only an OpenCode server fills are not in the rail — Providers and
+    // Extensions describe the server's own agent and plugins, Projects lists the coding projects it
+    // was opened on, and Servers lists the servers themselves (docs/larry/PRUNE.md §0.3). The
+    // `Page` variants stay so a saved `?tab=providers` still parses (`pages/mod.rs`) and opens the
+    // page it names, and `label`/`glyph` keep a name for them.
+    let mut server = if cfg!(feature = "larry") {
+        vec![Page::Models]
+    } else {
+        vec![Page::Providers, Page::Models, Page::Extensions, Page::Projects]
+    };
     // Larry Learn: no worktrees page in the rail, and `search::index` walks these groups, so the
     // page leaves settings search with it (docs/larry/PRUNE.md §1 row 18, B22). The `Page::Worktrees`
     // variant stays so a saved `?tab=worktrees` still parses (`pages/mod.rs`) and opens General.
     if !cfg!(feature = "larry") {
         server.push(Page::Worktrees);
+        server.push(Page::Servers);
     }
-    server.push(Page::Servers);
     let mut plugins = Vec::new();
     let mut last = Vec::new();
     for p in s.plugin_pages() {

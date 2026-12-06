@@ -13,23 +13,25 @@ mod view;
 
 use std::cell::RefCell;
 use std::rc::Rc;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use std::time::Duration;
 
 use opencode_plugin_runtime::js::{
     Completer, Data, DirectArgs, HostCtx, JsError, JsResult, Val, arg_opt_decode, arg_str, arg_val,
     async_method, data_to_val, method, val_to_data,
 };
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::time::Instant;
 use rune::Tx;
 
 pub use machine::{EMBEDS, EmbedEffect, EmbedEntry, EmbedEvent, EmbedPhase, EmbedTarget};
 use machine::{MAX_EMBEDS_PER_PLUGIN, PendingEmbedCdpKind, validate_embed_url, validate_inline_html};
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use machine::PendingEmbedCdp;
 pub use bridge::take_messages;
-pub use poll::{active_mounted_tab_ids, changes, close_all, engine_version, has_any, is_embed_tab, on_engine_tab_closed, on_ime, poll, reap_plugin, version};
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+pub use poll::{active_mounted_tab_ids, is_embed_tab, on_engine_tab_closed};
+pub use poll::{changes, close_all, engine_version, has_any, on_ime, poll, reap_plugin, version};
 pub use view::view;
 use super::super::cx::{self, Dep, Request};
 use super::super::services::{lazy_signals, with_app};
@@ -37,7 +39,7 @@ use super::super::vm::Vmx;
 use super::{opt_str_val, vmx_of};
 use crate::App;
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 const EVAL_TIMEOUT: Duration = Duration::from_secs(10);
 const UNAVAILABLE_MSG: &str = "Embedded web surfaces are not available on this build.";
 
@@ -91,7 +93,7 @@ pub fn begin_surface_render() -> EmbedSurfaceGuard {
     EmbedSurfaceGuard { prev: Some(prev) }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub(super) fn note_embed_drawn(tab_id: u64) {
     RENDERING_EMBEDS.with(|slot| {
         if let Some(buf) = &mut *slot.borrow_mut()
@@ -119,12 +121,12 @@ pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
     let plugin = vmx.half.id.clone();
     method(ctx, obj, "Available", |_, _| {
         cx::read(Dep::EmbedEngine);
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         {
             let avail = with_app("Embeds.Available", |app| Ok(!app.browser_unsupported()))?;
             Ok(Val::bool(avail))
         }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         {
             Ok(Val::bool(false))
         }
@@ -319,7 +321,7 @@ fn create_in_app(
     if s.kernel.slots.get(&EMBEDS).count_live_for(&plugin_id) >= MAX_EMBEDS_PER_PLUGIN {
         return Err(format!("Plugin reached the maximum of {MAX_EMBEDS_PER_PLUGIN} active embeds."));
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         let embed_id = s.kernel.slots.get_mut(&EMBEDS).alloc_id();
         if s.browser_unsupported() {
@@ -397,7 +399,7 @@ fn create_in_app(
         s.sync_visible_browser_tabs();
         Ok(embed_id)
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (width, height);
         let embeds = s.kernel.slots.get_mut(&EMBEDS);
@@ -416,13 +418,13 @@ fn eval_async(ctx: &mut HostCtx<'_>, args: DirectArgs<'_>, done: Completer) -> J
     let embed_id = arg_str(ctx, args, 0)?;
     let js = arg_str(ctx, args, 1)?;
     let (plugin_id, _) = caller_identity(ctx)?;
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (embed_id, js, plugin_id);
         done.reject(UNAVAILABLE_MSG);
         Ok(())
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     with_app("Embeds.EvalAsync", |app| {
         defer_to_owner(app, move |s: &mut App, _: &mut Tx| {
             let tab_id = {
@@ -495,9 +497,9 @@ fn new_entry(
         background_color,
         injected_css,
         pending_messages: Vec::new(),
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         synced_ready: false,
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         next_msg_poll: None,
     }
 }
@@ -518,11 +520,11 @@ pub fn apply_action(app: &mut App, plugin: &Rc<str>, action: EmbedAction, tx: &m
                 entry.injected_css.insert(key.clone(), css.clone());
                 matches!(entry.phase, EmbedPhase::Ready { .. }).then(|| entry.phase.tab_id()).flatten()
             };
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if let Some(tab_id) = ready_tab {
                 bridge::dispatch_insert_css(app, tab_id, &key, &css);
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
             let _ = ready_tab;
             return;
         }
@@ -533,11 +535,11 @@ pub fn apply_action(app: &mut App, plugin: &Rc<str>, action: EmbedAction, tx: &m
                 entry.injected_css.remove(&key);
                 entry.phase.tab_id()
             };
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if let Some(tab_id) = tab_id {
                 bridge::dispatch_remove_css(app, tab_id, &key);
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
             let _ = tab_id;
             return;
         }
@@ -555,11 +557,11 @@ pub fn apply_action(app: &mut App, plugin: &Rc<str>, action: EmbedAction, tx: &m
                     None
                 }
             };
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if let Some(tab_id) = ready_tab {
                 bridge::dispatch_post_message(app, tab_id, &payload_json);
             }
-            #[cfg(target_arch = "wasm32")]
+            #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
             let _ = ready_tab;
             return;
         }
@@ -582,7 +584,7 @@ pub fn apply_action(app: &mut App, plugin: &Rc<str>, action: EmbedAction, tx: &m
             return;
         };
         let eff = machine::step(&mut entry.phase, event);
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if matches!(entry.phase, EmbedPhase::Loading { .. }) {
             entry.synced_ready = false;
         }
@@ -600,7 +602,7 @@ pub(super) fn run_effects(app: &mut App, embed_id: &str, effects: Vec<EmbedEffec
         match effect {
             EmbedEffect::NavigateTab { tab_id, url } => {
                 cancel_html_inject_for_tab(app, tab_id);
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 {
                     if app.use_mock_browser() {
                         app.workspace_panes.browser.host.set_mock_page(tab_id, &url, "");
@@ -614,25 +616,25 @@ pub(super) fn run_effects(app: &mut App, embed_id: &str, effects: Vec<EmbedEffec
                         app.workspace_panes.browser.host.navigate_with_policy(tab_id, &url, false);
                     }
                 }
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
                 let _ = (embed_id, tab_id, url);
             }
             EmbedEffect::ReloadTab(tab_id) => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 app.workspace_panes.browser.host.reload(tab_id);
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
                 let _ = tab_id;
             }
             EmbedEffect::BackTab(tab_id) => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 app.workspace_panes.browser.host.back(tab_id);
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
                 let _ = tab_id;
             }
             EmbedEffect::ForwardTab(tab_id) => {
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 app.workspace_panes.browser.host.forward(tab_id);
-                #[cfg(target_arch = "wasm32")]
+                #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
                 let _ = tab_id;
             }
             EmbedEffect::CloseTab(tab_id) => {
@@ -646,7 +648,7 @@ pub(super) fn run_effects(app: &mut App, embed_id: &str, effects: Vec<EmbedEffec
                     ids.retain(|&x| x != tab_id);
                     !ids.is_empty()
                 });
-                #[cfg(not(target_arch = "wasm32"))]
+                #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
                 {
                     if app.workspace_panes.browser.host.tab(tab_id).is_some() {
                         app.workspace_panes.browser.host.close_tab(tab_id);
@@ -665,7 +667,7 @@ pub(super) fn run_effects(app: &mut App, embed_id: &str, effects: Vec<EmbedEffec
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub(super) fn dispatch_html_injection(app: &mut App, embed_id: &str, tab_id: u64, html: &str) -> bool {
     if !app.workspace_panes.browser.host.has_live_sidecar() {
         return false;
@@ -738,11 +740,11 @@ pub(super) fn cancel_pending_for_tab(app: &mut App, tab_id: u64, reason: &str) {
             }
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     if cancelled_capture {
         app.sync_visible_browser_tabs();
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     let _ = cancelled_capture;
 }
 

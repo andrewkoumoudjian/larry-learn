@@ -70,7 +70,8 @@ pub struct SourceEntry {
     pub id: String,
     /// The learner-facing title: the book's own, or the file name without its extension.
     pub title: String,
-    /// Path relative to `<subject>/sources/`, which is what a `larry-src:` link carries.
+    /// Path relative to `<subject>/sources/` (or to the subject, for a syllabus at its root), which
+    /// is what a `larry-src:` link carries.
     pub path: String,
     /// What kind of file it is.
     pub kind: FileKind,
@@ -108,6 +109,32 @@ impl SourceEntry {
             chunk: None,
             page: Some(node.page),
             section: (!node.number.is_empty()).then(|| node.number.clone()),
+        }
+    }
+}
+
+/// What a row says in place of its kind and page count while something is happening to the file:
+/// a copy landing, the indexer reading it, or the one sentence after it gave up.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RowStage {
+    /// A press is being answered: the picker is open, or the files are being copied in.
+    Preparing,
+    /// The indexer is on it, with how far through it is (`42%`); empty before the first phase, for
+    /// a file waiting its turn in the pass, and for one another indexer holds (`learn_source_ingest`
+    /// reports to nobody here, so there is no figure to show).
+    Indexing(String),
+    /// It could not be read, and this is the line the row shows in the danger ink.
+    Failed(String),
+}
+
+impl RowStage {
+    /// The row's words, and whether they are the danger ink: `(Indexing… 42%, false)`.
+    pub fn words(&self) -> (String, bool) {
+        match self {
+            Self::Preparing => ("Adding…".to_owned(), false),
+            Self::Indexing(how) if how.is_empty() => ("Indexing…".to_owned(), false),
+            Self::Indexing(how) => (format!("Indexing… {how}"), false),
+            Self::Failed(message) => (message.clone(), true),
         }
     }
 }
@@ -189,11 +216,12 @@ fn index_outlines(index: &str) -> Vec<(String, Vec<OutlineRow>)> {
         let Some((_, rows)) = out.last_mut() else {
             continue;
         };
-        let trimmed = line.trim_start();
-        let Some(rest) = trimmed.strip_prefix('-') else {
+        // The level is the indent of the bullet, which is the whitespace *before* its `-`: the
+        // spaces after it are the writer's, not the nesting's (`larry_kb::layout::write_index`).
+        let indent = line.len() - line.trim_start().len();
+        let Some(rest) = line.trim_start().strip_prefix('-') else {
             continue;
         };
-        let indent = rest.len() - rest.trim_start().len();
         let Some(text) = rest.trim_start().strip_prefix('§') else {
             continue;
         };
@@ -212,18 +240,56 @@ fn index_outlines(index: &str) -> Vec<(String, Vec<OutlineRow>)> {
     out
 }
 
-/// Every file in `sources/`, with what the index knows about it.
+/// How deep a material may sit under `sources/`: a course folder's own shape (`unit/chapter/…`)
+/// rather than an arbitrarily long tree, which is also what keeps the walk finite.
+const MAX_DEPTH: u8 = 6;
+
+/// Every file under `sources/`, recursively, with what the index knows about it.
+///
+/// A learner who drops a course folder in keeps its shape (`unit/notes.md`), so the walk keeps it
+/// too: the paths are relative to `sources/` with `/` separators, which is what a `larry-src:` link
+/// carries. Hidden entries (`.index`, `.DS_Store`) are Larry's or the desktop's, never materials.
 fn files(sources: &Path, kb: Option<&KnowledgeBase>) -> Vec<SourceEntry> {
-    let Ok(entries) = std::fs::read_dir(sources) else {
-        return Vec::new();
-    };
-    entries
-        .filter_map(|entry| entry.ok())
-        .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()))
-        .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
-        .filter(|name| !name.starts_with('.') && !FURNITURE.contains(&name.as_str()))
-        .map(|name| entry_for(&name, kb))
+    let mut paths: Vec<String> = Vec::new();
+    walk(sources, sources, 0, &mut paths);
+    paths.sort_by_key(|path| path.to_lowercase());
+    paths
+        .into_iter()
+        .filter(|path| !is_furniture(path))
+        .map(|path| entry_for(&path, kb))
         .collect()
+}
+
+/// Every file under `dir`, relative to `sources`, hidden entries skipped.
+fn walk(sources: &Path, dir: &Path, depth: u8, out: &mut Vec<String>) {
+    if depth > MAX_DEPTH {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let mut names: Vec<String> = entries
+        .filter_map(|entry| entry.ok())
+        .filter_map(|entry| entry.file_name().to_str().map(str::to_owned))
+        .filter(|name| !name.starts_with('.'))
+        .collect();
+    names.sort();
+    for name in names {
+        let path = dir.join(&name);
+        if path.is_dir() {
+            walk(sources, &path, depth + 1, out);
+        } else if path.is_file()
+            && let Ok(rest) = path.strip_prefix(sources)
+        {
+            out.push(rest.to_string_lossy().replace('\\', "/"));
+        }
+    }
+}
+
+/// Whether a path is one of Larry's own files rather than a material: the catalog, the locator
+/// index, the index's anchors and the reader's annotations, all in `sources/`'s own root.
+fn is_furniture(path: &str) -> bool {
+    !path.contains('/') && FURNITURE.contains(&path)
 }
 
 /// A file of `sources/`, matched to its index entry by its path.
@@ -251,16 +317,17 @@ fn entry_for(name: &str, kb: Option<&KnowledgeBase>) -> SourceEntry {
 }
 
 /// The syllabus, when `subject.json`'s `course` names one that `sources/` does not already list.
+///
+/// Its path is what a chart's link carries: relative to `sources/` when it lives there, and
+/// relative to the subject otherwise — a syllabus kept at the subject's own root is `syllabus.pdf`,
+/// never `sources/syllabus.pdf`, which names a file that does not exist.
 fn syllabus(subject_dir: &Path, kb: Option<&KnowledgeBase>, listed: &[SourceEntry]) -> Option<SourceEntry> {
     let course = Subject::open(subject_dir).ok()?.course()?.clone();
     let path = course.syllabus_path(subject_dir)?;
     let name = path
         .strip_prefix(subject_dir.join("sources"))
+        .or_else(|_| path.strip_prefix(subject_dir))
         .map(|rest| rest.to_string_lossy().replace('\\', "/"))
-        .or_else(|_| {
-            path.strip_prefix(subject_dir)
-                .map(|rest| format!("sources/{}", rest.to_string_lossy().replace('\\', "/")))
-        })
         .unwrap_or_else(|_| path.to_string_lossy().replace('\\', "/"));
     if listed.iter().any(|entry| entry.path == name) {
         return None;

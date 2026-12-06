@@ -19,9 +19,29 @@ case "$(uname -s)" in
     ;;
   Darwin)
     # Simulator runtimes and old Xcodes dominate a macOS image; the build needs one Xcode's
-    # clang and the SDK.
+    # clang and the SDK. A `macos-15` image carries its Xcodes as `/Applications/Xcode*.app`
+    # (Xcode_16.4.app, Xcode_26.app, Xcode.app and so on), so every one of them but the active
+    # `xcode-select -p` is removed by name, not by the Xcode_1x pattern alone.
     rm -rf ~/Library/Developer/CoreSimulator/Caches ~/Library/Developer/Xcode/DerivedData 2>/dev/null || true
-    sudo rm -rf /Applications/Xcode_1[0-4]*.app /Library/Developer/CoreSimulator/Profiles/Runtimes 2>/dev/null || true
+    active=$(xcode-select -p 2>/dev/null || true)
+    active_app=""
+    case $active in
+      */Contents/Developer) active_app=${active%/Contents/Developer} ;;
+    esac
+    for xcode in /Applications/Xcode*.app; do
+      [ -d "$xcode" ] || continue
+      if [ -z "$active_app" ]; then
+        echo "free-disk: xcode-select -p names no Xcode ($active); keeping $xcode" >&2
+        continue
+      fi
+      if [ "$(cd "$xcode" && pwd -P)" = "$(cd "$active_app" && pwd -P)" ]; then
+        echo "free-disk: keeping $xcode (xcode-select -p)" >&2
+        continue
+      fi
+      echo "free-disk: removing $xcode" >&2
+      sudo rm -rf "$xcode" 2>/dev/null || true
+    done
+    sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes 2>/dev/null || true
     ;;
 esac
 

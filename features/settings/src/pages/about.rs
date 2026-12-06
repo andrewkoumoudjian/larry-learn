@@ -3,6 +3,11 @@
 //! published and illustrated, the site, the trademark, the typefaces, the third-party notices,
 //! the tagline, the MIT and globe marks and the copyright over Anomaly's brush mark, centred in
 //! a 560 pt column.
+//!
+//! A Larry Learn build shows its own ownership here, which AGPL-3.0 §5(d) asks of a distributed
+//! work: `copyright` and `ownership` name Andrew Koumoudjian, `AGPL-3.0-only` and the MIT-licensed
+//! OpenCode (Rune) fork this started from, the site line links this fork's repository, and the
+//! brush mark stays in the `!cfg!(feature = "larry")` branch.
 
 pub mod notices;
 
@@ -18,6 +23,23 @@ use crate::host::SettingsHost;
 
 /// `.settings-about-content`: 13 on 20 at 440, -0.04 tracking.
 const BODY: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+
+/// Who owns this build, for AGPL-3.0 §5(d): a distributed work has to carry its own copyright notice,
+/// and this fork's is not upstream's. A build of upstream keeps the string it ships with.
+fn copyright() -> &'static str {
+    if cfg!(feature = "larry") { "Copyright © 2026 Andrew Koumoudjian" } else { t!("settings.about.copyright") }
+}
+
+/// What the trademark line says: under Larry Learn it names the licence the app is distributed
+/// under and the MIT-licensed upstream it started from, because Anomaly's mark belongs to
+/// upstream's product, not to this one.
+fn ownership() -> &'static str {
+    if cfg!(feature = "larry") {
+        "Larry Learn is distributed under AGPL-3.0-only. OpenCode (Rune), by Anomaly, is the MIT-licensed upstream this app forked."
+    } else {
+        t!("settings.about.trademark")
+    }
+}
 
 /// `FALLBACK_OTHER_CONTRIBUTORS`, until GitHub answers.
 pub const FALLBACK_OTHERS: u32 = 935;
@@ -92,13 +114,18 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .on_press_tx(move |s: &mut H, tx: &mut Tx| copy_version(s, &copy, tx))
         .child(text(label).font(BODY).color(p.muted).group_color(p.text));
     let link_hover = LinkPaint::new().color(p.text).underline(p.text);
-    let site_words = t!("settings.about.website");
+    // The project's address: this fork's repository, or upstream's site for a build of upstream.
+    let (site_words, site_url) = if cfg!(feature = "larry") {
+        ("github.com/andrewkoumoudjian/larry-learn", "https://github.com/andrewkoumoudjian/larry-learn")
+    } else {
+        (t!("settings.about.website"), "https://opencode.ai")
+    };
     let site = text(site_words)
         .key("settings-about-site")
         .dir(rune::Direction::Ltr)
         .font(BODY)
         .color(p.faint)
-        .link(Link::new(0..site_words.len(), "https://opencode.ai").role("link").label(site_words).hover(link_hover))
+        .link(Link::new(0..site_words.len(), site_url).role("link").label(site_words).hover(link_hover))
         .on_link(|s: &mut H, url: &str, tx: &mut Tx| crate::open_external(s, url, tx));
     let notices_words = t!("settings.about.notices.title");
     let notices = text(notices_words)
@@ -126,8 +153,9 @@ fn build_about_page<H: SettingsHost + 'static>(p: &Pal, others: u32, version_but
     writer_links.push((others_label, "https://github.com/anomalyco/opencode/graphs/contributors".to_owned()));
     let illustrator_links: Vec<(String, String)> = ILLUSTRATORS.iter().map(|w| ((*w).to_owned(), profile(w))).collect();
     // Larry Learn's mark takes the upstream block wordmark's place under the version: it is the
-    // product's own identity on this page. The credits, the site, the legal mark and Anomaly's
-    // brush under the copyright stay — they are attribution, and this is a fork.
+    // product's own identity on this page. The credits stay — they are attribution, and this is a
+    // fork. The site, the copyright and the trademark line name this fork (`ownership`,
+    // `copyright` above); Anomaly's brush stays under the copyright of a build of upstream only.
     let mark = opencode_ui::larry_mark::mark(p, 560.0).key("settings-about-wordmark");
     let clipped = |key: &str, glyph: &'static Icon, w: f32, h: f32| el().key(key.to_owned()).size(w, h).clip_soft(0.0).child(icon(glyph, w));
     let content = col()
@@ -166,7 +194,7 @@ fn build_about_page<H: SettingsHost + 'static>(p: &Pal, others: u32, version_but
                 .items_center()
                 .gap(16.0)
                 .child(line("description", t!("settings.about.description"), false))
-                .child(line("trademark", t!("settings.about.trademark"), false))
+                .child(line("trademark", ownership(), false))
                 .child(line("typeset", t!("settings.about.typeset"), false))
                 .child(notices),
         )
@@ -178,8 +206,11 @@ fn build_about_page<H: SettingsHost + 'static>(p: &Pal, others: u32, version_but
                 .w_full()
                 .items_center()
                 .gap(12.0)
-                .child(line("copyright", t!("settings.about.copyright"), false))
-                .child(clipped("settings-about-anomaly-brush", &BRUSH, 126.72, 48.384)),
+                .child(line("copyright", copyright(), false))
+                // Anomaly's brush is upstream's mark: it stays under a build of upstream, and a Larry
+                // Learn build puts its own attribution there instead (the wordmark above already is
+                // its mark, so the block is the notice and nothing else).
+                .children((!cfg!(feature = "larry")).then(|| clipped("settings-about-anomaly-brush", &BRUSH, 126.72, 48.384))),
         );
     col().key("settings-about").w_full().px(24.0).items_center().child(content)
 }

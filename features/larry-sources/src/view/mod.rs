@@ -9,13 +9,16 @@ pub mod outline;
 pub mod page;
 pub mod toolbar;
 
+use larry_library::SourceTarget;
 use opencode_ui::palette::Pal;
-use opencode_ui::style::{UI, UI_SMALL};
-use rune::{El, col, row, rule, text};
+use opencode_ui::style::{UI, UI_MED, UI_SMALL};
+use opencode_ui::widgets;
+use rune::{El, Tx, col, row, rule, text};
+use rune_kit::ButtonVariant;
 
 use crate::annotate::AnnotateHost;
-use crate::host::{SourceDoc, SourceKind, SourcesHost};
-use crate::state::{Outline, ViewerState};
+use crate::host::{SourceDoc, SourceKind, SourcesHost, dispatch};
+use crate::state::{Outline, ViewerEvent, ViewerState};
 
 /// The panel's inset: the panel strip's own 12 (`features/panels/src/view/strip.rs`).
 pub const PAD: f32 = 12.0;
@@ -48,13 +51,14 @@ pub fn panel<H: SourcesHost + AnnotateHost + 'static>(host: &H, p: &Pal, tab: &s
         ViewerState::Loading { target } => (target.source.clone(), toolbar::bar::<H>(p, tab, 0, 0, 0.0, Outline::Hidden)),
         _ => (String::new(), toolbar::bar::<H>(p, tab, 0, 0, 0.0, Outline::Hidden)),
     };
+    let heading = if title.trim().is_empty() { "Source".to_owned() } else { title };
     let mut frame = col()
         .key("sources-panel")
         .w_full()
         .h_full()
         .min_h(0.0)
         .fill(p.bg_base)
-        .child(text(title).key("sources-title").w_full().px(PAD).pt(10.0).pb(2.0).font(UI).color(p.text).truncate())
+        .child(text(heading).key("sources-title").w_full().px(PAD).pt(12.0).pb(4.0).font(UI_MED).color(p.text).truncate())
         .child(bar)
         // Select · Highlight · Pen · Eraser, and the pen's inks: the page is the canvas.
         .child(row().key("sources-tools-row").w_full().px(PAD).pb(6.0).child(crate::annotate::ink::tools_bar(host, p)))
@@ -62,8 +66,10 @@ pub fn panel<H: SourcesHost + AnnotateHost + 'static>(host: &H, p: &Pal, tab: &s
     frame = match state {
         ViewerState::Closed => frame.child(note(p, "No source open")),
         ViewerState::Loading { target } => frame.child(note(p, format!("Opening {}…", target.source))),
-        ViewerState::Failed { message } => frame.child(failed(p, message)),
-        ViewerState::Ready { source, page, zoom, highlight, outline } => frame.child(body(
+        ViewerState::Failed { message, target } => {
+            frame.child(failed::<H>(p, tab, message, target.as_ref()))
+        }
+        ViewerState::Ready { source, page, zoom, highlight, outline, .. } => frame.child(body(
             host,
             p,
             tab,
@@ -111,9 +117,15 @@ fn note(p: &Pal, line: impl Into<String>) -> El {
         .child(text(line.into()).key("sources-note-line").font(UI_SMALL).color(p.faint))
 }
 
-/// What went wrong, in the ink the app uses when something failed.
-fn failed(p: &Pal, message: &str) -> El {
-    col()
+/// What went wrong, in the ink the app uses when something failed, and — when the place is still
+/// known — the one action that tries it again.
+fn failed<H: SourcesHost + AnnotateHost + 'static>(
+    p: &Pal,
+    tab: &str,
+    message: &str,
+    target: Option<&SourceTarget>,
+) -> El {
+    let mut block = col()
         .key("sources-failed")
         .w_full()
         .grow(1.0)
@@ -122,5 +134,24 @@ fn failed(p: &Pal, message: &str) -> El {
         .pt(16.0)
         .gap(4.0)
         .child(text("This source did not open").key("sources-failed-title").font(UI).color(p.text))
-        .child(text(message.to_owned()).key("sources-failed-line").font(UI_SMALL).color(p.danger))
+        .child(text(message.to_owned()).key("sources-failed-line").font(UI_SMALL).color(p.danger));
+    if let Some(target) = target {
+        let target = target.clone();
+        let tab = tab.to_owned();
+        block = block.child(
+            row()
+                .key("sources-failed-actions")
+                .w_full()
+                .mt(8.0)
+                .child(
+                    widgets::button("Try again", ButtonVariant::GhostMuted)
+                        .on_press_tx(move |s: &mut H, _tx: &mut Tx| {
+                            dispatch(s, &tab, ViewerEvent::Open(target.clone()));
+                        })
+                        .build(opencode_ui::palette::kit(p))
+                        .key("sources-retry"),
+                ),
+        );
+    }
+    block
 }

@@ -2,11 +2,11 @@
 
 /// The app's executable in the install root.
 pub const EXE: &str = "opencode-desktop.exe";
-/// Who Apps & features and the exe's version resource (CompanyName) say made the app: `OpenCode`,
-/// as OpenCode Desktop shows in both. A display name only; the signature the updater trusts is
-/// the certificate's (`updater::windows::EXPECTED_PUBLISHER` in the app).
-pub const PUBLISHER: &str = "OpenCode";
-pub const HOMEPAGE: &str = "https://opencode.ai";
+/// Who Apps & features and the exe's version resource (CompanyName) say made the app: `Larry Learn`,
+/// as Larry Learn shows in both. A display name only; the signature the updater trusts is the
+/// certificate's (`updater::windows::EXPECTED_PUBLISHER` in the app).
+pub const PUBLISHER: &str = "Larry Learn";
+pub const HOMEPAGE: &str = "https://github.com/andrewkoumoudjian/larry-learn";
 /// The scheme OpenCode Desktop registers. The install takes it too, so `opencode://open?project=…`
 /// opens the project here; OpenCode Desktop takes it back each time it starts.
 pub const OPENCODE_SCHEME: &str = "opencode";
@@ -26,14 +26,14 @@ pub fn side_by_side(channel: Option<&str>) -> Option<&'static str> {
     }
 }
 
-/// The name a build of `channel` shows when its title isn't set: `OpenCode (Rune)` for dev and
-/// local builds, with the channel after it for stable and beta, so their Start menu entries,
-/// install folders and Apps & features entries differ from dev's.
+/// The name a build of `channel` shows when its title isn't set: `Larry Learn` for dev and local
+/// builds, with the channel after it for stable and beta, so their Start menu entries, install
+/// folders and Apps & features entries differ from dev's.
 pub fn default_name(channel: Option<&str>) -> &'static str {
     match side_by_side(channel) {
-        Some("stable") => "OpenCode (Rune) Stable",
-        Some(_) => "OpenCode (Rune) Beta",
-        None => "OpenCode (Rune)",
+        Some("stable") => "Larry Learn Stable",
+        Some(_) => "Larry Learn Beta",
+        None => "Larry Learn",
     }
 }
 
@@ -112,7 +112,7 @@ impl Product {
         let h = (hash & !(0xf << 76) | (0x4 << 76)) & !(0x3 << 62) | (0x2 << 62);
         format!("{{{:08x}-{:04x}-{:04x}-{:04x}-{:012x}}}", h >> 96, (h >> 80) & 0xffff, (h >> 64) & 0xffff, (h >> 48) & 0xffff, h & 0xffff_ffff_ffff)
     }
-    /// The install folder's name: the name without parentheses (`OpenCode Rune`).
+    /// The install folder's name: the name without parentheses (`Larry Learn`, `Larry Learn Beta`).
     pub fn folder(&self) -> String {
         self.name.replace(['(', ')'], "").split_whitespace().collect::<Vec<_>>().join(" ")
     }

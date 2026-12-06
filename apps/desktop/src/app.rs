@@ -664,6 +664,10 @@ impl App {
     /// or the open session's or draft's project. On Home and in Settings that's Home's project,
     /// else the last used or the first the server lists, and with neither it does nothing.
     pub fn new_session(&mut self, tx: &mut Tx) {
+        #[cfg(feature = "larry")]
+        if crate::surfaces::larry::library::new_session_in_subject(self, tx) {
+            return;
+        }
         let home = self.settings_open() || self.route == Route::Home;
         if self.project_navigation() && home {
             return view::home::browse::start(self, tx);

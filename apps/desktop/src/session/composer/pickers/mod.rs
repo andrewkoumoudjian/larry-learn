@@ -26,6 +26,12 @@ impl PickerHost for App {
     fn picker_provider_mark(&self, p: &crate::palette::Pal, provider: &str) -> Option<rune::El> {
         Some(crate::widgets::provider_mark(provider, p.icon))
     }
+    /// Larry's seven modes are the picker's only agents, on a draft and in an open session alike:
+    /// a provider's `build`/`plan`/`write` — a catalog that names them, a pick kept by the opencode
+    /// path, a fixture's — never shows and never goes out as one (`servers::mode_agent`, §7).
+    fn picker_agents(&self) -> Option<Agents> {
+        modes::agents()
+    }
     fn picker_scope(&self) -> String {
         // Each draft tab has its own picks, as official's drafts do (`composer/persistence.tsx`,
         // `new-session/route.tsx`: a draft tab's own composer state and providers). Official
@@ -145,7 +151,11 @@ impl PickerHost for App {
     }
 
     fn picker_model_actions(&self) -> Vec<ModelAction> {
-        vec![ModelAction::Connect, ModelAction::Manage]
+        // Both are the OpenCode server's provider flows: `+` connects an integration and the
+        // sliders open Manage models over that same catalog. An ACP agent has no provider list to
+        // connect or manage (`docs/larry/BACKEND_SEAM.md` §3.3, `PRUNE.md` §5), so neither button
+        // is drawn rather than left dead.
+        if cfg!(feature = "larry") { Vec::new() } else { vec![ModelAction::Connect, ModelAction::Manage] }
     }
     fn picker_model_action(&mut self, action: ModelAction, tx: &mut Tx) {
         if action == ModelAction::Connect {
@@ -315,4 +325,17 @@ impl App {
 }
 
 pub(crate) mod saved;
+mod modes;
 mod stories;
+
+/// What the composer's agent button says for `id`: a Larry mode's own label ("Learn", "Design
+/// curriculum"), never the id's own "Design_curriculum"; every other agent is named by its row in
+/// the catalog, else by its id (`PickerCatalog::agent_label`).
+pub(crate) fn agent_label(s: &App, id: &str) -> String {
+    if cfg!(feature = "larry")
+        && let Some(label) = modes::label(id)
+    {
+        return label.to_owned();
+    }
+    s.composer_ext.pickers.catalog.agent_label(id)
+}

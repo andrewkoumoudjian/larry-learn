@@ -605,7 +605,7 @@ impl RestoreHost for App {
     }
 
     fn before_close(&mut self) {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         crate::surfaces::browser::rpc::release_start_waiters(self);
         self.tear_back();
         self.close_rune_mcp();

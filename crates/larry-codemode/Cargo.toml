@@ -1,10 +1,12 @@
 [package]
 name = "larry-codemode"
 version = "0.1.0"
+description = "Code mode for Larry's MCP server: one tool that runs a sandboxed script against the real library"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
-description = "Code mode for Larry's MCP server: one tool that runs a sandboxed script against the real library"
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 # The one gate: every rule code mode enforces is a call into this crate, so there is no second,

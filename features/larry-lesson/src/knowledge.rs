@@ -77,6 +77,9 @@ pub struct KbSource {
     pub path: String,
     /// Pages the index found (1 for Markdown and text).
     pub pages: u32,
+    /// The file's size when it was indexed, in bytes: a file of another size has changed since,
+    /// and the indexer reads it again (`crate::indexing`).
+    pub bytes: u64,
 }
 
 /// One place in a source (`larry_kb::Anchor`, minus the score and the quote).

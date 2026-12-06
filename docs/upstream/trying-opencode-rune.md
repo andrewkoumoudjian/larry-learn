@@ -1,10 +1,16 @@
 # Trying OpenCode (Rune)
 
+> **Archived, kept for reference.** This page is upstream's (`anomalyco/opencode-rune`): it
+> describes the `anoma.ly` release feed, its `dev` channel and its pull-request artifacts. Larry
+> Learn, the fork in this repository, publishes its own builds on GitHub Releases and ships no
+> update feed; for those, see [`../larry/RELEASING.md`](../larry/RELEASING.md) and
+> [`../larry/BUILDING.md`](../larry/BUILDING.md).
+
 **OpenCode (Rune)** is the native desktop client for macOS, Windows, and Linux (`apps/desktop`) built on Rune. You can keep the `dev` build installed for daily work and install pull-request builds side by side whenever you want to test a change.
 
 ## 1. Install the `dev` build
 
-1. Download the `dev` package for your platform (full target table in [docs/releasing.md](releasing.md)):
+1. Download the `dev` package for your platform (full target table in `docs/releasing.md` of upstream's repository):
    - **macOS (Apple Silicon):** [`OpenCode (Rune).dmg`](https://anoma.ly/release/opencode/desktop-rune/dev/macos-arm64-dmg) (drag **OpenCode (Rune).app** into `/Applications`).
    - **macOS (Intel):** [`OpenCode (Rune).dmg`](https://anoma.ly/release/opencode/desktop-rune/dev/macos-x64-dmg).
    - **Windows (x64 / arm64):** [x64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-x64-setup) · [arm64 setup](https://anoma.ly/release/opencode/desktop-rune/dev/windows-arm64-setup).

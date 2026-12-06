@@ -45,29 +45,31 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let objective = ctx.objective(args.objective.as_deref())?;
     let map = objective.skill_map().map_err(|e| Error::tool("learn_review_due", e))?;
     let today = ctx.today();
+    let now = larry_library::date::now_rfc3339();
     let within = args.within_days.unwrap_or(0).clamp(0, 365);
     let horizon = larry_library::date::add_days(&today, within)
         .ok_or_else(|| Error::new("learn_review_due: could not work out the horizon date"))?;
     let limit = args.limit.unwrap_or(10).max(1);
 
-    let mut due: Vec<&larry_library::Subskill> = map
-        .subskills
-        .iter()
-        .filter(|subskill| {
-            subskill
-                .next_review
-                .as_deref()
-                .is_some_and(|next| next <= horizon.as_str())
-        })
-        .collect();
-    due.sort_by(|a, b| a.next_review.cmp(&b.next_review));
+    let as_of = if within == 0 { now.as_str() } else { horizon.as_str() };
+    let due = map.due(as_of);
     let total = due.len();
     let entries: Vec<serde_json::Value> = due
         .into_iter()
         .take(limit)
         .map(|subskill| {
-            let next = subskill.next_review.clone().unwrap_or_default();
-            let overdue = larry_library::date::days_between(&next, &today).unwrap_or_default();
+            let next = subskill
+                .memory
+                .as_ref()
+                .and_then(|memory| memory.due_date())
+                .or_else(|| subskill.next_review.clone())
+                .unwrap_or_default();
+            let overdue = subskill
+                .memory
+                .as_ref()
+                .and_then(|memory| larry_library::memory::instant(&now).and_then(|secs| memory.overdue_days(secs)))
+                .or_else(|| larry_library::date::days_between(&next, &today))
+                .unwrap_or_default();
             json!({
                 "id": subskill.id,
                 "name": subskill.name,
@@ -88,7 +90,7 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         "message": if total == 0 {
             "nothing is due: teach the current plan node, or ask an unprompted recall question about an earlier subskill"
         } else {
-            "re-test these without warning; record each with learn_evidence_add kind review"
+            "re-test these unannounced with learn_ask (move: review) and grade each with learn_grade"
         },
         "mastered": map.is_mastered(),
     })))

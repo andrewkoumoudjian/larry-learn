@@ -84,6 +84,9 @@ pub struct SubjectView {
     pub sessions: Vec<SessionView>,
     /// The curriculum map's units.
     pub units: Vec<UnitView>,
+    /// The course folder the learner named, when they did: the notes, textbooks and past exams the
+    /// tutor surveys on the first session.
+    pub folder: Option<String>,
 }
 
 impl SubjectView {
@@ -140,6 +143,7 @@ impl SubjectView {
             objectives,
             sessions,
             units,
+            folder: subject.meta().materials.clone(),
         }
     }
 

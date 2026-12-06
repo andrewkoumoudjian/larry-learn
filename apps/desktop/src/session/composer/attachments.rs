@@ -216,7 +216,12 @@ impl Feature<App> for ComposerInputFeature {
                 .bind_id(Bind::Stop.id())
                 .when(|s| matches!(&*s.route, crate::Route::Session { id, .. } if s.busy(id))),
         );
-        // The composer's modes (`composer/model.ts:579-599`).
+        // The composer's modes (`composer/model.ts:579-599`). Larry keeps the way into shell mode
+        // out of the palette and off its key: a shell command is `POST /api/session/{id}/shell`,
+        // which an ACP agent does not serve (`docs/larry/BACKEND_SEAM.md` §3.5), so entering it
+        // would offer a mode nothing can send. The toggle stays registered (`shortcuts::TABLE`
+        // binds it, and `validate` holds every bound command to a registration), live under Larry
+        // only as the way back out of a draft parked in shell mode.
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "prompt.mode.toggle",
@@ -228,20 +233,22 @@ impl Feature<App> for ComposerInputFeature {
                 },
             )
             .bind_id(Bind::PromptModeToggle.id())
-            .when(App::has_composer),
+            .when(|s| s.has_composer() && (!cfg!(feature = "larry") || s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell())),
         );
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "prompt.mode.shell",
-                opencode_i18n::key!("command.prompt.mode.shell"),
-                crate::commands::order::PROMPT_MODE_SHELL,
-                |s, tx| {
-                    tx.instant();
-                    s.enter_shell(tx);
-                },
-            )
-            .when(|s| s.has_composer() && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell()),
-        );
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "prompt.mode.shell",
+                    opencode_i18n::key!("command.prompt.mode.shell"),
+                    crate::commands::order::PROMPT_MODE_SHELL,
+                    |s, tx| {
+                        tx.instant();
+                        s.enter_shell(tx);
+                    },
+                )
+                .when(|s| s.has_composer() && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell()),
+            );
+        }
         builder.add_command(
             CommandEntry::<App>::from_key(
                 "prompt.mode.normal",

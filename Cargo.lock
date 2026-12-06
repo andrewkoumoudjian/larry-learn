@@ -4439,6 +4439,7 @@ dependencies = [
  "hex-client",
  "image",
  "js-sys",
+ "larry-acp",
  "larry-backend",
  "larry-kb",
  "larry-library",

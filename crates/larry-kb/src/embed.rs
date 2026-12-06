@@ -87,13 +87,29 @@ impl Embedder {
 }
 
 /// Where a model lives inside the cache, downloading any missing file.
+///
+/// Two subjects opened cold at once, or two windows in the same app, must not fetch 30 MiB twice
+/// and must never write each other's temporary file: one process-wide mutex serializes the
+/// download, and the staging name is unique to the process and the call, so a leftover from a
+/// killed run is never reused. Each file is verified by length — no digest is published beside it —
+/// and published by rename, so a reader sees either no file or a whole one.
 pub fn ensure(cache: &Path, spec: ModelSpec, token: Option<&str>) -> Result<PathBuf> {
+    /// Serializes the downloads below.
+    static STAGE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    /// Numbers the staging files, so two downloads of one file cannot pick the same name.
+    static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
     let dir = cache.join(spec.id.replace('/', "--"));
     std::fs::create_dir_all(&dir).map_err(|error| Error::io(&dir, error))?;
+    let present = |path: &Path| std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
     for (name, expected) in spec.files {
         let target = dir.join(name);
-        let present = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
-        if present == *expected {
+        if present(&target) == *expected {
+            continue;
+        }
+        let _stage = STAGE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        // Again under the lock: the thread that held it before us may have just written this file.
+        if present(&target) == *expected {
             continue;
         }
         let bytes = download(spec.id, name, token)?;
@@ -105,9 +121,13 @@ pub fn ensure(cache: &Path, spec: ModelSpec, token: Option<&str>) -> Result<Path
                 bytes.len()
             )));
         }
-        let staging = dir.join(format!(".{name}.part"));
+        let call = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let staging = dir.join(format!(".{name}.{}.{call}.part", std::process::id()));
         std::fs::write(&staging, &bytes).map_err(|error| Error::io(&staging, error))?;
-        std::fs::rename(&staging, &target).map_err(|error| Error::io(&target, error))?;
+        std::fs::rename(&staging, &target).map_err(|error| {
+            let _stale = std::fs::remove_file(&staging);
+            Error::io(&target, error)
+        })?;
     }
     Ok(dir)
 }

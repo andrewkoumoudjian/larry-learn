@@ -304,9 +304,13 @@ fn quit_last() {
     // Run plugin `App.BeforeQuit` / `ctx.Disposing("quit")`, flush detached spawns, and clean temp dirs.
     plugin_host::finish_app_quit();
     // Release waiters on local server startup and stop the local daemon when the user turned
-    // off "Keep running in the background" (`opencode#66499`).
-    servers::sidecar::shutdown_on_quit(background_notice::should_stop_service_on_quit());
+    // off "Keep running in the background" (`opencode#66499`). Under Larry Learn, we never start
+    // or own the user's OpenCode daemon, so quitting Larry must never stop it.
+    if !cfg!(feature = "larry") {
+        servers::sidecar::shutdown_on_quit(background_notice::should_stop_service_on_quit());
+    }
     // First, so its threads have left their writes by the time the process ends.
+    #[cfg(feature = "browser")]
     browser_pane::installer::quit();
     #[cfg(feature = "office")]
     office::quit();
@@ -333,6 +337,7 @@ fn quit_last() {
     // The engine's download had the storage's flush to stop in. What it writes is closed before
     // the process ends: left open, the process's own teardown closes it, with Defender's scan of a
     // half-written DLL inside that close (seconds before an update's helper sees the app gone).
+    #[cfg(feature = "browser")]
     rune::marks::mark(if browser_pane::installer::quit_wait() { "browser.engine.closed" } else { "browser.engine.open" });
     updater::finish_quit();
     rune::marks::mark("quit.update_handed_off");
@@ -443,12 +448,11 @@ pub fn run_native() {
     );
     // Where the browser and office engines live follows this app's data root (no I/O until opened).
     if let Some(engine) = dirs::engine() {
-        #[cfg(any(target_os = "macos", windows))]
+        #[cfg(all(feature = "browser", any(target_os = "macos", windows)))]
         browser_pane::installer::set_home(engine.clone());
         #[cfg(feature = "office")]
         office::engine::set_home(engine);
-        // Linux without `office` (Larry's build): neither engine is homed here.
-        #[cfg(not(any(target_os = "macos", windows, feature = "office")))]
+        #[cfg(not(any(all(feature = "browser", any(target_os = "macos", windows)), feature = "office")))]
         drop(engine);
     }
     // Drive's run has no window: none of a window launch's platform hooks (the Mac app's launch,
@@ -501,9 +505,11 @@ pub fn run_native() {
         .on_ready(move |_| {
             storage::presented();
             let wake = launch::inbox_waker(handle.clone());
+            #[cfg(feature = "browser")]
             let browser = launch::browser_waker(handle.clone());
             handle.update_if(move |s, tx| {
                 s.launch.inbox_wake = Some(wake);
+                #[cfg(feature = "browser")]
                 s.workspace_panes.browser.host.set_message_waker(browser);
                 launch::ready(s, tx)
             });

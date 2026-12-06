@@ -3,6 +3,10 @@
 //! PDFium is not linked and not bundled: it is a shared library fetched on demand (7.3 MiB
 //! `libpdfium.so`, pinned by sha256 — the same binary `firecrawl-pdfium` pins). When it is missing,
 //! ingestion still works: crops are skipped and reported as zero.
+//!
+//! The library itself is [`crate::render`]'s: one process-wide instance and one fence, however many
+//! callers ask for a page. Loading a second path beside it is what `firecrawl-pdfium` answers
+//! `Error::AlreadyLoaded` to, so nothing here touches the discovery chain directly.
 
 use std::path::{Path, PathBuf};
 
@@ -20,25 +24,19 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    /// Load PDFium from `explicit`, the `PDFIUM_LIB_PATH` variable, or the usual discovery chain.
+    /// The process's PDFium, from `explicit`, the `PDFIUM_LIB_PATH` variable, or the pinned library
+    /// under the app's data directory ([`crate::render::use_library_dir`]), in that order.
     ///
     /// Returns `Ok(None)` when no library is installed: callers degrade to text-only ingestion.
+    ///
+    /// `explicit` wins only while nothing is loaded: the source viewer usually asks for a page
+    /// first, and its library — the pinned one under the app's data directory, which
+    /// `Pdfium::load`'s discovery does not know about — is then the whole process's, crops included.
     pub fn open(explicit: Option<&Path>) -> Result<Option<Self>> {
-        let pdfium = match explicit {
-            Some(path) => Pdfium::load_from_path(path),
-            None => Pdfium::load(),
-        };
-        match pdfium {
-            Ok(pdfium) => {
-                let source = pdfium.loaded_from().map(Path::to_path_buf).unwrap_or_default();
-                Ok(Some(Self { pdfium, source }))
-            }
-            Err(error) => {
-                if explicit.is_some() {
-                    return Err(Error::Model(format!("pdfium: {error}")));
-                }
-                Ok(None)
-            }
+        match (crate::render::library_and_path(explicit), explicit) {
+            (Ok((pdfium, source)), _) => Ok(Some(Self { pdfium, source })),
+            (Err(_), None) => Ok(None),
+            (Err(error), Some(_)) => Err(error),
         }
     }
 
@@ -55,6 +53,14 @@ impl Renderer {
         page: u32,
         rect: [f32; 4],
     ) -> Result<(u32, u32, Vec<u8>)> {
+        crate::error::catching("pdfium crop", || {
+            let _only = crate::render::exclusive();
+            self.crop_at(bytes, page, rect)
+        })
+    }
+
+    /// [`crop_rgba`](Self::crop_rgba) with the one PDFium fence already held.
+    fn crop_at(&self, bytes: &[u8], page: u32, rect: [f32; 4]) -> Result<(u32, u32, Vec<u8>)> {
         let document = self
             .pdfium
             .load_document(bytes.to_vec(), None)
@@ -73,16 +79,21 @@ impl Renderer {
         let width = rendered.width();
         let height = rendered.height();
 
-        // PDF user space has its origin bottom-left; crops arrive top-left.
-        let pixels_per_point = width as f32 / size.width.max(1.0);
-        let x1 = (rect[0] * pixels_per_point).floor().clamp(0.0, width as f32 - 1.0) as u32;
-        let y1 = ((size.height - rect[3]) * pixels_per_point)
-            .floor()
-            .clamp(0.0, height as f32 - 1.0) as u32;
-        let x2 = (rect[2] * pixels_per_point).ceil().clamp(1.0, width as f32) as u32;
-        let y2 = ((size.height - rect[1]) * pixels_per_point)
+        // One scale per axis, and no flip: the figure box is already in page space with a top-left
+        // origin (`kb::figure_box` converts pdf-inspector's bottom-left y), and `to_rgba8` rows run
+        // top to bottom. Flipping y again here mirrored every crop onto the wrong half of the page.
+        let across = width as f32 / size.width.max(1.0);
+        let down = height as f32 / size.height.max(1.0);
+        let x1 = (rect[0] * across).floor().clamp(0.0, width as f32 - 1.0) as u32;
+        let y1 = (rect[1] * down).floor().clamp(0.0, height as f32 - 1.0) as u32;
+        let x2 = (rect[2] * across)
             .ceil()
-            .clamp(1.0, height as f32) as u32;
+            .max(x1 as f32 + 1.0)
+            .min(width as f32) as u32;
+        let y2 = (rect[3] * down)
+            .ceil()
+            .max(y1 as f32 + 1.0)
+            .min(height as f32) as u32;
         let (crop_w, crop_h) = (x2.saturating_sub(x1), y2.saturating_sub(y1));
         let mut out = Vec::with_capacity((crop_w * crop_h * 4) as usize);
         for row in y1..y1 + crop_h {

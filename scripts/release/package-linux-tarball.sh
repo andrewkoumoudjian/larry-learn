@@ -5,9 +5,9 @@
 #   scripts/release/package-linux-tarball.sh <binary> <output-directory>
 #
 # The tarball unpacks anywhere and runs without installing; it carries the icon set and a
-# .desktop entry for a user who wants it in their menu. The bundled OpenCode CLI is not in it
-# (the app resolves one from the system, or downloads it), so the .deb/.rpm/AppImage remain the
-# "everything included" artifacts.
+# .desktop entry for a user who wants it in their menu. No OpenCode CLI is bundled here, and the
+# release no longer bundles one in the .deb/.rpm/AppImage either (OPENCODE_RUNE_BUNDLE_CLI=0): a
+# Larry Learn build runs its tutor as an ACP agent.
 #
 # Environment:
 #   OPENCODE_RUNE_VERSION        required: the version the binary was built as
@@ -69,13 +69,15 @@ for size in 16 22 24 32 48 64 128 256; do
 done
 install -m644 "$icons/art-512.png" "$root/icons/512.png"
 install -m644 "$repo_root/LICENSE" "$root/LICENSE"
+install -m644 "$repo_root/LICENSE-AGPL" "$root/LICENSE-AGPL"
+install -m644 "$repo_root/NOTICE" "$root/NOTICE"
 install -m644 "$repo_root/THIRD_PARTY_NOTICES.md" "$root/THIRD_PARTY_NOTICES.md"
 
 cat >"$root/$desktop_id.desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Larry Learn
-Comment=A Socratic tutor for programming
+Comment=A Socratic tutor for any subject
 Exec=$name %u
 Icon=$desktop_id
 StartupWMClass=$desktop_id
@@ -100,8 +102,8 @@ folder, then point Icon= at the icons/ folder:
 The icons/ folder holds every size the desktop entry can draw (16, 22, 24, 32, 48, 64, 128,
 256 and 512 pixels).
 
-A distribution package (.deb, .rpm) or the AppImage installs the menu entry and the bundled
-OpenCode CLI for you; this tarball deliberately ships neither.
+A distribution package (.deb, .rpm) or the AppImage installs the menu entry for you; this
+tarball deliberately ships no installer.
 EOF
 
 tar --sort=name --owner=0 --group=0 --numeric-owner -czf "$out/$stem.tar.gz" -C "$work" "$stem"
@@ -113,6 +115,8 @@ for entry in \
   "$stem/$name" \
   "$stem/$desktop_id.desktop" \
   "$stem/LICENSE" \
+  "$stem/LICENSE-AGPL" \
+  "$stem/NOTICE" \
   "$stem/THIRD_PARTY_NOTICES.md" \
   "$stem/README.txt" \
   "$stem/icons/512.png" \

@@ -67,6 +67,9 @@ struct Inner {
     agent: Option<(String, String)>,
     /// The last `configOptions` the agent sent (the full set).
     options: Vec<OptionRow>,
+    /// The agent's initial effort choice when config options first arrived, so clearing effort
+    /// back to "Default" (`variant == ""`) can restore it.
+    default_effort: Option<String>,
     /// The last `available_commands_update`.
     commands: Vec<CommandRow>,
     /// The app session whose turn runs now, if any.
@@ -125,6 +128,12 @@ impl View {
     pub fn set_config_options(&self, options: &[SessionConfigOption]) -> bool {
         let rows: Vec<OptionRow> = options.iter().map(option_row).collect();
         let mut inner = self.lock();
+        if inner.default_effort.is_none()
+            && let Some(effort) = rows.iter().find(|option| is_effort_category(option))
+            && !effort.current.is_empty()
+        {
+            inner.default_effort = Some(effort.current.clone());
+        }
         let changed = inner.options.len() != rows.len()
             || inner.options.iter().zip(&rows).any(|(a, b)| a.id != b.id || a.current != b.current || a.choices.len() != b.choices.len());
         inner.options = rows;
@@ -161,6 +170,16 @@ impl View {
         self.lock().running.iter().cloned().collect()
     }
 
+    /// `/api/session/active` in OpenCode's object-map shape (`{ "<sid>": { "type": "busy" } }`),
+    /// which both boot (`boot.rs`) and `Request::Active` (`worker.rs`) expect.
+    fn running_map(&self) -> Value {
+        let mut map = serde_json::Map::new();
+        for sid in self.running() {
+            map.insert(sid, json!({ "type": "busy" }));
+        }
+        Value::Object(map)
+    }
+
     /// The subject directory this connection's sessions are opened in.
     pub fn directory(&self) -> String {
         self.lock().directory.clone()
@@ -183,8 +202,10 @@ impl View {
     /// `larry_pedagogy::session_preamble`'s preamble.
     fn agents(&self) -> Vec<Value> {
         let inner = self.lock();
+        let effort = inner.options.iter().find(|option| is_effort_category(option)).map(|option| option.current.clone());
         let current_model = inner.options.iter().find(|option| is_model_category(option)).map(|option| {
             let (provider, id, variant) = model_parts(&option.current, &inner.provider);
+            let variant = effort.clone().filter(|effort| !effort.is_empty()).unwrap_or(variant);
             json!({ "id": id, "providerID": provider, "variant": variant })
         });
         let model = current_model.unwrap_or(Value::Null);
@@ -233,12 +254,21 @@ impl View {
     fn models(&self) -> Vec<Value> {
         let inner = self.lock();
         let provider = inner.provider.clone();
+        // The agent's effort levels (a thought-level option), offered as every model's variants:
+        // the composer's effort picker, as OpenCode shows a model's variants.
+        let efforts: Vec<String> = inner
+            .options
+            .iter()
+            .filter(|option| is_effort_category(option))
+            .flat_map(|option| option.choices.iter().map(|(value, _)| value.clone()))
+            .collect();
         inner
             .options
             .iter()
             .filter(|option| is_model_category(option))
             .flat_map(|option| {
                 let provider = provider.clone();
+                let efforts = efforts.clone();
                 option.choices.iter().map(move |(value, name)| {
                     let (provider_id, id, variant) = model_parts(value, &provider);
                     json!({
@@ -248,9 +278,8 @@ impl View {
                         "acpValue": value,
                         "name": name,
                         "enabled": true,
-                        "variants": [],
+                        "variants": efforts,
                         "capabilities": { "tools": true, "input": { "text": true } },
-                        "cost": { "input": 0.0 },
                     })
                 })
             })
@@ -266,19 +295,55 @@ impl View {
         inner.options.iter().filter(|option| is_model_category(option)).find_map(|option| {
             option.choices.iter().find_map(|(value, _)| {
                 let (row_provider, id, variant) = model_parts(value, &provider);
+                // A variant that is an effort level picks the effort, not another model.
+                let effort = inner.options.iter().any(|option| is_effort_category(option) && option.choices.iter().any(|(value, _)| *value == model.variant));
                 let matches = row_provider == model.provider
                     && id == model.id
-                    && (model.variant.is_empty() || variant == model.variant);
+                    && (model.variant.is_empty() || effort || variant == model.variant);
                 matches.then(|| (option.id.clone(), value.clone()))
             })
         })
     }
 
-    /// `/api/provider`: this connection's one provider.
+    /// The `(config option id, value)` that sets effort `variant`, when it is one of the agent's
+    /// thought levels and not the one it runs at already. An empty `variant` restores the agent's
+    /// initial default effort if it was previously changed.
+    pub fn effort_value(&self, variant: &str) -> Option<(String, String)> {
+        let inner = self.lock();
+        let option = inner.options.iter().find(|option| is_effort_category(option))?;
+        let target = if variant.is_empty() || variant == "default" {
+            inner.default_effort.as_deref()?
+        } else {
+            variant
+        };
+        let known = option.choices.iter().any(|(value, _)| value == target);
+        (known && option.current != target).then(|| (option.id.clone(), target.to_owned()))
+    }
+
+    /// `/api/provider`: this connection's provider plus every distinct model provider exposed by
+    /// multi-provider agents (e.g. `opencode acp` exposing `anthropic`, `openai`, etc.), so the
+    /// picker's `fallback_model` never discards models whose `providerID` differs from the agent id.
     fn providers(&self) -> Vec<Value> {
         let inner = self.lock();
-        let name = inner.agent.clone().map(|(name, _)| name).unwrap_or_else(|| inner.provider.clone());
-        vec![json!({ "id": inner.provider, "name": name })]
+        let name = larry_acp::providers::known(&inner.provider)
+            .map(|known| known.name.to_owned())
+            .or_else(|| inner.agent.clone().map(|(name, _)| name))
+            .unwrap_or_else(|| inner.provider.clone());
+        let mut seen = vec![inner.provider.clone()];
+        let mut out = vec![json!({ "id": inner.provider, "name": name })];
+        for option in inner.options.iter().filter(|option| is_model_category(option)) {
+            for (value, _) in &option.choices {
+                let (provider_id, _, _) = model_parts(value, &inner.provider);
+                if !provider_id.is_empty() && !seen.iter().any(|id| id == &provider_id) {
+                    let display = larry_acp::providers::known(&provider_id)
+                        .map(|known| known.name.to_owned())
+                        .unwrap_or_else(|| provider_id.clone());
+                    seen.push(provider_id.clone());
+                    out.push(json!({ "id": provider_id, "name": display }));
+                }
+            }
+        }
+        out
     }
 
     /// `/api/command`: the latest `available_commands_update`.
@@ -356,6 +421,12 @@ fn read_only(value: &str, name: &str) -> bool {
     text.contains("plan") || text.contains("read-only") || text.contains("read only")
 }
 
+/// The agent's reasoning effort: ACP's thought-level category, or an option named for it.
+fn is_effort_category(option: &OptionRow) -> bool {
+    matches!(option.category, Some(SessionConfigOptionCategory::ThoughtLevel))
+        || ["effort", "reasoning_effort", "thought_level", "thinking"].iter().any(|id| option.id.eq_ignore_ascii_case(id))
+}
+
 fn is_mode_category(option: &OptionRow) -> bool {
     matches!(option.category, Some(SessionConfigOptionCategory::Mode)) || option.id.eq_ignore_ascii_case("mode")
 }
@@ -394,7 +465,7 @@ impl Reader {
                 let rows = self.sessions(query);
                 Ok(json!({ "data": rows }))
             }
-            "/api/session/active" => Ok(json!({ "data": self.view.running() })),
+            "/api/session/active" => Ok(json!({ "data": self.view.running_map() })),
             "/api/agent" => Ok(json!({ "data": self.view.agents() })),
             "/api/model" => Ok(json!({ "data": self.view.models() })),
             "/api/provider" => Ok(json!({ "data": self.view.providers() })),
@@ -456,7 +527,14 @@ impl Reader {
     /// `/api/project`: one project, the subject directory the agent runs in (§3.3).
     fn project(&self) -> Value {
         let directory = self.view.directory();
-        let name = directory.rsplit(['/', '\\']).next().unwrap_or(&directory).to_owned();
+        // The subject's own title (`subject.json`), as the learner named it: the session header,
+        // the tab and the sidebar show "MATH 251 Linear Algebra", not the folder's slug.
+        let title = std::fs::read_to_string(std::path::Path::new(&directory).join("subject.json"))
+            .ok()
+            .and_then(|text| serde_json::from_str::<Value>(&text).ok())
+            .and_then(|value| value["title"].as_str().map(str::to_owned))
+            .filter(|title| !title.trim().is_empty());
+        let name = title.unwrap_or_else(|| directory.rsplit(['/', '\\']).next().unwrap_or(&directory).to_owned());
         json!({
             "id": project_id(),
             "name": name,

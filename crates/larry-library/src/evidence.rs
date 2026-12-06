@@ -146,6 +146,10 @@ pub struct Evidence {
     /// The ACP session it came from, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
+    /// Where an entry that another tool recorded came from (`learnharness-import`,
+    /// `codex-learn-import`), so the tutor can tell what it observed from what it was handed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
     /// Extra marks on the entry: `edge_case`, `challenge_defended`, `integrative`, `revealed`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
@@ -181,6 +185,7 @@ impl Evidence {
             prompted,
             note: None,
             session: None,
+            source: None,
             tags: Vec::new(),
             question_id: None,
             seq: None,
@@ -213,6 +218,7 @@ impl Evidence {
             prompted: true,
             note: Some(summary.into()),
             session: None,
+            source: None,
             tags: Vec::new(),
             question_id: None,
             seq: None,
@@ -235,6 +241,7 @@ impl Evidence {
             prompted: true,
             note: Some(note.into()),
             session: None,
+            source: None,
             tags: Vec::new(),
             question_id: None,
             seq: None,
@@ -249,9 +256,17 @@ impl Evidence {
         self
     }
 
-    /// Attach the session id it came from.
+    /// Attach the session id it came from. A blank id is no id: memory reads entries that share a
+    /// sitting as one sitting ([`crate::memory::replay`]), and `Some("")` would make every
+    /// blank-session entry in the file look like the same one.
     pub fn with_session(mut self, session: impl Into<String>) -> Self {
-        self.session = Some(session.into());
+        self.session = Some(session.into()).filter(|session| !session.trim().is_empty());
+        self
+    }
+
+    /// Attach where an imported entry came from (`learnharness-import`, `codex-learn-import`).
+    pub fn with_source(mut self, source: impl Into<String>) -> Self {
+        self.source = Some(source.into());
         self
     }
 
@@ -487,7 +502,7 @@ pub fn can_raise(subskill: &Subskill, to: u8) -> Result<(), Refusal> {
         return Err(Refusal::NeedDistinctChecks { have: distinct });
     }
     if !passes.iter().any(|pass| is_spaced(subskill, pass)) {
-        return Err(match last_told_seq(subskill) {
+        return Err(match blocking_told_seq(subskill, &passes) {
             Some(last_told_seq) => Refusal::NeedSpacedRecall { last_told_seq },
             None => Refusal::NeedUnprompted,
         });
@@ -513,8 +528,14 @@ pub fn can_raise(subskill: &Subskill, to: u8) -> Result<(), Refusal> {
 ///
 /// Prompted is **computed here, never claimed by the model** (SOCRATIC.md §3.2): a pass is spaced
 /// iff it is not a *Just tell me*, no `told` entry on this subskill sits within the two questions
-/// before it, and a pass in a later session than the last telling always counts. A file written
+/// before it, and a pass in a later sitting than the last telling always counts. A file written
 /// before questions had ids falls back to its own `prompted` flag.
+///
+/// Only tellings **at or before** the pass's own position count ([`last_told_before`]). The question
+/// stream is monotonic, so a `told` recorded later happened after the answer: it cannot retroactively
+/// turn a cold pass into a prompted one. Counting the newest `told` on the subskill regardless — which
+/// is what this did — meant one later explanation re-labelled every pass before it, and the subskill
+/// then sat one probe from its next level with a window §3.2 says was already earned.
 pub fn is_spaced(subskill: &Subskill, pass: &Evidence) -> bool {
     if pass.is_revealed() {
         return false;
@@ -522,9 +543,12 @@ pub fn is_spaced(subskill: &Subskill, pass: &Evidence) -> bool {
     let Some(pass_seq) = pass.seq else {
         return !pass.prompted;
     };
-    let Some((told_seq, told)) = last_told(subskill) else {
+    let Some((told_seq, told)) = last_told_before(subskill, pass_seq) else {
         return true;
     };
+    // "A pass in a later sitting than the last `told` is always spaced" (§3.2). Both positions live
+    // in one stream and `told_seq <= pass_seq`, so two known and different sittings mean the telling
+    // belongs to the earlier one.
     if told
         .session
         .as_deref()
@@ -536,6 +560,9 @@ pub fn is_spaced(subskill: &Subskill, pass: &Evidence) -> bool {
 }
 
 /// The `seq` of the last telling on this subskill, when the file records question positions.
+///
+/// The last telling *anywhere* in the trail, in either direction from a given pass: what a refusal
+/// message reports, and not what [`is_spaced`] counts from.
 pub fn last_told_seq(subskill: &Subskill) -> Option<u64> {
     last_told(subskill).map(|(seq, _)| seq)
 }
@@ -548,6 +575,33 @@ fn last_told(subskill: &Subskill) -> Option<(u64, &Evidence)> {
         .filter(|entry| entry.kind == EvidenceKind::Told)
         .filter_map(|entry| entry.seq.map(|seq| (seq, entry)))
         .max_by_key(|(seq, _)| *seq)
+}
+
+/// The last `told` entry **at or before** `pass_seq`: the telling a pass could have been prompted by.
+///
+/// A telling after the pass cannot have prompted it, so it is not this pass's business, however new
+/// it is in the trail. Entries with no `seq` predate the question stream and cannot be placed at all;
+/// [`is_spaced`] answers for that older file from its own `prompted` flag instead.
+fn last_told_before(subskill: &Subskill, pass_seq: u64) -> Option<(u64, &Evidence)> {
+    subskill
+        .evidence
+        .iter()
+        .filter(|entry| entry.kind == EvidenceKind::Told)
+        .filter_map(|entry| entry.seq.map(|seq| (seq, entry)))
+        .filter(|(seq, _)| *seq <= pass_seq)
+        .max_by_key(|(seq, _)| *seq)
+}
+
+/// The telling that left every one of `passes` prompted: the newest `told` at or before any of them,
+/// for the refusal message. `None` when no pass has a telling behind it, which is the legacy file
+/// whose `prompted` flag was the only record.
+fn blocking_told_seq(subskill: &Subskill, passes: &[&Evidence]) -> Option<u64> {
+    passes
+        .iter()
+        .filter_map(|pass| pass.seq)
+        .filter_map(|pass_seq| last_told_before(subskill, pass_seq).map(|(seq, _)| seq))
+        .max()
+        .or_else(|| last_told_seq(subskill))
 }
 
 /// How many independent checks the passes are: distinct question ids, plus one per entry that

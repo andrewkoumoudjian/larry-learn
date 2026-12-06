@@ -47,6 +47,19 @@ pub struct SubjectMeta {
     /// course object existed, so those files parse unchanged.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub course: Option<Course>,
+    /// The tutor (ACP agent id, e.g. `claude`) the app runs for this subject; the app's default
+    /// tutor when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
+    /// The learner's own course folder (notes, textbooks, past exams), when they named one: the
+    /// tutor's first session surveys it and brings its sources in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub materials: Option<String>,
+    /// Every other key a newer app (or the app's own registry) wrote, kept as it was: a save
+    /// rewrites the whole file, and dropping a key it doesn't know lost the learner's tutor and
+    /// course folder the first time the tutor set an objective.
+    #[serde(flatten)]
+    pub extra: serde_json::Map<String, serde_json::Value>,
 }
 
 fn default_version() -> u32 {
@@ -128,6 +141,9 @@ impl Subject {
             icon: pick(&ICONS, slug),
             active_objective: None,
             course: None,
+            agent: None,
+            materials: None,
+            extra: serde_json::Map::new(),
         };
         let subject = Self { dir, meta };
         subject.save()?;

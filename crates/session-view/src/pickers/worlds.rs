@@ -300,8 +300,11 @@ fn at<'a>(v: &'a Value, path: &[&str]) -> Option<&'a Value> {
 }
 
 /// OpenCode's models that cost nothing (Desktop's `isFreeModel`): the untiered cost's input is 0.
+/// ACP models carry `acpValue` and belong to the learner's local ACP agent, never OpenCode's
+/// Console free-model tier.
 fn is_free(m: &Value) -> bool {
-    m["providerID"] == "opencode"
+    m["acpValue"].is_null()
+        && m["providerID"] == "opencode"
         && m["cost"].as_array().and_then(|c| c.iter().find(|c| c.get("tier").is_none()).or(c.first())).is_none_or(|c| c["input"].as_f64() == Some(0.0))
 }
 

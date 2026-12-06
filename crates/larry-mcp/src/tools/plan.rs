@@ -74,9 +74,12 @@ pub struct AdvanceArgs {
     /// Objective slug; defaults to the session's or the active objective.
     #[serde(default)]
     objective: Option<String>,
-    /// The node to mark done; defaults to the current node.
+    /// The node to mark done (or focus when `focus_only` is true); defaults to the current node.
     #[serde(default)]
     node: Option<String>,
+    /// Move focus to `node` without marking any node done (for learner "focus here" requests).
+    #[serde(default)]
+    focus_only: bool,
 }
 
 impl Arguments for SetArgs {
@@ -174,6 +177,19 @@ fn run_advance(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             "learn_plan_advance: no node `{node_id}` in this plan ({}); pass one of those ids",
             plan.nodes.iter().map(|node| node.id.as_str()).collect::<Vec<_>>().join(", ")
         )));
+    }
+    if args.focus_only {
+        plan.set_current(&node_id).map_err(|e| Error::tool("learn_plan_advance", e))?;
+        objective.save_plan(&plan).map_err(|e| Error::tool("learn_plan_advance", e))?;
+        let remaining = plan.nodes.iter().filter(|node| node.state != NodeState::Done).count();
+        return Ok(Reply::json(json!({
+            "focused": node_id,
+            "current": plan.current().map(|node| node.id.clone()),
+            "remaining": remaining,
+            "complete": plan.is_complete(),
+            "mermaid": plan.render_mermaid(),
+            "next": "teach the focused node; ask before you explain",
+        })));
     }
     plan.advance(&node_id).map_err(|e| Error::tool("learn_plan_advance", e))?;
     objective.save_plan(&plan).map_err(|e| Error::tool("learn_plan_advance", e))?;

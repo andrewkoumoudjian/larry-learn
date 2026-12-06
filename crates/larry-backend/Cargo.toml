@@ -1,12 +1,13 @@
 [package]
 name = "larry-backend"
 version = "0.1.0"
+description = "Larry's backend seam: an ACP agent as the app's own server, its session/update events translated to opencode's, and every session persisted beside its subject"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
-# Workers: to add a dependency, append ONE line below with a one-line edit; never rewrite this file
-# (WP-B and WP-C share it).
 [dependencies]
 opencode-kit = { path = "../opencode-kit" }
 larry-acp = { path = "../larry-acp" }

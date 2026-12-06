@@ -17,13 +17,15 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
 use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 
 use larry_library::ask::Question;
 use crate::error::{Error, Result};
-use crate::server::Handler;
+use crate::server::{CancelAskGuard, Handler};
 use crate::state::Server;
+use crate::tools::{self, Ctx};
 
 /// A running loopback server: its address, the thread's cancellation token and the thread.
 pub struct Running {
@@ -114,6 +116,8 @@ fn router(server: Arc<Server>, cancel: CancellationToken) -> Router {
     Router::new()
         .route_service("/mcp", mcp)
         .route("/v1/ask", post(ask))
+        .route("/v1/tools", get(list_tools))
+        .route("/v1/call", post(call_tool))
         .route("/health", get(health))
         .layer(middleware::from_fn_with_state(server.clone(), authorize))
         .with_state(server)
@@ -159,6 +163,8 @@ struct AskRequest {
     /// The session token the child was started with.
     session: String,
     question: Question,
+    #[serde(default)]
+    timeout_seconds: Option<u64>,
 }
 
 /// The stdio child's bridge: pose the question in the app's dock and block until it is settled.
@@ -166,15 +172,17 @@ async fn ask(State(server): State<Arc<Server>>, Json(body): Json<AskRequest>) ->
     let Some(session) = server.sessions.scope_for(&body.session) else {
         return refuse(StatusCode::UNAUTHORIZED, "unknown Larry session token");
     };
+    let timeout = body
+        .timeout_seconds
+        .map(|seconds| Duration::from_secs(seconds.clamp(5, 3_600)))
+        .unwrap_or(server.ask_timeout);
+    let mut guard = CancelAskGuard::new(server.clone(), session.token.clone());
     let posed = {
         let server = server.clone();
         let question = body.question.clone();
-        tokio::task::spawn_blocking(move || {
-            let timeout = server.ask_timeout;
-            server.questions.pose(session, question, timeout)
-        })
-        .await
+        tokio::task::spawn_blocking(move || server.questions.pose(session, question, timeout)).await
     };
+    guard.disarm();
     match posed {
         Ok(outcome) => Json(outcome).into_response(),
         Err(error) => refuse(
@@ -182,4 +190,88 @@ async fn ask(State(server): State<Arc<Server>>, Json(body): Json<AskRequest>) ->
             &format!("the question dock did not answer: {error}"),
         ),
     }
+}
+
+fn resolve_headers(server: &Server, headers: &HeaderMap) -> Option<crate::session::SessionKey> {
+    let bearer = token_of(headers, header::AUTHORIZATION.as_str())
+        .and_then(|value| value.strip_prefix("Bearer ").map(str::trim).map(str::to_owned));
+    let session_header = token_of(headers, "x-larry-session");
+    server.sessions.resolve(bearer.as_deref(), session_header.as_deref())
+}
+
+/// Proxy endpoint for `--larry-mcp-stdio`: returns the session's visible tool list from the parent
+/// app's single authoritative `Server`.
+async fn list_tools(State(server): State<Arc<Server>>, headers: HeaderMap) -> Response {
+    let Some(session) = resolve_headers(&server, &headers) else {
+        return refuse(StatusCode::UNAUTHORIZED, "unknown Larry session token");
+    };
+    let setting = tools::code::setting(session.subject_dir());
+    let listed: Vec<rmcp::model::Tool> = tools::tools()
+        .into_iter()
+        .filter(|tool| tools::code::visible(tool.name.as_ref(), setting))
+        .collect();
+    Json(listed).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct ProxyCallRequest {
+    name: String,
+    #[serde(default)]
+    arguments: serde_json::Map<String, Value>,
+}
+
+#[derive(Debug, Serialize)]
+struct ProxyCallReply {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    structured: Option<Value>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+/// Proxy endpoint for `--larry-mcp-stdio`: runs `learn_*` inside the parent app's `Server` so
+/// session binding, `Sources` jobs, `Server.asked`, and `QuestionRegistry` are never split-brain.
+async fn call_tool(
+    State(server): State<Arc<Server>>,
+    headers: HeaderMap,
+    Json(body): Json<ProxyCallRequest>,
+) -> Response {
+    let Some(session) = resolve_headers(&server, &headers) else {
+        return refuse(StatusCode::UNAUTHORIZED, "unknown Larry session token");
+    };
+    let mut guard = (body.name == "learn_ask").then(|| CancelAskGuard::new(server.clone(), session.token.clone()));
+    let tool_name = body.name.clone();
+    let arguments = body.arguments;
+    let server_clone = server.clone();
+    let joined = tokio::task::spawn_blocking(move || {
+        let ctx = Ctx::new(server_clone, session);
+        tools::call(&ctx, &tool_name, &arguments)
+    })
+    .await;
+    if let Some(guard) = guard.as_mut() {
+        guard.disarm();
+    }
+    let reply = match joined {
+        Ok(Ok(reply)) => ProxyCallReply {
+            ok: true,
+            text: Some(reply.text),
+            structured: Some(reply.structured),
+            error: None,
+        },
+        Ok(Err(error)) => ProxyCallReply {
+            ok: false,
+            text: None,
+            structured: None,
+            error: Some(error.message().to_owned()),
+        },
+        Err(error) => ProxyCallReply {
+            ok: false,
+            text: None,
+            structured: None,
+            error: Some(format!("tool worker did not finish: {error}")),
+        },
+    };
+    Json(reply).into_response()
 }

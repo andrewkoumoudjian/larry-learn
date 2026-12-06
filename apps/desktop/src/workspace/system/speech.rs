@@ -110,6 +110,7 @@ struct Listening {
     /// The request the open page's dock showed at the last poll.
     dock: Option<String>,
     /// The focused terminal's output, as speech follows it.
+    #[cfg_attr(not(feature = "terminal"), allow(dead_code))]
     terminal: Output,
 }
 
@@ -117,6 +118,7 @@ struct Listening {
 /// the user types is read by moving through it, not said); watching after the first key (tracking
 /// command rows so they are never said back); pending while new lines wait for [`OUTPUT_QUIET`]
 /// seconds of silence before being spoken.
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 #[derive(Debug, Default)]
 enum Output {
     #[default]
@@ -140,8 +142,10 @@ enum Output {
     },
 }
 
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 enum OutputEvent<'a> {
     Blurred,
+    #[cfg(feature = "terminal")]
     Poll {
         terminal: (String, String),
         snap: &'a terminal::TerminalSnapshot,
@@ -154,11 +158,13 @@ enum OutputEvent<'a> {
     },
 }
 
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 enum OutputEffect {
     WakeAt(f64),
     Say(String),
 }
 
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 impl Output {
     fn step(&mut self, event: OutputEvent<'_>) -> Option<OutputEffect> {
         match event {
@@ -185,6 +191,7 @@ impl Output {
                 }
                 None
             }
+            #[cfg(feature = "terminal")]
             OutputEvent::Poll { terminal: here, snap, now } => {
                 let all_seen = || snap.screen_rows.iter().map(|r| (r.id, r.content_hash)).collect();
                 let (terminal, input, seen, mut lines, prev_at) = match std::mem::take(self) {
@@ -240,6 +247,7 @@ impl Output {
     }
 }
 
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 fn record_input(input: &mut Vec<u128>, cursor_row: Option<u128>) {
     if let Some(row_id) = cursor_row
         && !input.contains(&row_id)
@@ -251,8 +259,10 @@ fn record_input(input: &mut Vec<u128>, cursor_row: Option<u128>) {
 }
 
 /// How long a terminal's output must pause before its new lines are said, in seconds.
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 const OUTPUT_QUIET: f64 = 0.4;
 /// More new lines than this are said as how many, and the last.
+#[cfg_attr(not(feature = "terminal"), allow(dead_code))]
 const OUTPUT_LINES: usize = 5;
 
 impl Speech {
@@ -442,6 +452,12 @@ fn poll_inner(app: &mut App, tx: &mut Tx) {
 /// [`OUTPUT_LINES`] lines, else how many and the last. Nothing while a full-screen program draws
 /// (the alternate screen), or while the user reads back up the scrollback.
 fn terminal_output(app: &mut App, tx: &mut Tx) {
+    #[cfg(not(feature = "terminal"))]
+    {
+        let _ = (app, tx);
+    }
+    #[cfg(feature = "terminal")]
+    {
     let focused = tx.focused() == Some(crate::terminal::grid::SCREEN_KEY);
     let Some((wk, id)) = app.terminal_focus().filter(|_| focused) else {
         if matches!(&app.kernel.slots.untracked(&SPEECH).mode, Mode::Listening(l) if !matches!(l.terminal, Output::Detached))
@@ -460,10 +476,12 @@ fn terminal_output(app: &mut App, tx: &mut Tx) {
             None => {}
         }
     }
+    }
 }
 
 /// A key went to the focused terminal (from `terminal::key_terminal`): the row the cursor is on
 /// is the user's command, and output from here on is said.
+#[cfg(feature = "terminal")]
 pub fn terminal_key(app: &mut App, wk: &str, id: &str) {
     if !listening(app) {
         return;

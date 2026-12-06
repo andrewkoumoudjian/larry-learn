@@ -21,8 +21,10 @@ The largest source. Its prompt fragments and theory informed `prompts/doctrine.m
   states, the click, and the minimal tree;
 - `src/agent/subagents/` — the extraction doctrine for propositions and reasoning chains.
 
-Larry Learn is itself AGPL-3.0 (it is a fork of LearnHarness), so the derived text stays under the
-same terms. The full license text is in the repository root `LICENSE`.
+Larry Learn's own crates are `AGPL-3.0-only`, so the derived text stays under the same terms as
+LearnHarness. The full licence text of each is at the repository root: `LICENSE-AGPL` holds the GNU
+Affero General Public License v3.0, verbatim as published, and `LICENSE` holds the MIT licence that
+covers the code this fork started from (see the root `NOTICE` for which files are which).
 
 ## codex-learn — MIT
 

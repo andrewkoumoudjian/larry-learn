@@ -12,8 +12,13 @@ static FIRST_LAUNCH: AtomicBool = AtomicBool::new(false);
 /// A new profile's first window, on Home with no tabs and no server added: Desktop's first launch
 /// (`lifecycle/onboarding.ts`, `renderer/onboarding`) makes `Documents/Default Project`, adds it as
 /// a project and opens a new session there with its composer ready, rather than an empty Home.
+///
+/// Not under Larry: Home is the library, whose empty page is the first launch's onboarding (add a
+/// subject, its course folder, its tutor). A draft opened over it seconds after launch took the
+/// learner away from the one thing the page asks, and the folder it made in Documents was a
+/// project nobody asked for.
 pub(super) fn first_launch(s: &mut App, tx: &mut Tx) {
-    if !s.window.fresh || !s.persists() || *s.route != Route::Home || !s.tabs.is_empty() || !crate::servers::list().is_empty() {
+    if cfg!(feature = "larry") || !s.window.fresh || !s.persists() || *s.route != Route::Home || !s.tabs.is_empty() || !crate::servers::list().is_empty() {
         return;
     }
     if FIRST_LAUNCH.swap(true, Ordering::Relaxed) {

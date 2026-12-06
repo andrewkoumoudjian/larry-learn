@@ -526,7 +526,7 @@ pub fn verify_bundle(app: &Path, expected_id: &str, expected_team: Option<&str>,
     }
     let cs = codesign.arg(app).output().map_err(|e| format!("failed to run codesign: {e}"))?;
     if !cs.status.success() {
-        return Err(format!("the update's code signature is not Anomaly's notarized Developer ID: {}", String::from_utf8_lossy(&cs.stderr).trim()));
+        return Err(format!("the update's code signature is not the app's notarized Developer ID: {}", String::from_utf8_lossy(&cs.stderr).trim()));
     }
     let Some(expected_team) = expected_team else { return Ok(()) };
     if info.team.as_deref() != Some(expected_team) {

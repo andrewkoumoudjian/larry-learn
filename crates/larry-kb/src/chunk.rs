@@ -88,10 +88,11 @@ impl Chunker {
                 pdf_pages: pages,
                 section: section_meta.path.clone(),
             };
+            let ordinal = chunks.len() as u32;
             chunks.push(Chunk {
-                id: chunk_id("", &locator, &body),
+                id: chunk_id("", &locator, &body, ordinal),
                 source: String::new(),
-                ordinal: chunks.len() as u32,
+                ordinal,
                 locator,
                 kind: kind.to_string(),
                 tokens: crate::structure::estimate(&body),
@@ -113,14 +114,21 @@ pub fn stamp(chunks: &mut [Chunk], source: &str) {
     for chunk in chunks.iter_mut() {
         chunk.source = source.to_string();
         chunk.locator.source = source.to_string();
-        chunk.id = chunk_id(source, &chunk.locator, &chunk.text);
+        chunk.id = chunk_id(source, &chunk.locator, &chunk.text, chunk.ordinal);
     }
 }
 
-/// `ch_` + 16 hex: BLAKE3 over source, locator and text, so re-ingesting is idempotent.
-pub fn chunk_id(source: &str, locator: &Locator, text: &str) -> String {
+/// `ch_` + 16 hex: BLAKE3 over source, ordinal, locator and text, so re-ingesting is idempotent.
+///
+/// The ordinal is part of the hash because nothing else in it is unique: a book repeats a one-line
+/// block verbatim (a table header, "Solution", the same display formula in two adjacent worked
+/// examples), and two chunks of a page can carry identical text, section and page range. Without it
+/// the second one takes the first one's id and the store keeps a single row.
+pub fn chunk_id(source: &str, locator: &Locator, text: &str, ordinal: u32) -> String {
     let mut hasher = blake3::Hasher::new();
     hasher.update(source.as_bytes());
+    hasher.update(b"\0");
+    hasher.update(&ordinal.to_le_bytes());
     hasher.update(b"\0");
     for page in &locator.pdf_pages {
         hasher.update(&page.to_le_bytes());

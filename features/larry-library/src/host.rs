@@ -29,6 +29,17 @@ pub enum Intent {
     CreateSubject {
         /// The title the dialog collected.
         title: String,
+        /// The tutor agent picked, when one was.
+        agent: Option<String>,
+        /// The learner's course folder, when they named one: what the tutor surveys for sources.
+        folder: Option<String>,
+    },
+    /// Make `agent` the tutor `subject` runs.
+    SetAgent {
+        /// The subject's directory name.
+        subject: String,
+        /// The agent's id.
+        agent: String,
     },
     /// Start an ACP session in the subject's directory on the chosen objective (`larry-acp`),
     /// then show its mode picker.
@@ -64,6 +75,12 @@ pub enum Intent {
         /// The subject's directory name.
         subject: String,
     },
+    /// Import a learner's existing record — a LearnHarness data folder or a codex-learn workspace —
+    /// into the subject. The shell picks the folder and runs the import off the UI thread.
+    ImportProgress {
+        /// The subject's directory name.
+        subject: String,
+    },
     /// Open `learner-profile.md` for editing.
     OpenLearnerProfile,
     /// Move a subject to `<library>/.archive/`.
@@ -82,12 +99,27 @@ impl Intent {
             | Intent::OpenSession { subject, .. }
             | Intent::ReviewDue { subject, .. }
             | Intent::Practice { subject, .. }
-            | Intent::NewObjective { subject } => Some(subject),
+            | Intent::NewObjective { subject }
+            | Intent::ImportProgress { subject }
+            | Intent::SetAgent { subject, .. } => Some(subject),
             Intent::BackToLibrary | Intent::CreateSubject { .. } | Intent::OpenLearnerProfile => {
                 None
             }
         }
     }
+}
+
+/// One tutor agent a subject can run, as the dialog and the dashboard offer it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentRow {
+    /// Its id (`claude`, `codex`, `opencode`, …).
+    pub id: String,
+    /// Its name (`Claude Code`).
+    pub name: String,
+    /// On this machine.
+    pub installed: bool,
+    /// What to run to install it.
+    pub install: String,
 }
 
 /// What the library surface renders from, and where its intents go.
@@ -120,6 +152,28 @@ pub trait LibraryHost {
     /// The same buffer, for `TextField::on_edit`.
     fn title_edit_mut(&mut self) -> &mut rune::TextEdit;
 
+    /// The new-subject dialog's course folder, as it is typed or chosen.
+    fn folder_edit(&self) -> &rune::TextEdit;
+
+    /// The same buffer, for `TextField::on_edit`.
+    fn folder_edit_mut(&mut self) -> &mut rune::TextEdit;
+
+    /// Show the system's folder picker for the course folder; its answer fills [`Self::folder_edit`].
+    fn choose_folder(&mut self, tx: &mut rune::Tx) {
+        let _ = tx;
+    }
+
+    /// The tutor agents this machine can run, installed ones first.
+    fn agents(&self) -> Vec<AgentRow> {
+        Vec::new()
+    }
+
+    /// The agent `slug` runs, and the one a new subject gets when the dialog picks none.
+    fn subject_agent(&self, slug: Option<&str>) -> Option<String> {
+        let _ = slug;
+        None
+    }
+
     /// Carry out one intent. Called between frames, from a press handler or the shell's tick.
     fn intent(&mut self, intent: Intent);
 
@@ -135,6 +189,7 @@ pub trait LibraryHost {
         }
         if opening {
             *self.title_edit_mut() = rune::TextEdit::new("");
+            *self.folder_edit_mut() = rune::TextEdit::new("");
         }
     }
 

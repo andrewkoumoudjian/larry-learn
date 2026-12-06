@@ -1,5 +1,11 @@
 //! Desktop host adapter for `opencode-feature-terminal-surface` (`features/terminal-surface`).
+//!
+//! When built without `--features terminal` (the default Larry Learn build), `terminal`
+//! (`libghostty-vt` + Zig) and `opencode-feature-terminal-surface` are evicted from the build and
+//! this module provides zero-sized no-op stubs.
 
+#[cfg(feature = "terminal")]
+mod enabled {
 pub use opencode_feature_terminal_surface::*;
 
 pub mod story;
@@ -497,3 +503,74 @@ impl Feature<App> for TerminalSurfaceFeature {
             .after("files.poll");
     }
 }
+}
+
+#[cfg(not(feature = "terminal"))]
+mod stub {
+    use opencode_kernel::{Feature, KernelBuilder, Slot};
+    use rune::Tx;
+    use serde_json::Value;
+
+    use crate::App;
+    use crate::panels::SessionPane;
+
+    pub const PASTE_OVERLAY_ID: &str = "terminal.paste";
+
+    #[derive(Default)]
+    pub struct TerminalPane {
+        pub connections: u64,
+    }
+
+    pub(crate) static TERMINAL: Slot<TerminalPane> = Slot::new();
+
+    pub fn set_custom_font(_: &str) {}
+
+    pub(crate) fn invalidate_terminal_shell(_: &App, _: Option<&str>) {}
+
+    pub mod persist {
+        pub fn flush() {}
+    }
+
+    impl App {
+        pub(crate) fn create_terminal_tab(&mut self, _pane: Option<SessionPane>, _tx: &mut Tx) {}
+        pub(crate) fn toggle_terminal(&mut self, _tx: &mut Tx) {}
+        pub(crate) fn first_terminal(&mut self, _tx: &mut Tx) {}
+        pub fn apply_pty_event(&mut self, _ty: &str, _data: &Value) -> bool {
+            false
+        }
+        pub fn terminal_focus(&self) -> Option<(&str, &str)> {
+            None
+        }
+        pub fn live_terminals(&self) -> Option<(usize, bool)> {
+            None
+        }
+        pub fn load_persisted_terminals(&mut self, _server_base: &str) {}
+        pub fn queue_terminal_save(&mut self) {}
+        pub fn ensure_terminal_workspace_hydrated(&mut self, _ws_key: &str) -> bool {
+            false
+        }
+        #[allow(dead_code)]
+        pub(crate) fn paste_into_terminal(&mut self, _ws: &str, _tab: &str, _text: String, _tx: &mut Tx) {}
+    }
+
+    pub struct TerminalSurfaceFeature;
+
+    impl Feature<App> for TerminalSurfaceFeature {
+        fn id(&self) -> &'static str {
+            "feature.terminal-surface"
+        }
+
+        fn register(&self, builder: &mut KernelBuilder<App>) {
+            builder.register_slot(&TERMINAL);
+            // Keeps `browser.poll` and `plugin_host.poll` `.after("terminal.poll")` edges resolved.
+            builder
+                .schedule(crate::tick::stage::REACT_PANELS, "terminal.poll", |_, _, _| false)
+                .after("files.poll");
+        }
+    }
+}
+
+#[cfg(feature = "terminal")]
+pub use enabled::*;
+#[cfg(not(feature = "terminal"))]
+pub use stub::*;

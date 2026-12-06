@@ -5,6 +5,8 @@ description = "Larry Learn's ACP client: drive any Agent Client Protocol agent a
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 # Pinned to the version verified with toolchain 1.99.1. Default features only: `process`

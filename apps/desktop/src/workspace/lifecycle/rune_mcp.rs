@@ -105,11 +105,11 @@ impl RuneMcpHost for App {
         if !same_machine {
             return Some(REMOTE_BROWSER_MCP_ERROR);
         }
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if crate::surfaces::browser::rpc::is_mcp_browser_suppressed(self, server_key, Some(session_id)) {
             return Some(RPC_ATTACHED_BROWSER_MCP_ERROR);
         }
-        #[cfg(target_arch = "wasm32")]
+        #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
         let _ = session_id;
         None
     }

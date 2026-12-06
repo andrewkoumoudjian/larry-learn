@@ -219,7 +219,7 @@ fn guard(ctx: &Ctx, args: &Args) -> Result<Guarded> {
         return Ok(Guarded { question_id: None, open: false, leaks: Vec::new(), warnings: Vec::new() });
     };
 
-    let Some((objective_slug, question)) = ctx.recalled(id) else {
+    let Some(record) = ctx.recalled(id) else {
         return Ok(Guarded {
             question_id: Some(id.to_owned()),
             open: false,
@@ -230,6 +230,8 @@ fn guard(ctx: &Ctx, args: &Args) -> Result<Guarded> {
             )],
         });
     };
+    let objective_slug = record.objective;
+    let question = record.question;
 
     let open = still_open(ctx, &objective_slug, id)?;
     let mut leaks = Vec::new();
@@ -283,15 +285,21 @@ fn sensitive(question: &Question, guard: Option<&str>) -> Vec<String> {
     if let Some(guard) = guard {
         out.extend(quoted(guard));
     }
-    out.retain(|text| words(text).len() >= LEAK_WORDS);
+    out.retain(|text| words(text).len() >= 2);
     out
 }
 
 /// Quoted strings in `source` that repeat a sensitive phrase: the leak, with the words that matched.
+/// Short committed answers (2–5 words) are matched whole; longer answers use `LEAK_WORDS`-word windows.
 fn leaks_into(sensitive: &[String], source: &str) -> Vec<String> {
     let mut windows: Vec<String> = Vec::new();
     for text in sensitive {
-        for window in words(text).windows(LEAK_WORDS) {
+        let w = words(text);
+        if w.len() < 2 {
+            continue;
+        }
+        let span = w.len().min(LEAK_WORDS);
+        for window in w.windows(span) {
             windows.push(window.join(" "));
         }
     }

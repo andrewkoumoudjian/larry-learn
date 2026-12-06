@@ -37,11 +37,23 @@ pub struct Surface {
     shown: RefCell<Option<String>>,
     /// *Just tell me*'s undo window: the question, and the frame clock it closes at.
     undo: RefCell<Option<(String, f64)>>,
+    /// A *Just tell me* reveal held until the undo window expires, so pressing Undo genuinely
+    /// retracts it before `learn_ask` receives the answer.
+    pending_reveal: RefCell<Option<larry_ask::Answer>>,
+    /// Exported state block queued for clipboard copy on the next poll (which has a `Tx`).
+    pending_copy: RefCell<Option<String>>,
 }
 
 impl Default for Surface {
     fn default() -> Self {
-        Self { dock: Dock::default(), palette: Cell::new(None), shown: RefCell::new(None), undo: RefCell::new(None) }
+        Self {
+            dock: Dock::default(),
+            palette: Cell::new(None),
+            shown: RefCell::new(None),
+            undo: RefCell::new(None),
+            pending_reveal: RefCell::new(None),
+            pending_copy: RefCell::new(None),
+        }
     }
 }
 
@@ -66,9 +78,15 @@ impl AskHost for App {
         self.kernel.slots.untracked(&SURFACE).palette.get().unwrap_or_else(|| *crate::palette::pal(false))
     }
 
-    /// The learner's answer to the blocked `learn_ask`.
+    /// The learner's answer to the blocked `learn_ask`. A *Just tell me* reveal is held for the
+    /// undo window so Undo can genuinely cancel it before MCP settles.
     fn submit(&mut self, answer: larry_ask::Answer) {
-        answer_learn_ask(&answer);
+        if answer.revealed {
+            self.kernel.slots.untracked(&SURFACE).pending_reveal.replace(Some(answer));
+        } else {
+            self.kernel.slots.untracked(&SURFACE).pending_reveal.replace(None);
+            answer_learn_ask(&answer);
+        }
         self.kernel.slots.touch(&SURFACE);
     }
 
@@ -79,22 +97,34 @@ impl AskHost for App {
             DockIntent::Harder { .. } => self.steer("Ask me something harder."),
             DockIntent::Easier { .. } => self.steer("Ask me something easier."),
             DockIntent::ShowProgress => crate::surfaces::larry::lesson::show(self),
-            // The save-state block is `learn_state_export`'s, a tool call the tutor makes; the dock
-            // cannot copy it without one (`REPORT`).
-            DockIntent::SaveState => {}
+            DockIntent::SaveState => export_state_to_clipboard(self),
         }
     }
 
     fn cancel(&mut self, question: &str) {
         cancel_learn_ask(question);
-        self.kernel.slots.untracked(&SURFACE).shown.replace(None);
-        self.kernel.slots.untracked(&SURFACE).undo.replace(None);
+        let surface = self.kernel.slots.untracked(&SURFACE);
+        surface.shown.replace(None);
+        surface.undo.replace(None);
+        surface.pending_reveal.replace(None);
         self.kernel.slots.touch(&SURFACE);
     }
 
-    /// Taking back a reveal would need the `learn_ask` call to un-return, which the MCP registry
-    /// does not offer: the dock keeps the learner's draft so the next angle starts from it.
-    fn retract(&mut self, _question: &str) {}
+    /// Cancels a pending *Just tell me* reveal before its undo window closes, leaving `learn_ask`
+    /// blocked on the learner with their draft intact.
+    fn retract(&mut self, question: &str) {
+        let surface = self.kernel.slots.untracked(&SURFACE);
+        let matches = surface
+            .pending_reveal
+            .borrow()
+            .as_ref()
+            .is_some_and(|answer| answer.question_id == question);
+        if matches {
+            surface.pending_reveal.replace(None);
+            surface.undo.replace(None);
+        }
+        self.kernel.slots.touch(&SURFACE);
+    }
 
     fn undo_window(&mut self, question: &str, secs: f32) {
         let deadline = *self.clock + f64::from(secs);
@@ -129,6 +159,15 @@ pub(crate) fn bare(s: &App) -> bool {
 /// The dock's poll: a new question from the MCP server, the closed one's `HostAck`, and the undo
 /// window's deadline.
 pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
+    let block = s.kernel.slots.untracked(&SURFACE).pending_copy.borrow_mut().take();
+    if let Some(block) = block {
+        tx.copy(block);
+        crate::status_toast::succeed(
+            s,
+            "State copied to clipboard".to_owned(),
+            "Paste it into any future session to resume where you left off.".to_owned(),
+        );
+    }
     undo(s);
     // `--larry-dock`: the dock's face with no agent behind it, for a shot.
     if super::docks_anyway() && s.kernel.slots.untracked(&SURFACE).shown.borrow().clone().is_none() {
@@ -144,8 +183,29 @@ pub(crate) fn poll(s: &mut App, tx: &mut Tx) -> bool {
 #[cfg(not(target_arch = "wasm32"))]
 fn pending(s: &mut App, tx: &mut Tx) -> bool {
     let Some(mcp) = super::seam::mcp() else { return false };
+    let active_sid = s.active_session_id().map(str::to_owned);
+    let active_dir = super::lesson::subject_directory(s);
     let waiting = mcp.pending_questions();
-    let arrived = waiting.last().map(|question| question.view.clone());
+    // Filter to questions belonging to the routed session or subject so a question posed in
+    // Subject A never hijacks Subject B's composer.
+    let arrived = waiting
+        .into_iter()
+        .rev()
+        .find(|q| {
+            let q_sid = q.session.session_id();
+            let q_dir = q.session.subject_dir();
+            if let Some(sid) = active_sid.as_deref()
+                && !q_sid.is_empty()
+                && q_sid == sid
+            {
+                return true;
+            }
+            if let Some(dir) = active_dir.as_deref() {
+                return q_dir == dir;
+            }
+            false
+        })
+        .map(|question| question.view);
     let shown = s.kernel.slots.untracked(&SURFACE).shown.borrow().clone();
     match arrived {
         Some(view) if shown.as_deref() != Some(view.question_id.as_str()) => {
@@ -156,7 +216,10 @@ fn pending(s: &mut App, tx: &mut Tx) -> bool {
         }
         // `learn_ask` returned: the dock is done with the question that was on it.
         None if shown.is_some() => {
-            s.kernel.slots.untracked(&SURFACE).shown.replace(None);
+            let surface = s.kernel.slots.untracked(&SURFACE);
+            surface.shown.replace(None);
+            surface.undo.replace(None);
+            surface.pending_reveal.replace(None);
             s.kernel.slots.get_mut(&SURFACE).dock.dispatch(DockEvent::HostAck);
             tx.animated();
             true
@@ -197,14 +260,46 @@ fn cancel_learn_ask(question: &str) {
 #[cfg(target_arch = "wasm32")]
 fn cancel_learn_ask(_question: &str) {}
 
-/// `DockEvent::UndoExpired` once *Just tell me*'s window has closed.
+/// `DockEvent::UndoExpired` once *Just tell me*'s window has closed — flushing the held reveal
+/// answer to MCP only after the learner's Undo chance has elapsed.
 fn undo(s: &mut App) {
     let Some((_, deadline)) = s.kernel.slots.untracked(&SURFACE).undo.borrow().clone() else { return };
     if *s.clock < deadline {
         return;
     }
-    s.kernel.slots.untracked(&SURFACE).undo.replace(None);
+    let pending = {
+        let surface = s.kernel.slots.untracked(&SURFACE);
+        surface.undo.replace(None);
+        surface.pending_reveal.borrow_mut().take()
+    };
+    if let Some(answer) = pending {
+        answer_learn_ask(&answer);
+    }
     larry_ask::dispatch(s, DockEvent::UndoExpired);
+}
+
+/// Exports the active objective's state block and queues it for clipboard copy on the next poll.
+fn export_state_to_clipboard(s: &mut App) {
+    let Some(dir) = super::lesson::subject_directory(s) else {
+        crate::status_toast::fail(s, "Nothing to export".to_owned(), "Open a subject session first.".to_owned());
+        return;
+    };
+    let exported = larry_core::Subject::open(&dir)
+        .ok()
+        .and_then(|subject| subject.active_objective())
+        .map(|objective| objective.export_state());
+    match exported {
+        Some(Ok(block)) => {
+            s.kernel.slots.untracked(&SURFACE).pending_copy.replace(Some(block));
+            s.kernel.slots.touch(&SURFACE);
+        }
+        Some(Err(error)) => {
+            crate::status_toast::fail(s, "Couldn't export state".to_owned(), error.to_string());
+        }
+        None => {
+            crate::status_toast::fail(s, "No active objective".to_owned(), "Start a lesson in this subject first.".to_owned());
+        }
+    }
 }
 
 /// The question `--larry-dock` asks: a predict, in the dock's own words, with nothing committed
@@ -216,11 +311,11 @@ fn sample() -> QuestionView {
         seq: 1,
         label: Some("Predict".to_owned()),
         kind: AskKind::Choice,
-        prompt: "A matrix has a null space bigger than {0}. What does that tell you about its eigenvectors?".to_owned(),
+        prompt: "A matrix $A$ has a null space bigger than $\\{0\\}$. What does that tell you about its eigenvectors?".to_owned(),
         options: vec![
             ChoiceOption::new("a", "There are more eigenvectors than columns"),
-            ChoiceOption::new("b", "It has an eigenvalue of zero"),
-            ChoiceOption::new("c", "Nothing yet — write down what null space means first"),
+            ChoiceOption::new("b", "It has an eigenvalue $\\lambda = 0$"),
+            ChoiceOption::new("c", "Nothing yet — write down what $\\ker(A)$ means first"),
         ],
         widget: None,
         refs: Vec::new(),
@@ -243,6 +338,8 @@ impl App {
             edit.text.push('\n');
         }
         edit.text.push_str(text);
+        self.composer.focused = true;
+        crate::status_toast::say(self, "Added to composer".to_owned(), "Press Enter to send to Larry.".to_owned());
         self.kernel.slots.touch(&SURFACE);
     }
 }

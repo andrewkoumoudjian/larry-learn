@@ -57,6 +57,17 @@ impl Ctx {
         self.session.session_id()
     }
 
+    /// The session id when non-empty/non-whitespace, so evidence never records `Some("")`.
+    pub fn non_empty_session_id(&self) -> Option<&str> {
+        let id = self.session.session_id().trim();
+        (!id.is_empty()).then_some(id)
+    }
+
+    /// The objective slug pinned on this session, if any.
+    pub fn session_objective(&self) -> Option<&str> {
+        self.session.objective()
+    }
+
     /// The objective a tool works in: the call's `objective`, else the session's, else the subject's
     /// active objective. All three missing is an actionable error, not a guess.
     pub fn objective(&self, requested: Option<&str>) -> Result<Objective> {
@@ -101,8 +112,19 @@ impl Ctx {
         self.server.remember(objective, question);
     }
 
-    /// The objective and question a `learn_grade` names, when this process still remembers it.
-    pub fn recalled(&self, question_id: &str) -> Option<(String, larry_library::ask::Question)> {
+    /// Forgets an unanswered question (cancelled or timed out) so it cannot be graded later.
+    pub fn forget(&self, question_id: &str) {
+        self.server.forget(question_id);
+    }
+
+    /// Records the automatic grade computed for a choice question once answered.
+    pub fn record_auto_result(&self, question_id: &str, auto_result: Option<larry_library::EvidenceResult>) {
+        self.server.record_auto_result(question_id, auto_result);
+    }
+
+    /// The objective, question, and choice `auto_result` a `learn_grade` names, when this process
+    /// remembers it.
+    pub fn recalled(&self, question_id: &str) -> Option<crate::state::AskedRecord> {
         self.server.question(question_id)
     }
 
@@ -187,6 +209,7 @@ pub const TOOLS: &[Tool] = &[
     context::TOOL,
     objective::TOOL,
     skillmap::INIT,
+    skillmap::PLACE,
     skillmap::UPDATE,
     skillmap::EVIDENCE,
     plan::SET,
@@ -208,6 +231,8 @@ pub const TOOLS: &[Tool] = &[
     viz::TOOL,
     source::SEARCH,
     source::INGEST,
+    source::MATERIALS_LIST,
+    source::MATERIALS_PEEK,
     annotate::LIST,
     annotate::POINT,
 ];

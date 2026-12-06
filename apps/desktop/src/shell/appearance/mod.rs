@@ -133,6 +133,7 @@ impl App {
         crate::themes::set_active(&self.settings.theme);
         crate::keymap::overrides::apply(&self.settings.keybinds);
         self.apply_reduce_motion();
+        #[cfg(feature = "terminal")]
         self.diag.knobs.set(&crate::terminal::TERM_FONT, self.settings.terminal_font as f32);
         crate::terminal::set_custom_font(&self.settings.terminal_font_name);
         rune::spell::set_languages(&self.settings.spellcheck_languages);
@@ -147,6 +148,7 @@ impl App {
             s.terminal_font = i;
             s.terminal_font_name = name;
         });
+        #[cfg(feature = "terminal")]
         self.diag.knobs.set(&crate::terminal::TERM_FONT, i as f32);
     }
 

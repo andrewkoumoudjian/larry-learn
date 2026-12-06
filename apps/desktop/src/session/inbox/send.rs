@@ -170,7 +170,7 @@ impl App {
         };
         // The person's prompt goes out from this window, so its session's browser is this
         // window's (`packages/gui-plugins/src/browser/model.ts` `ready`).
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if let Route::Session { id, .. } = (*self.route).clone() {
             crate::surfaces::browser::rpc::person_came(self, &id);
         }
@@ -398,8 +398,9 @@ impl App {
     /// Hands `w` to the server's writer: whether it went, or why this window has none to hand it to.
     fn offer(&mut self, w: Write) -> Result<bool, Unsent> {
         // Larry's mode rides a session's first prompt as its preamble (docs/larry/PLAN.md §1), and
-        // the session it names is the one its `learn_*` tools record evidence against.
-        let w = crate::servers::framed(w);
+        // mid-session mode switches carry a mode-transition instruction; the session it names is
+        // the one its `learn_*` tools record evidence against.
+        let w = crate::servers::framed_for(self, w);
         crate::servers::note_session(self, &w);
         if self.fixture_run.stage.is_some() {
             // A story's answers go nowhere; it acts as if they were sent.

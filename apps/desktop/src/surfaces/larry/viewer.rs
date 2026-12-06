@@ -41,8 +41,11 @@ struct Open {
     /// The `(page, width)` a worker is rendering, so a frame never starts the same one twice.
     flying: Option<(u32, u32)>,
     /// Each rendered page's characters, boxes as page fractions, and its size in points: what the
-    /// highlight drag selects from.
+    /// highlight drag selects from. Bounded to the pages currently in `pages`.
     text: HashMap<u32, PageText>,
+    /// Last frame clock this tab was opened, listed in the strip, or drawn (used to evict closed
+    /// PDF tabs and reclaim ~280 MiB of cached bitmaps/bytes).
+    seen_at: std::cell::Cell<f64>,
 }
 
 /// The viewer's state: every open source, by tab id, and the pane it is drawn in.
@@ -62,8 +65,22 @@ static CLOSED: ViewerState = ViewerState::Closed;
 /// A page's characters as the highlight drag reads them, and its size in points.
 type PageText = (Vec<(char, [f32; 4])>, [f32; 2]);
 
-/// A page a worker finished: `(tab, page, width, height, rgba or the reason it failed, its text)`.
-type Landed = (String, u32, u32, u32, Result<Vec<u8>, String>, Option<PageText>);
+/// A page a worker finished (or a cache hit that skips re-uploading RGBA bytes).
+enum Landed {
+    Rendered {
+        tab: String,
+        page: u32,
+        width: u32,
+        height: u32,
+        result: Result<Vec<u8>, String>,
+        words: Option<PageText>,
+    },
+    Cached {
+        tab: String,
+        page: u32,
+        width: u32,
+    },
+}
 
 /// Pages rendered off the frame thread, until the poll takes them.
 fn landed() -> &'static Mutex<Vec<Landed>> {
@@ -91,8 +108,19 @@ pub(crate) fn open(s: &mut App, session: &str, path: &Path, target: &SourceTarge
     if !known {
         let Ok(bytes) = std::fs::read(path) else { return false };
         let title = path.file_stem().map_or_else(|| target.source.clone(), |stem| stem.to_string_lossy().into_owned());
-        let open = Open { path: path.to_path_buf(), bytes: Arc::new(bytes), title, state: ViewerState::Closed, pages: Vec::new(), flying: None, text: HashMap::new() };
+        let open = Open {
+            path: path.to_path_buf(),
+            bytes: Arc::new(bytes),
+            title,
+            state: ViewerState::Closed,
+            pages: Vec::new(),
+            flying: None,
+            text: HashMap::new(),
+            seen_at: std::cell::Cell::new(*s.clock),
+        };
         s.kernel.slots.get_mut(&SURFACE).open.insert(tab.clone(), open);
+    } else if let Some(open) = s.kernel.slots.untracked(&SURFACE).open.get(&tab) {
+        open.seen_at.set(*s.clock);
     }
     s.open_side_tab_for_session(session, &crate::panels::panel_key(PLUGIN, &tab), Some(crate::panels::SessionPane::Side), false, false);
     larry_sources::dispatch(s, &tab, ViewerEvent::Open(target.clone()));
@@ -109,9 +137,15 @@ pub(crate) fn open(s: &mut App, session: &str, path: &Path, target: &SourceTarge
 /// The open sources' tabs, as the strip lists them.
 pub(crate) fn tabs(s: &App, open_ids: &[String]) -> Vec<crate::panels::PanelTabDesc> {
     let surface = s.kernel.slots.get(&SURFACE);
+    let now = *s.clock;
     open_ids
         .iter()
-        .filter_map(|id| surface.open.get(id).map(|open| crate::panels::PanelTabDesc::new(id.clone(), open.title.clone())))
+        .filter_map(|id| {
+            surface.open.get(id).map(|open| {
+                open.seen_at.set(now);
+                crate::panels::PanelTabDesc::new(id.clone(), open.title.clone())
+            })
+        })
         .collect()
 }
 
@@ -120,6 +154,9 @@ pub(crate) fn view(s: &App, p: &Pal, ctx: &crate::panels::PanelViewCtx<'_>) -> r
     let surface = s.kernel.slots.untracked(&SURFACE);
     surface.pane.set(ctx.pane_size);
     surface.scale.set(ctx.env_scale);
+    if let Some(open) = surface.open.get(&ctx.tab.id) {
+        open.seen_at.set(*s.clock);
+    }
     super::annotate::drawing_on(s, source_of(s, &ctx.tab.id));
     larry_sources::panel(s, p, &ctx.tab.id)
 }
@@ -127,29 +164,36 @@ pub(crate) fn view(s: &App, p: &Pal, ctx: &crate::panels::PanelViewCtx<'_>) -> r
 /// The pages the workers finished, into the cache and the machine.
 pub(crate) fn poll(s: &mut App) {
     let done: Vec<Landed> = landed().lock().map(|mut queue| std::mem::take(&mut *queue)).unwrap_or_default();
-    for (tab, page, width, height, result, words) in done {
-        if let Some(words) = words
-            && let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab)
-        {
-            open.text.insert(page, words);
-        }
-        if let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab)
-            && open.flying.is_some_and(|(at, _)| at == page)
-        {
-            open.flying = None;
-        }
-        let error = match result {
-            Ok(rgba) => {
-                let pixels = Pixels::from_rgba(width, height, rgba);
-                let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab) else { continue };
-                open.pages.retain(|(at, ..)| *at != page);
-                open.pages.push((page, width, pixels));
-                if open.pages.len() > KEEP {
-                    open.pages.remove(0);
+    for item in done {
+        let (tab, page, width, error) = match item {
+            Landed::Cached { tab, page, width } => (tab, page, width, None),
+            Landed::Rendered { tab, page, width, height, result, words } => {
+                if let Some(words) = words
+                    && let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab)
+                {
+                    open.text.insert(page, words);
                 }
-                None
+                if let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab)
+                    && open.flying.is_some_and(|(at, _)| at == page)
+                {
+                    open.flying = None;
+                }
+                let error = match result {
+                    Ok(rgba) => {
+                        let pixels = Pixels::from_rgba(width, height, rgba);
+                        let Some(open) = s.kernel.slots.get_mut(&SURFACE).open.get_mut(&tab) else { continue };
+                        open.pages.retain(|(at, ..)| *at != page);
+                        open.pages.push((page, width, pixels));
+                        if open.pages.len() > KEEP {
+                            let (evicted, ..) = open.pages.remove(0);
+                            open.text.remove(&evicted);
+                        }
+                        None
+                    }
+                    Err(message) => Some(message),
+                };
+                (tab, page, width, error)
             }
-            Err(message) => Some(message),
         };
         let highlight = match &s.kernel.slots.untracked(&SURFACE).open.get(&tab).map(|open| &open.state) {
             Some(ViewerState::Ready { source, .. }) => {
@@ -159,7 +203,31 @@ pub(crate) fn poll(s: &mut App) {
         };
         larry_sources::dispatch(s, &tab, ViewerEvent::PageRendered { page, width, highlight, error });
     }
+    evict_closed(s);
     sharpen(s);
+}
+
+/// Reclaims PDF bytes and page bitmaps for tabs that have been closed in the strip.
+fn evict_closed(s: &mut App) {
+    let now = *s.clock;
+    let stale_tabs: Vec<String> = {
+        let surface = s.kernel.slots.untracked(&SURFACE);
+        if surface.open.len() <= 2 {
+            return;
+        }
+        surface
+            .open
+            .iter()
+            .filter(|(_, open)| open.flying.is_none() && now - open.seen_at.get() > 10.0)
+            .map(|(tab, _)| tab.clone())
+            .collect()
+    };
+    if !stale_tabs.is_empty() {
+        let surface = s.kernel.slots.get_mut(&SURFACE);
+        for tab in stale_tabs {
+            surface.open.remove(&tab);
+        }
+    }
 }
 
 /// A page drawn from a bitmap rendered for a narrower pane (the first render runs before the pane
@@ -186,15 +254,22 @@ fn sharpen(s: &mut App) {
     }
 }
 
-/// The width in pixels a page of `open` is drawn at in this pane.
+/// The width in pixels a page of `open` is drawn at in this pane, clamped to `larry-kb`'s
+/// `MAX_RENDER_WIDTH` (3000 px) so HiDPI / high-zoom panes never trigger an infinite re-render loop.
 fn wanted_width(surface: &Surface, open: &Open) -> u32 {
-    let zoom = match &open.state {
-        ViewerState::Ready { zoom, .. } => *zoom,
-        _ => 1.0,
+    const OUTLINE_W: f32 = 220.0;
+    const MAX_RENDER_WIDTH: f32 = 3000.0;
+    let (zoom, outline_w) = match &open.state {
+        ViewerState::Ready { zoom, outline, source, .. } => {
+            let shown = *outline == larry_sources::Outline::Shown && !source.outline.is_empty();
+            (*zoom, if shown { OUTLINE_W } else { 0.0 })
+        }
+        _ => (1.0, 0.0),
     };
     let (pane_w, _) = surface.pane.get();
     let scale = surface.scale.get().max(1.0);
-    ((pane_w.max(320.0) - 32.0) * scale * zoom).round().max(64.0) as u32
+    let draw_w = (pane_w - outline_w - 32.0).max(240.0);
+    (draw_w * scale * zoom).round().clamp(64.0, MAX_RENDER_WIDTH) as u32
 }
 
 /// The open tab showing `source` (its id as the knowledge base knows it, or the link's).
@@ -209,9 +284,15 @@ pub(crate) fn page_text<'a>(s: &'a App, source: &str, page: u32) -> Option<&'a [
     showing(s.kernel.slots.untracked(&SURFACE), source)?.text.get(&page).map(|(chars, _)| chars.as_slice())
 }
 
-/// `source`'s page size in points, from any page that has rendered.
+/// `source`'s page size in points, preferring the page currently on screen.
 pub(crate) fn page_points(s: &App, source: &str) -> Option<[f32; 2]> {
-    showing(s.kernel.slots.untracked(&SURFACE), source)?.text.values().next().map(|(_, size)| *size)
+    let open = showing(s.kernel.slots.untracked(&SURFACE), source)?;
+    if let ViewerState::Ready { page, .. } = &open.state
+        && let Some((_, size)) = open.text.get(page)
+    {
+        return Some(*size);
+    }
+    open.text.values().next().map(|(_, size)| *size)
 }
 
 /// `source`'s file and its bytes, for a render that runs off the frame thread: the viewer already
@@ -254,7 +335,16 @@ impl SourcesHost for App {
         &mut surface
             .open
             .entry(tab.to_owned())
-            .or_insert_with(|| Open { path: PathBuf::new(), bytes: Arc::new(Vec::new()), title: tab.to_owned(), state: ViewerState::Closed, pages: Vec::new(), flying: None, text: HashMap::new() })
+            .or_insert_with(|| Open {
+                path: PathBuf::new(),
+                bytes: Arc::new(Vec::new()),
+                title: tab.to_owned(),
+                state: ViewerState::Closed,
+                pages: Vec::new(),
+                flying: None,
+                text: HashMap::new(),
+                seen_at: std::cell::Cell::new(0.0),
+            })
             .state
     }
 
@@ -277,7 +367,7 @@ impl SourcesHost for App {
             return;
         }
         if open.pages.iter().any(|(at, w, _)| *at == page && *w == width) {
-            landed_now(tab, page, width, open);
+            landed_now(tab, page, width);
             return;
         }
         let (tab, bytes) = (tab.to_owned(), open.bytes.clone());
@@ -292,7 +382,7 @@ impl SourcesHost for App {
                 Err(message) => (width, 0, Err(message)),
             };
             if let Ok(mut queue) = landed().lock() {
-                queue.push((tab, page, w, h, rgba, words));
+                queue.push(Landed::Rendered { tab, page, width: w, height: h, result: rgba, words });
             }
             if let Some(wake) = WAKER.get() {
                 wake();
@@ -328,14 +418,11 @@ impl SourcesHost for App {
     }
 }
 
-/// A page already in the cache at the width asked for: handed back as if it had just landed, so
-/// the machine's transition is the same either way.
-fn landed_now(tab: &str, page: u32, width: u32, open: &Open) {
-    if let Some((_, _, pixels)) = open.pages.iter().find(|(at, w, _)| *at == page && *w == width) {
-        let (w, h) = pixels.size();
-        if let Ok(mut queue) = landed().lock() {
-            queue.push((tab.to_owned(), page, w, h, Ok(pixels.rgba()), None));
-        }
+/// A page already in the cache at the width asked for: signals the machine without re-copying or
+/// re-uploading the RGBA bitmap.
+fn landed_now(tab: &str, page: u32, width: u32) {
+    if let Ok(mut queue) = landed().lock() {
+        queue.push(Landed::Cached { tab: tab.to_owned(), page, width });
     }
 }
 
@@ -351,7 +438,7 @@ mod kb {
     pub fn describe(path: &Path, bytes: &[u8], target: &SourceTarget, subject: Option<&Path>) -> Result<SourceDoc, String> {
         let is_pdf = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
         let stem = path.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
-        let index = subject.and_then(|dir| larry_kb::Kb::open_existing(dir, None).ok().flatten());
+        let index = subject.and_then(|dir| larry_kb::Kb::open_metadata_only(dir).ok().flatten());
         let meta = index.as_ref().and_then(|kb| kb.sources().ok()).and_then(|sources| {
             sources.into_iter().find(|meta| meta.id == target.source || meta.path.file_stem().is_some_and(|s| s.to_string_lossy() == stem))
         });

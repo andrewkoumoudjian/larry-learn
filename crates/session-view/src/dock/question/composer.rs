@@ -63,14 +63,12 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
     let live = !super::busy(s, &f);
 
     let text_of = if field.description.is_empty() { &field.title } else { &field.description };
-    // Render question prompt as Markdown when it contains formatting/paragraphs, keeping single-line
-    // headers crisp (`session-question-dock-classic.tsx:7`, `question-answer-composer.css:48-68`, `opencode#67999`).
-    let has_md = text_of.contains('\n') || text_of.contains('`') || text_of.contains("**") || text_of.contains("- ");
-    let question = if has_md {
-        readable(p, col().key("q-text").w_full().child(crate::timeline::parts::markdown_view::<S>(p, text_of, 1.0, false)))
-    } else {
-        readable(p, text(text_of.clone()).key("q-text").font(QUESTION).color(p.text).wrap_anywhere())
-    };
+    // Render question prompt as Markdown/LaTeX when it carries formatting, paragraphs, or math
+    // (`session-question-dock-classic.tsx:7`, `question-answer-composer.css:48-68`, `opencode#67999`).
+    let question = readable(
+        p,
+        classic::rich_line(p, "q-text", text_of, QUESTION, p.text, (crate::style::DOCK_W - 64.0).max(200.0)),
+    );
     let prob = (s.dock().checked == Some(tab)).then(|| problem(s, &f, tab)).flatten().map(|err| {
         let msg = match err {
             Problem::Required => opencode_i18n::t!("session.question.problem.required").to_owned(),
@@ -158,9 +156,10 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
                         .key("main")
                         .grow(1.0)
                         .shrink()
+                        .min_w(0.0)
                         .gap(2.0)
-                        .child(text(label.clone()).key("label").dir(rune::Direction::Auto).font(LABEL).color(p.text).wrap_anywhere())
-                        .children((!desc.is_empty()).then(|| text(desc.clone()).key("description").dir(rune::Direction::Auto).font(DESC).color(p.muted).wrap_anywhere())),
+                        .child(classic::rich_line(p, "label", label, LABEL, p.text, (crate::style::DOCK_W - 104.0).max(160.0)))
+                        .children((!desc.is_empty()).then(|| classic::rich_line(p, "description", desc, DESC, p.muted, (crate::style::DOCK_W - 104.0).max(160.0)))),
                 )
                 .children((i < 9).then(|| shortcut(p, i + 1, picked, true)));
             let row_el = if live {

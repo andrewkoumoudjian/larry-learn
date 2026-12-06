@@ -106,7 +106,8 @@ accents would appear, one of them is decoration: drop it.
 
 - Source at most **12 KB**; the whole fence, labels included.
 - At most **400** nodes, **3** canvases and plots together, **4** sliders.
-- At most **512** samples per `fn` series.
+- At most **512** samples per `fn` series, **512** shapes per canvas, **32** series per plot and **1024** points per
+  series: a figure's data is capped as well, because it is not nodes.
 
 Over budget is an error with the number, never a silent truncation. A visual that needs more is two visuals.
 
@@ -136,10 +137,13 @@ const x = (t) => 0.5 * a * t * t;
 module.exports.render = (view) => {
   const t = ui.now() % 4;
   return ui.col({ gap: 12 }, [
-    ui.plot({ x: [0, 4], y: [-16, 16], grid: true, xLabel: "t", yLabel: "x" }, [
-      { kind: "fn", fn: x, stroke: "ink" },
-      { kind: "marker", at: [t, x(t)], label: "now" },
-    ]),
+    ui.plot({
+      x: [0, 4], y: [-16, 16], grid: true, xLabel: "t", yLabel: "x",
+      series: [
+        { kind: "fn", fn: x, stroke: "ink" },
+        { kind: "marker", at: [t, x(t)], label: "now" },
+      ],
+    }),
     ui.slider({ value: a, min: -2, max: 2, step: 0.1, label: "acceleration", format: "m/s²", onChange: (e) => (a = e.value) }),
   ]);
 };
@@ -158,12 +162,15 @@ module.exports.render = (view) => {
   const w = [2 * Math.cos(rad), 2 * Math.sin(rad)];
   const sum = [u[0] + w[0], u[1] + w[1]];
   return ui.col({ gap: 12 }, [
-    ui.plot({ x: [-0.5, 6], y: [-2, 4], grid: true }, [
-      { kind: "vectors", origin: [0, 0], vectors: [u], stroke: "ink" },
-      { kind: "vectors", origin: u, vectors: [sum], stroke: "ink" },
-      { kind: "vectors", origin: [0, 0], vectors: [sum], stroke: "accent" },
-      { kind: "marker", at: sum, label: "u + w" },
-    ]),
+    ui.plot({
+      x: [-0.5, 6], y: [-2, 4], grid: true,
+      series: [
+        { kind: "vectors", origin: [0, 0], vectors: [u], stroke: "ink" },
+        { kind: "vectors", origin: u, vectors: [sum], stroke: "ink" },
+        { kind: "vectors", origin: [0, 0], vectors: [sum], stroke: "accent" },
+        { kind: "marker", at: sum, label: "u + w" },
+      ],
+    }),
     ui.slider({ value: turn, min: 0, max: 360, step: 1, label: "w", format: "°", onChange: (e) => (turn = e.value) }),
   ]);
 };
@@ -183,12 +190,15 @@ module.exports.render = (view) => {
   const y = f(x0);
   const secant = (f(x0 + h) - y) / h;
   return ui.col({ gap: 12 }, [
-    ui.plot({ x: [-1, 3.5], y: [-2, 4], grid: true, xLabel: "x", yLabel: "f(x)" }, [
-      { kind: "fn", fn: f, stroke: "ink" },
-      { kind: "fn", fn: (x) => y + secant * (x - x0), stroke: "weak", dash: [4, 3] },
-      { kind: "fn", fn: (x) => y + df(x0) * (x - x0), stroke: "accent" },
-      { kind: "marker", at: [x0, y], label: "x₀" },
-    ]),
+    ui.plot({
+      x: [-1, 3.5], y: [-2, 4], grid: true, xLabel: "x", yLabel: "f(x)",
+      series: [
+        { kind: "fn", fn: f, stroke: "ink" },
+        { kind: "fn", fn: (x) => y + secant * (x - x0), stroke: "weak", dash: [4, 3] },
+        { kind: "fn", fn: (x) => y + df(x0) * (x - x0), stroke: "accent" },
+        { kind: "marker", at: [x0, y], label: "x₀" },
+      ],
+    }),
     ui.slider({ value: x0, min: -1, max: 3.4, step: 0.02, label: "touch here", format: "%.2f", onChange: (e) => (x0 = e.value) }),
   ]);
 };

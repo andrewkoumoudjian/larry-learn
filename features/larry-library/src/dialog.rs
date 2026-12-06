@@ -26,12 +26,13 @@ pub(crate) fn overlay<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2
     let mut input = TextInput::new(host.title_edit())
         .large()
         .width(None)
-        .placeholder("Rust Ownership")
+        .placeholder("e.g. MATH 251 Linear Algebra")
         .label(title.clone())
         .on_edit(|s: &mut H| s.title_edit_mut())
         .on_submit(|s: &mut H, _: &mut Tx| {
             s.post(Event::CreateSubject {
                 title: s.title_edit().text.trim().to_owned(),
+                folder: s.folder_edit().text.trim().to_owned(),
             });
         });
     if fields.error.is_some() {
@@ -46,6 +47,7 @@ pub(crate) fn overlay<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2
         .on_press_tx(|s: &mut H, _: &mut Tx| {
             s.post(Event::CreateSubject {
                 title: s.title_edit().text.trim().to_owned(),
+                folder: s.folder_edit().text.trim().to_owned(),
             });
         })
         .build(k)
@@ -73,17 +75,66 @@ pub(crate) fn overlay<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2
                 .key("larry-dialog-body")
                 .w_full()
                 .px(16.0)
+                .gap(6.0)
+                .child(text("Name".to_owned()).font(UI_SMALL).color(p.muted))
                 .child(input.build(k).key("larry-title")),
         )
         .child(
-            row()
+            col()
+                .key("larry-dialog-folder")
+                .w_full()
+                .px(16.0)
+                .pt(12.0)
+                .gap(6.0)
+                .child(text("Course folder".to_owned()).font(UI_SMALL).color(p.muted))
+                .child(
+                    row()
+                        .w_full()
+                        .gap(8.0)
+                        .center_y()
+                        .child(
+                            TextInput::new(host.folder_edit())
+                                .width(None)
+                                .placeholder("Optional: your notes, textbooks, past exams")
+                                .label("Course folder".to_owned())
+                                .on_edit(|s: &mut H| s.folder_edit_mut())
+                                .build(k)
+                                .key("larry-folder")
+                                .grow(1.0),
+                        )
+                        .child(
+                            widgets::button("Choose…", ButtonVariant::Ghost)
+                                .on_press_tx(|s: &mut H, tx: &mut Tx| s.choose_folder(tx))
+                                .build(k)
+                                .key("larry-folder-choose"),
+                        ),
+                ),
+        )
+        .child(
+            col()
+                .key("larry-dialog-agent")
+                .w_full()
+                .px(16.0)
+                .pt(12.0)
+                .gap(6.0)
+                .child(text("Tutor".to_owned()).font(UI_SMALL).color(p.muted))
+                .child(crate::agents::picker::<H>(
+                    "larry-agent",
+                    p,
+                    &host.agents(),
+                    fields.agent.clone().or_else(|| host.subject_agent(None)).as_deref(),
+                    |agent| Event::PickAgent { agent },
+                )),
+        )
+        .child(
+            col()
                 .key("larry-dialog-hint")
                 .w_full()
                 .px(16.0)
                 .pt(8.0)
                 .child(
                     text(fields.error.clone().unwrap_or_else(|| {
-                        "One class or project. You name its first objective next.".to_owned()
+                        "One class or project. The tutor reads the course folder and picks out the textbook, notes and past exams itself.".to_owned()
                     }))
                     .font(UI_SMALL)
                     .color(if fields.error.is_some() {

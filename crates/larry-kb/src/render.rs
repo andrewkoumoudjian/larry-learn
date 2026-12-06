@@ -8,14 +8,21 @@
 //! thread: a page is 2–10 ms to render at screen size and a document is parsed from bytes on each
 //! call, so no caller should do this inside a frame.
 //!
+//! Two things keep that safe when several workers ask at once. PDFium is single-threaded, so every
+//! function that touches it holds one process-wide lock for its whole duration — load, document and
+//! page ops together, not one FFI call at a time. And any malformed PDF can panic inside `lopdf` or
+//! a PDFium wrapper, so every entry here fences the parse: a panic becomes this crate's error.
+//!
 //! The rectangles this module reports are **fractions of the page box** (`0.0..=1.0`, x right, y
 //! down, top-left origin), so a viewer scales them by the size it draws the page at and never has
 //! to carry the page's point size around. [`PageChars`] also carries that size in points, for a
 //! caller that wants to work in PDF space.
 
+use std::sync::{Mutex, MutexGuard};
+
 use firecrawl_pdfium::{Pdfium, PixelFormat, RenderConfig};
 
-use crate::error::{Error, Result};
+use crate::error::{Error, Result, catching};
 use crate::kb::Kb;
 
 /// The widest page a viewer may ask for, in pixels.
@@ -30,6 +37,22 @@ const NEEDLE: usize = 64;
 const MATCH: usize = 1200;
 /// The most rects one chunk's highlight is drawn with.
 const MAX_RECTS: usize = 160;
+
+/// PDFium is single-threaded: one caller at a time, process-wide, or its document and page handles
+/// race. Every function here that touches the library takes this for its whole duration — the load,
+/// the document and the page ops together — so two threads are never inside it at once, whatever
+/// number of viewer workers, highlight lookups or ingest crops are running.
+static PDFIUM: Mutex<()> = Mutex::new(());
+
+/// The one fence around PDFium.
+///
+/// A panic while holding it poisons the mutex, and the poison is ignored on purpose, as
+/// `firecrawl-pdfium` ignores its own: PDFium's C side is consistent after a panic (a call either
+/// completed or never started), so one malformed page must not disable rendering for the rest of
+/// the process.
+pub(crate) fn exclusive() -> MutexGuard<'static, ()> {
+    PDFIUM.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
 
 /// A page's size in points, and its characters, each with the box it inks.
 ///
@@ -48,12 +71,23 @@ pub struct PageChars {
 ///
 /// Read with `lopdf`, not PDFium, so a caller on the frame thread never loads (or fetches) it.
 pub fn page_count(pdf: &[u8]) -> Result<u32> {
-    let document = lopdf::Document::load_mem(pdf).map_err(|error| Error::Model(format!("pdf: {error}")))?;
-    Ok(document.get_pages().len() as u32)
+    catching("pdf page count", || {
+        let document =
+            lopdf::Document::load_mem(pdf).map_err(|error| Error::Model(format!("pdf: {error}")))?;
+        Ok(document.get_pages().len() as u32)
+    })
 }
 
 /// Render `page` (1-based) `width_px` wide to RGBA8 pixels: `(width, height, rgba)`.
 pub fn render_page(pdf: &[u8], page: u32, width_px: u32) -> Result<(u32, u32, Vec<u8>)> {
+    catching("pdf render page", || {
+        let _only = exclusive();
+        render_page_at(pdf, page, width_px)
+    })
+}
+
+/// [`render_page`] with [`PDFIUM`] already held.
+fn render_page_at(pdf: &[u8], page: u32, width_px: u32) -> Result<(u32, u32, Vec<u8>)> {
     let width_px = width_px.clamp(MIN_WIDTH, MAX_WIDTH);
     let pdfium = library()?;
     let document = open(&pdfium, pdf)?;
@@ -71,6 +105,14 @@ pub fn render_page(pdf: &[u8], page: u32, width_px: u32) -> Result<(u32, u32, Ve
 
 /// `page`'s (1-based) characters with the box each inks, and the page's size in points.
 pub fn page_chars(pdf: &[u8], page: u32) -> Result<PageChars> {
+    catching("pdf page text", || {
+        let _only = exclusive();
+        page_chars_at(pdf, page)
+    })
+}
+
+/// [`page_chars`] with [`PDFIUM`] already held.
+fn page_chars_at(pdf: &[u8], page: u32) -> Result<PageChars> {
     let pdfium = library()?;
     let document = open(&pdfium, pdf)?;
     let handle = page_at(&document, page)?;
@@ -102,30 +144,36 @@ pub fn page_chars(pdf: &[u8], page: u32) -> Result<PageChars> {
 /// The page a chunk is on, and the boxes its text inks there, as fractions of the page.
 ///
 /// Best effort by design: a chunk's text is Markdown from the extractor and a page's text is
-/// PDFium's, so the two are matched on letters and digits alone — the chunk's first
-/// [`NEEDLE`] of them are looked for in the page, and the match grows while the two agree, up to
-/// [`MATCH`]. What comes back is one box per line the match crosses. An empty list with a page is
-/// a normal answer: the chunk's text was not found (a scanned page, a moved paragraph).
+/// PDFium's, so the two are matched on letters and digits alone. The chunk's first [`NEEDLE`] of
+/// them are looked for in the page, and the highlight then runs for as much of the chunk's own text
+/// as [`MATCH`] allows — not for a fixed span past the needle. What comes back is one box per line
+/// the match crosses. An empty list with a page is a normal answer: the chunk's text was not found
+/// (a scanned page, a moved paragraph), and a source that is not a PDF has no page to draw on.
 pub fn chunk_rects(kb: &Kb, chunk_id: &str) -> Result<(u32, Vec<[f32; 4]>)> {
-    let chunk = kb
-        .store()
-        .chunk(chunk_id)?
-        .ok_or_else(|| Error::NotFound(chunk_id.to_string()))?;
-    let page = chunk.locator.pdf_pages.first().copied().unwrap_or(1);
-    let meta = kb
-        .store()
-        .source(&chunk.source)?
-        .ok_or_else(|| Error::NotFound(chunk.source.clone()))?;
-    let path = kb.layout().root().join(&meta.path);
-    let pdf = std::fs::read(&path).map_err(|error| Error::io(&path, error))?;
-    let chars = page_chars(&pdf, page)?;
-    Ok((page, fractions(&chars, &chunk.text)))
+    catching("pdf chunk highlight", || {
+        let chunk = kb
+            .store()
+            .chunk(chunk_id)?
+            .ok_or_else(|| Error::NotFound(chunk_id.to_string()))?;
+        let page = chunk.locator.pdf_pages.first().copied().unwrap_or(1);
+        let meta = kb
+            .store()
+            .source(&chunk.source)?
+            .ok_or_else(|| Error::NotFound(chunk.source.clone()))?;
+        if meta.kind.is_text() {
+            return Ok((page, Vec::new()));
+        }
+        let path = kb.layout().root().join(&meta.path);
+        let pdf = std::fs::read(&path).map_err(|error| Error::io(&path, error))?;
+        let chars = page_chars(&pdf, page)?;
+        Ok((page, fractions(&chars, &chunk.text)))
+    })
 }
 
 /// The rects of `text` on `chars`' page, as fractions of the page box.
 fn fractions(page: &PageChars, text: &str) -> Vec<[f32; 4]> {
     let (width, height) = (page.width.max(1.0), page.height.max(1.0));
-    let matched = locate(page, &needle(text));
+    let matched = locate(page, &normalize(&body(text)).0);
     let mut rects = Vec::new();
     for rect in lines(page, &matched) {
         rects.push([
@@ -138,21 +186,26 @@ fn fractions(page: &PageChars, text: &str) -> Vec<[f32; 4]> {
     rects
 }
 
-/// A chunk's text as matchable letters and digits: Markdown headings and marks dropped, lowercased.
-fn needle(text: &str) -> String {
-    let body = text
-        .lines()
+/// A chunk's text with its Markdown headings dropped and its lines joined into one run.
+///
+/// A heading is repeated in the page's running text dozens of times over a book, so it would anchor
+/// the match before the paragraph it introduces.
+fn body(text: &str) -> String {
+    text.lines()
         .filter(|line| !line.trim_start().starts_with('#'))
         .collect::<Vec<_>>()
-        .join(" ");
-    normalize(&body).0.into_iter().take(NEEDLE).collect()
+        .join(" ")
 }
 
 /// `text` as letters and digits, lowercased, with the index of the character each came from.
+///
+/// The index is a **character** index, because it is used to index [`PageChars::chars`]: a byte
+/// offset would shift every highlight after the first non-ASCII glyph, and a page of calculus is
+/// nothing but `∑`, `∫`, `≈` and `θ`.
 fn normalize(text: &str) -> (Vec<char>, Vec<usize>) {
     let mut out = Vec::with_capacity(text.len());
     let mut from = Vec::with_capacity(text.len());
-    for (index, character) in text.char_indices() {
+    for (index, character) in text.chars().enumerate() {
         for lower in character.to_lowercase() {
             if lower.is_alphanumeric() {
                 out.push(lower);
@@ -163,28 +216,23 @@ fn normalize(text: &str) -> (Vec<char>, Vec<usize>) {
     (out, from)
 }
 
-/// The indices into `page.chars` that `needle` covers, in order.
-fn locate(page: &PageChars, needle: &str) -> Vec<usize> {
-    let bytes: Vec<char> = needle.chars().collect();
-    if bytes.len() < 8 {
+/// The indices into `page.chars` that `want` covers, in order.
+fn locate(page: &PageChars, want: &[char]) -> Vec<usize> {
+    if want.len() < 8 {
         return Vec::new();
     }
     let page_text: String = page.chars.iter().map(|(character, _)| *character).collect();
     let (flat, from) = normalize(&page_text);
-    let Some(start) = flat.windows(bytes.len()).position(|window| window == bytes.as_slice()) else {
+    let head = &want[..want.len().min(NEEDLE)];
+    let Some(start) = flat.windows(head.len()).position(|window| window == head) else {
         return Vec::new();
     };
-    // Grow from the needle while the page still says what the chunk says.
-    let mut found = Vec::new();
-    for offset in 0..MATCH {
-        let Some(character) = flat.get(start + offset) else { break };
-        found.push(from[start + offset]);
-        if character.is_whitespace() {
-            // Never a boundary: normalized text has no whitespace.
-            break;
-        }
-    }
-    found
+    // The chunk's own length bounds the highlight: a chunk is a section's worth of text, so [MATCH]
+    // is a cap on a long paragraph, never a span of page the chunk does not contain.
+    let span = want.len().min(MATCH);
+    (start..start + span)
+        .filter_map(|at| from.get(at).copied())
+        .collect()
 }
 
 /// `matched` char indices merged into one box per line they sit on.
@@ -232,15 +280,60 @@ pub fn use_library_dir(dir: &std::path::Path) {
     LIBRARY_DIR.get_or_init(|| dir.to_path_buf());
 }
 
+/// The loaded library, once one of the paths above has produced it. [`Pdfium`] is itself a handle
+/// to the process-wide instance `firecrawl-pdfium` keeps, so this only skips the install check and
+/// the path canonicalize on every call.
+static LOADED: std::sync::OnceLock<Pdfium> = std::sync::OnceLock::new();
+
 /// PDFium, loaded once per process at most (`Pdfium::load` keeps its own instance).
+///
+/// Called only with [`PDFIUM`] held: the first load here is what downloads and installs the pinned
+/// library, and a second thread must not find a library the first is still writing.
 fn library() -> Result<Pdfium> {
-    if std::env::var_os("PDFIUM_LIB_PATH").is_none()
+    if let Some(pdfium) = LOADED.get() {
+        return Ok(*pdfium);
+    }
+    let pdfium = if std::env::var_os("PDFIUM_LIB_PATH").is_none()
         && let Some(dir) = LIBRARY_DIR.get()
     {
         crate::pdfium::ensure(dir)?;
-        return Pdfium::load_from_directory(dir).map_err(|error| Error::Model(format!("pdfium: {error}")));
-    }
-    Pdfium::load().map_err(|error| Error::Model(format!("pdfium: {error}")))
+        Pdfium::load_from_directory(dir).map_err(|error| Error::Model(format!("pdfium: {error}")))?
+    } else {
+        Pdfium::load().map_err(|error| Error::Model(format!("pdfium: {error}")))?
+    };
+    Ok(*LOADED.get_or_init(|| pdfium))
+}
+
+/// The one PDFium instance for the process, and the file it was loaded from, loading it if needed.
+///
+/// This is the crate's single loader: the source viewer, a highlight lookup and ingest's figure
+/// crops all come through here, so whichever asks first decides which library the process has and
+/// every other caller reuses it. `firecrawl-pdfium` keeps one instance per process and answers
+/// `Error::AlreadyLoaded` to a second path — the trap [`crate::media`]'s own load fell into — so
+/// `explicit` is honoured only while nothing is loaded.
+///
+/// Returns with [`PDFIUM`] released: a caller that renders takes the fence again for itself.
+pub(crate) fn library_and_path(
+    explicit: Option<&std::path::Path>,
+) -> Result<(Pdfium, std::path::PathBuf)> {
+    let loaded = {
+        let _only = exclusive();
+        match LOADED.get() {
+            Some(loaded) => *loaded,
+            None => {
+                let pdfium = match explicit {
+                    Some(path) => Pdfium::load_from_path(path)
+                        .map_err(|error| Error::Model(format!("pdfium: {error}")))?,
+                    None => library()?,
+                };
+                *LOADED.get_or_init(|| pdfium)
+            }
+        }
+    };
+    let path = loaded
+        .loaded_from()
+        .map_or_else(std::path::PathBuf::new, std::path::Path::to_path_buf);
+    Ok((loaded, path))
 }
 
 /// `pdf` open in memory.
@@ -263,12 +356,22 @@ fn page_at<'a>(
 /// The PDF's own outline (its bookmarks), flattened to `(level, title, page)`: what the source
 /// viewer's table of contents lists for a book the index has not seen, or one it has.
 pub fn outline(pdf: &[u8]) -> Vec<crate::types::OutlineEntry> {
-    lopdf::Document::load_mem(pdf).map(|doc| crate::extract::outline_of(&doc)).unwrap_or_default()
+    catching("pdf outline", || {
+        let doc = lopdf::Document::load_mem(pdf)?;
+        Ok(crate::extract::outline_of(&doc))
+    })
+    .unwrap_or_default()
 }
 
 /// The PDF's own title (its `Info` dictionary's `Title`), when it has a non-empty one.
 pub fn title(pdf: &[u8]) -> Option<String> {
-    let doc = lopdf::Document::load_mem(pdf).ok()?;
+    catching("pdf title", || Ok(read_title(&lopdf::Document::load_mem(pdf)?)))
+        .ok()
+        .flatten()
+}
+
+/// `doc`'s `Info`/`Title`, when it has a non-empty one.
+fn read_title(doc: &lopdf::Document) -> Option<String> {
     let info = doc.trailer.get(b"Info").ok()?;
     let info = match info {
         lopdf::Object::Reference(id) => doc.get_object(*id).ok()?,
@@ -298,6 +401,14 @@ const MIN_REGION: u32 = 160;
 
 /// `page`'s size in points, without extracting its text: what a region crop sizes itself from.
 pub fn page_points(pdf: &[u8], page: u32) -> Result<[f32; 2]> {
+    catching("pdf page size", || {
+        let _only = exclusive();
+        page_points_at(pdf, page)
+    })
+}
+
+/// [`page_points`] with [`PDFIUM`] already held.
+fn page_points_at(pdf: &[u8], page: u32) -> Result<[f32; 2]> {
     let pdfium = library()?;
     let document = open(&pdfium, pdf)?;
     let handle = page_at(&document, page)?;
@@ -321,31 +432,34 @@ pub fn render_region(pdf: &[u8], page: u32, rect: [f32; 4], max_px: u32) -> Resu
 /// and a stroke is a closed polygon, so a polygon fill is the whole of what is needed. Filled
 /// after the crop, so a stroke that runs past the region is cut at its edge as paper would.
 pub fn render_region_with(pdf: &[u8], page: u32, rect: [f32; 4], max_px: u32, ink: &[Ink]) -> Result<Vec<u8>> {
-    let rect = clamp_rect(rect);
-    let [page_w, page_h] = page_points(pdf, page)?;
-    let aspect = (page_h / page_w).max(0.05);
-    let (span_x, span_y) = ((rect[2] - rect[0]).max(0.02), (rect[3] - rect[1]).max(0.02));
-    // The crop's longer side is `span_y * aspect` of the page's width when the region is tall.
-    let long = span_x.max(span_y * aspect);
-    let want = ((max_px.clamp(MIN_REGION, MAX_REGION) as f32) / long).round() as u32;
-    let (width, height, rgba) = render_page(pdf, page, want)?;
-    let (left, top, right, bottom) = crop_box(&rect, width, height);
-    let (crop_w, crop_h) = (right - left, bottom - top);
-    if crop_w == 0 || crop_h == 0 {
-        return Err(Error::Model(format!("pdfium crop {page}: the region is off the page")));
-    }
-    let mut crop = Vec::with_capacity((crop_w * crop_h * 4) as usize);
-    for row in top..bottom {
-        let start = ((row * width + left) * 4) as usize;
-        let end = start + (crop_w * 4) as usize;
-        if end <= rgba.len() {
-            crop.extend_from_slice(&rgba[start..end]);
+    catching("pdf render region", || {
+        let _only = exclusive();
+        let rect = clamp_rect(rect);
+        let [page_w, page_h] = page_points_at(pdf, page)?;
+        let aspect = (page_h / page_w).max(0.05);
+        let (span_x, span_y) = ((rect[2] - rect[0]).max(0.02), (rect[3] - rect[1]).max(0.02));
+        // The crop's longer side is `span_y * aspect` of the page's width when the region is tall.
+        let long = span_x.max(span_y * aspect);
+        let want = ((max_px.clamp(MIN_REGION, MAX_REGION) as f32) / long).round() as u32;
+        let (width, height, rgba) = render_page_at(pdf, page, want)?;
+        let (left, top, right, bottom) = crop_box(&rect, width, height);
+        let (crop_w, crop_h) = (right - left, bottom - top);
+        if crop_w == 0 || crop_h == 0 {
+            return Err(Error::Model(format!("pdfium crop {page}: the region is off the page")));
         }
-    }
-    for piece in ink {
-        paint(&mut crop, crop_w, crop_h, &rect, piece);
-    }
-    crate::media::encode_png(crop_w, crop_h, &crop)
+        let mut crop = Vec::with_capacity((crop_w * crop_h * 4) as usize);
+        for row in top..bottom {
+            let start = ((row * width + left) * 4) as usize;
+            let end = start + (crop_w * 4) as usize;
+            if end <= rgba.len() {
+                crop.extend_from_slice(&rgba[start..end]);
+            }
+        }
+        for piece in ink {
+            paint(&mut crop, crop_w, crop_h, &rect, piece);
+        }
+        crate::media::encode_png(crop_w, crop_h, &crop)
+    })
 }
 
 /// A region clamped to the page, with a minimum span so a dot still crops.

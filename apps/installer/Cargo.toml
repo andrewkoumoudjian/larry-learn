@@ -1,9 +1,11 @@
 [package]
 name = "opencode-rune-setup"
 version = "0.0.1"
-description = "OpenCode (Rune)'s Windows setup: one click installs the app for the user, with no administrator"
+description = "Larry Learn's Windows setup: one click installs the app for the user, with no administrator"
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
 
 [dependencies]
 win-install = { path = "../../crates/win-install" }

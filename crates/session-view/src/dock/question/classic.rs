@@ -71,8 +71,12 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         .child(spacer())
         .child(row().key("q-header-actions").gap(8.0).center_y().children((total > 1).then(|| progress(s, p, &f, tab, live))).child(chevron::<S>(p, minimized, live)));
     let text_of = if field.description.is_empty() { &field.title } else { &field.description };
-    let question = text(text_of.clone()).key("q-text").font(QUESTION).color(p.text).wrap_anywhere();
-    let question = readable(p, if minimized { question.max_lines(3) } else { question });
+    let question = if minimized {
+        text(text_of.clone()).key("q-text").font(QUESTION).color(p.text).wrap_anywhere().max_lines(3)
+    } else {
+        rich_line(p, "q-text", text_of, QUESTION, p.text, crate::style::DOCK_W - 24.0)
+    };
+    let question = readable(p, question);
     let hint = if multi { opencode_i18n::t!("ui.question.classic.multiHint") } else { opencode_i18n::t!("ui.question.singleHint") };
     // No bar, as Desktop hides it (`question-prompt.css:77-85`).
     let text_and_hint = col().w_full().gap(8.0).child(question).children((!minimized).then(|| text(hint).key("q-hint").font(HINT).color(p.faint).wrap()));
@@ -202,10 +206,39 @@ pub fn card(p: &Pal, picked: bool, ring: bool, keyboard: bool) -> El {
     c.child(el().key("wash").absolute(0.0, 0.0).w_full().h_full().radius(6.0).fill(wash).opacity(if picked { 1.0 } else { 0.0 }).opacity_motion(ease))
 }
 
+/// Renders a dock question prompt or answer option line: plain text when there is no Markdown or
+/// LaTeX (`$…$`, `\(…\)`, `$$…$$`), and `rune_kit::Markdown` with KaTeX math scaling when there is.
+pub(super) fn rich_line(p: &Pal, key: &str, src: &str, font: TextStyle, color: Color, width: f32) -> El {
+    let rich = rune_kit::math::may_have_math(src)
+        || src.contains('\n')
+        || src.contains('`')
+        || src.contains("**")
+        || src.contains("- ");
+    if !rich {
+        return text(src.to_owned())
+            .key(key.to_owned())
+            .dir(rune::Direction::Auto)
+            .font(font)
+            .color(color)
+            .wrap_anywhere();
+    }
+    let gap = if src.contains('\n') { 8.0 } else { 0.0 };
+    let style = crate::style::markdown_style(p, color, width)
+        .body_font(font)
+        .math_scale(crate::scroller::device_scale())
+        .paragraph_margin(0.0, gap);
+    col()
+        .key(key.to_owned())
+        .w_full()
+        .min_w(0.0)
+        .child(rune_kit::Markdown::new(src).style(style).wrap_anywhere(true).build(crate::palette::kit(p)))
+}
+
 /// One answer's row (`question-option`): its card, mark, label (and description) and number key.
 /// The caller adds the `role`, `label`, `checked` and press handler the row needs.
 #[allow(clippy::too_many_arguments)]
 pub fn option_row(p: &Pal, label: &str, desc: &str, picked: bool, ring: bool, keyboard: bool, multi: bool, number: Option<usize>) -> El {
+    let text_w = (crate::style::DOCK_W - 104.0).max(160.0);
     card(p, picked, ring, keyboard)
         // The card draws its own keyboard ring (`ring`), which follows Rune's focus.
         .no_focus_ring()
@@ -217,9 +250,10 @@ pub fn option_row(p: &Pal, label: &str, desc: &str, picked: bool, ring: bool, ke
                 .key("main")
                 .grow(1.0)
                 .shrink()
+                .min_w(0.0)
                 .gap(4.0)
-                .child(text(label.to_owned()).key("label").dir(rune::Direction::Auto).font(LABEL).color(p.text).wrap_anywhere())
-                .children((!desc.is_empty()).then(|| text(desc.to_owned()).key("description").dir(rune::Direction::Auto).font(DESC).color(p.muted).wrap_anywhere())),
+                .child(rich_line(p, "label", label, LABEL, p.text, text_w))
+                .children((!desc.is_empty()).then(|| rich_line(p, "description", desc, DESC, p.muted, text_w))),
         )
         .children(number.map(|n| shortcut(p, n, picked, keyboard)))
 }

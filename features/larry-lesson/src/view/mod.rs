@@ -76,6 +76,11 @@ pub fn panel<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
 /// The title, and the one weak line that says what this is.
 fn header<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let objective = host.objective();
+    let title = if objective.title.trim().is_empty() {
+        "Lesson".to_owned()
+    } else {
+        objective.title
+    };
     col()
         .key("lesson-head")
         .w_full()
@@ -85,19 +90,24 @@ fn header<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
         .pb(6.0)
         .gap(4.0)
         .child(
-            text(objective.title)
+            text(title.clone())
                 .key("lesson-title")
                 .font(UI_MED)
                 .color(p.text)
                 .truncate(),
         )
-        .children(host.lesson().data().map(|data| meta(p, data)))
+        .children(host.lesson().data().map(|data| meta(p, &title, data)))
         .child(rule(0.5, p.border_muted))
 }
 
-/// `Rust ownership · Learning`, and `· 2 reviews due` when any has come.
-fn meta(p: &Pal, data: &crate::model::LessonData) -> El {
-    let mut line = format!("{} · {}", data.view.topic, data.phase.badge());
+/// `Learning · 2 reviews due`, prefixed with the topic when it differs from the objective title.
+fn meta(p: &Pal, title: &str, data: &crate::model::LessonData) -> El {
+    let topic = data.view.topic.trim();
+    let mut line = if topic.is_empty() || topic.eq_ignore_ascii_case(title.trim()) {
+        data.phase.badge().to_owned()
+    } else {
+        format!("{topic} · {}", data.phase.badge())
+    };
     match data.view.due.len() {
         0 => {}
         1 => line.push_str(" · 1 review due"),

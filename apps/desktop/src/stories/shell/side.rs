@@ -1,11 +1,14 @@
 //! Storybook stages (`⌘⇧D`) for the Side Region (`Side panel/Side region`) and `Browser/Pane`.
 
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use browser_pane::EngineStatus;
 use rune::{El, Play};
 
 use crate::App;
 use crate::palette::Pal;
-use crate::panels::tabs::{ClosedSideTab, panel_key, push_closed_tab};
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+use crate::panels::tabs::panel_key;
+use crate::panels::tabs::{ClosedSideTab, push_closed_tab};
 use crate::panels::SessionPane;
 use crate::stories::{Story, Trigger, replay, stage};
 
@@ -37,17 +40,22 @@ pub const INSTALL_KEYS: &[Trigger] = &[
         label: "Step download +19 MB",
         run: |s, play| {
             play.animated();
-            let total = 128_352_035u64;
-            let next = match s.workspace_panes.browser.host.status() {
-                EngineStatus::Downloading { downloaded_bytes, .. } => {
-                    (downloaded_bytes + 19_000_000).min(total)
-                }
-                _ => 19_000_000,
-            };
-            s.workspace_panes.browser.host.set_mock_status(EngineStatus::Downloading {
-                downloaded_bytes: next,
-                total_bytes: Some(total),
-            });
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+            {
+                let total = 128_352_035u64;
+                let next = match s.workspace_panes.browser.host.status() {
+                    EngineStatus::Downloading { downloaded_bytes, .. } => {
+                        (downloaded_bytes + 19_000_000).min(total)
+                    }
+                    _ => 19_000_000,
+                };
+                s.workspace_panes.browser.host.set_mock_status(EngineStatus::Downloading {
+                    downloaded_bytes: next,
+                    total_bytes: Some(total),
+                });
+            }
+            #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
+            let _ = s;
         },
     },
 ];
@@ -94,6 +102,7 @@ pub const REGION_KEYS: &[Trigger] = &[
 
 pub const BROWSER_KEYS: &[Trigger] = &[
     replay(setup_browser),
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     Trigger {
         key: 't',
         label: "New browser tab",
@@ -101,6 +110,7 @@ pub const BROWSER_KEYS: &[Trigger] = &[
             s.open_new_browser_tab("https://github.com/anomalyco/rune");
         },
     },
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     Trigger {
         key: 'i',
         label: "Toggle element picker",
@@ -117,36 +127,39 @@ pub fn init_region(s: &mut App) {
     s.finish_stream();
     *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
     s.workspace_panes.browser = Default::default();
-    let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+    {
+        let Some(sid) = s.active_session_id().map(str::to_owned) else { return };
 
-    match *s.fixture_run.variant {
-        0 => {
-            s.open_new_browser_tab("http://localhost:3000/dashboard");
-            s.open_new_browser_tab("https://github.com/anomalyco/rune");
-        }
-        1 => {
-            s.open_new_browser_tab("http://localhost:3000/");
-            let now = *s.now_ms;
-            push_closed_tab(
-                &mut s.session_side_mut(&sid).closed,
-                ClosedSideTab {
-                    key: "browser:99".into(),
-                    title: "localhost:5173/settings".into(),
-                    icon_name: Some("globe".into()),
-                    file: None,
-                    detail: Some("localhost:5173".into()),
-                    data: Some("http://localhost:5173/settings".into()),
-                    closed_ms: now,
-                },
-            );
-            s.open_side_new_tab(SessionPane::Side);
-        }
-        _ => {
-            let t1 = s.open_new_browser_tab("http://localhost:3000/");
-            let t2 = s.open_new_browser_tab("https://github.com/anomalyco/rune");
-            let mut tx = rune::Tx::default();
-            s.move_side_tab(&panel_key("browser", &t2.to_string()), SessionPane::Split, None, &mut tx);
-            s.select_side_tab(&panel_key("browser", &t1.to_string()), &mut tx);
+        match *s.fixture_run.variant {
+            0 => {
+                s.open_new_browser_tab("http://localhost:3000/dashboard");
+                s.open_new_browser_tab("https://github.com/anomalyco/rune");
+            }
+            1 => {
+                s.open_new_browser_tab("http://localhost:3000/");
+                let now = *s.now_ms;
+                push_closed_tab(
+                    &mut s.session_side_mut(&sid).closed,
+                    ClosedSideTab {
+                        key: "browser:99".into(),
+                        title: "localhost:5173/settings".into(),
+                        icon_name: Some("globe".into()),
+                        file: None,
+                        detail: Some("localhost:5173".into()),
+                        data: Some("http://localhost:5173/settings".into()),
+                        closed_ms: now,
+                    },
+                );
+                s.open_side_new_tab(SessionPane::Side);
+            }
+            _ => {
+                let t1 = s.open_new_browser_tab("http://localhost:3000/");
+                let t2 = s.open_new_browser_tab("https://github.com/anomalyco/rune");
+                let mut tx = rune::Tx::default();
+                s.move_side_tab(&panel_key("browser", &t2.to_string()), SessionPane::Split, None, &mut tx);
+                s.select_side_tab(&panel_key("browser", &t1.to_string()), &mut tx);
+            }
         }
     }
 }
@@ -187,6 +200,7 @@ pub fn init_browser(s: &mut App) {
     s.finish_stream();
     *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
     s.workspace_panes.browser = Default::default();
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     match *s.fixture_run.variant {
         0 => {
             let id = s.workspace_panes.browser.host.insert_mock_tab(
@@ -231,6 +245,8 @@ pub fn init_install(s: &mut App) {
     s.finish_stream();
     *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
     s.workspace_panes.browser = Default::default();
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+    {
     let status = match *s.fixture_run.variant {
         0 => EngineStatus::NotInstalled,
         1 => EngineStatus::Downloading {
@@ -249,6 +265,7 @@ pub fn init_install(s: &mut App) {
         .host
         .insert_mock_tab("http://localhost:3000/", "Local Preview", status);
     s.register_existing_browser_tab(id);
+    }
 }
 
 pub fn setup_install(s: &mut App, _play: &mut Play<'_, App>) {
@@ -307,6 +324,7 @@ fn scene_side_new_tab(s: &mut App) {
     s.finish_stream();
     *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
     s.workspace_panes.browser = Default::default();
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     s.workspace_panes.browser.host.set_mock_status(EngineStatus::Ready);
     crate::plugin_host::stores::set(
         "plugin.browser",
@@ -343,8 +361,9 @@ fn scene_browser_new_tab_links(s: &mut App) {
     s.finish_stream();
     *s.kernel.slots.get_mut(&crate::panels::SIDE) = Default::default();
     s.workspace_panes.browser = Default::default();
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     s.workspace_panes.browser.host.set_mock_status(EngineStatus::Ready);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         use crate::plugin_host::native::browser::github_pr::{PullRequestInfo, PullRequestStatus, seed_fixture};
         seed_fixture(

@@ -8,9 +8,10 @@ use larry_library::{Plan, SkillMap, Subskill};
 use psychoscript::HostValue;
 use serde_json::{Value, json};
 
+use crate::api::plan::objective_arg;
 use crate::api::{clock, memory_json, misconception_json, plan_prerequisites};
 use crate::host::LarryHost;
-use crate::refusal::{Args, Refused};
+use crate::refusal::Refused;
 
 /// What this API can and cannot do with a level, said once in the map so a script cannot miss it.
 pub const LEVEL_NOTE: &str = "levels are earned, never set: this API reads them and reports what the \
@@ -19,8 +20,7 @@ pub const LEVEL_NOTE: &str = "levels are earned, never set: this API reads them 
 
 /// The objective's map.
 pub fn get(host: &LarryHost, args: &[HostValue]) -> Result<Value, Refused> {
-    let options = Args::optional_object("skillmap.get", args, 0)?;
-    let objective = host.objective(options.get_str("objective").as_deref())?;
+    let objective = host.objective(objective_arg("skillmap.get", args)?.as_deref())?;
     let map = objective.skill_map()?;
     let plan = objective.plan()?;
     let (_, today, now_secs) = clock();

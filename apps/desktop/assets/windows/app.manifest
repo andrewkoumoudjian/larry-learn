@@ -3,7 +3,7 @@
      11, is per-monitor DPI aware from its first instruction (as winit makes it anyway), and loads
      common controls 6, which the uninstaller's task dialog needs. -->
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity type="win32" name="Anomaly.OpenCodeRune" version="1.0.0.0"/>
+  <assemblyIdentity type="win32" name="LarryLearn.App" version="1.0.0.0"/>
   <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3">
     <security>
       <requestedPrivileges>

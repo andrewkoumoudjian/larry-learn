@@ -53,31 +53,23 @@ pub fn quality(latex: &str, raw: &str) -> std::result::Result<(), &'static str> 
     // Parentheses and brackets must close, and a script needs something to attach to: a half-open
     // `\lim_+(x-1` reads as corruption to a learner even though every brace is balanced, and
     // pdf-inspector produces it the same way as a stray `⎛` (a region that ends mid-formula).
-    let (mut parens, mut brackets) = (0i32, 0i32);
+    //
+    // The two kinds are counted together, because half-open intervals are real mathematics and a
+    // book is full of them: `[a, b)` opens with a bracket and closes with a parenthesis, `(a, b]`
+    // the other way round. Refusing those threw away correct formulas. A closer with nothing open is
+    // still refused, and so is an opener left open at the end.
+    let mut open: Vec<char> = Vec::new();
     for ch in text.chars() {
         match ch {
-            '(' => parens += 1,
-            ')' => {
-                parens -= 1;
-                if parens < 0 {
-                    return Err("unbalanced parentheses");
-                }
-            }
-            '[' => brackets += 1,
-            ']' => {
-                brackets -= 1;
-                if brackets < 0 {
-                    return Err("unbalanced brackets");
-                }
+            '(' | '[' => open.push(ch),
+            ')' | ']' => {
+                open.pop().ok_or_else(|| closer_reason(ch))?;
             }
             _ => {}
         }
     }
-    if parens != 0 {
-        return Err("unbalanced parentheses");
-    }
-    if brackets != 0 {
-        return Err("unbalanced brackets");
+    if let Some(left) = open.last() {
+        return Err(opener_reason(*left));
     }
     let glyphs: Vec<char> = text.chars().collect();
     if matches!(glyphs.first(), Some('^' | '_')) {
@@ -152,4 +144,22 @@ pub fn quality(latex: &str, raw: &str) -> std::result::Result<(), &'static str> 
         return Err("longer than the text it replaces");
     }
     Ok(())
+}
+
+/// The reason a `)` or `]` with nothing open is refused.
+fn closer_reason(ch: char) -> &'static str {
+    if ch == ')' {
+        "unbalanced parentheses"
+    } else {
+        "unbalanced brackets"
+    }
+}
+
+/// The reason an `(` or `[` left open at the end is refused.
+fn opener_reason(ch: char) -> &'static str {
+    if ch == '(' {
+        "unbalanced parentheses"
+    } else {
+        "unbalanced brackets"
+    }
 }

@@ -9,6 +9,7 @@
 //! The state is [`Pickers`]; a host implements [`PickerHost`] for the session it shows, mounts
 //! [`view::layer`] over its window and calls [`hover::poll`] each frame.
 
+mod agents;
 mod cache;
 pub mod choices;
 pub mod dialog;
@@ -197,6 +198,19 @@ impl Item {
     pub fn new(key: impl Into<String>, label: impl Into<String>) -> Item {
         Item { key: key.into(), label: label.into(), ..Item::default() }
     }
+}
+
+/// The agent picker's rows, where a build names its own agents instead of taking the world's
+/// `/api/agent` list (`PickerHost::picker_agents`).
+///
+/// Larry's seven pedagogical modes are the only agents its picker offers, so a provider's
+/// `build`/`plan` — a catalog that names them, a pick saved by the opencode path, a fixture's —
+/// never shows and never goes out as one (`servers::mode_agent`, `docs/larry/BACKEND_SEAM.md` §7).
+#[derive(Clone, Default)]
+pub struct Agents {
+    pub rows: Vec<Item>,
+    /// The agent a session with no pick of its own runs as: Learn, for Larry.
+    pub default: String,
 }
 
 pub const FAVORITES: &str = "Favorites";

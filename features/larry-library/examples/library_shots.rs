@@ -194,6 +194,7 @@ impl Shot {
             dark: self.dark,
             size: self.size,
             title: TextEdit::new(""),
+            folder: TextEdit::new(""),
             intents: Vec::new(),
         }
     }
@@ -206,6 +207,7 @@ struct ShotHost {
     dark: bool,
     size: (u32, u32),
     title: TextEdit,
+    folder: TextEdit,
     intents: Vec<String>,
 }
 
@@ -230,6 +232,12 @@ impl LibraryHost for ShotHost {
     }
     fn title_edit_mut(&mut self) -> &mut TextEdit {
         &mut self.title
+    }
+    fn folder_edit(&self) -> &TextEdit {
+        &self.folder
+    }
+    fn folder_edit_mut(&mut self) -> &mut TextEdit {
+        &mut self.folder
     }
     fn intent(&mut self, intent: Intent) {
         self.intents.push(format!("{intent:?}"));

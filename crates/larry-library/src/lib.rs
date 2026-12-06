@@ -16,6 +16,9 @@
 //! renders, [`evidence`] the level rules, [`phase`] the objective's lifecycle, [`state`] the
 //! `LARRY-STATE v1` save-state block.
 //!
+//! [`import`] brings an existing learner's record in from LearnHarness or codex-learn: levels as a
+//! starting estimate, every entry marked with its origin, and nothing already written overwritten.
+//!
 //! Fields that go beyond the PLAN.md §3.1 JSON are all optional, so a §3.1 file parses unchanged:
 //! `evidence[].tags` (`edge_case`, `challenge_defended`, `integrative`, `revealed`),
 //! `evidence[].question_id`/`seq`/`move`/`reason`, `evidence[].result` (absent on a `told` or
@@ -34,6 +37,7 @@ pub mod date;
 pub mod evidence;
 pub mod fingerprint;
 pub mod graph;
+pub mod import;
 // The clock-injected writers (`SkillMap::*_at`); a module of their own so the level rules stay in
 // `skillmap.rs` and both stay readable.
 mod history;
@@ -72,6 +76,7 @@ pub use evidence::{
 };
 pub use fingerprint::fingerprint;
 pub use graph::{Chain, Graph, Proposition};
+pub use import::{ImportReport, Imported, Skipped, Source};
 pub use lesson::LessonRecord;
 pub use library::{Library, LibraryFile};
 pub use memory::{CardState, DESIRED_RETENTION, Memory, ReviewRating, replay};

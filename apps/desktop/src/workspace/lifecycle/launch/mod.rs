@@ -32,7 +32,7 @@ pub use boot::leave_install_folder;
 #[cfg(windows)]
 pub use boot::warm_gpu_if_asked;
 pub use boot::{
-    Accepted, FIRST_PATIENCE, First, GRACE, PRODUCT_NAME, Ready, defer, deferred, initial_server, window_title,
+    Accepted, DOCS_URL, FEEDBACK_URL, FIRST_PATIENCE, First, GRACE, PRODUCT_NAME, Ready, defer, deferred, initial_server, window_title,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use boot::{
@@ -212,6 +212,7 @@ enum EngineFetch {
     NotYet,
     /// `on_ready` ran at `since` (the app's clock, seconds).
     Owed { since: f64 },
+    #[cfg_attr(not(feature = "browser"), allow(dead_code))]
     Asked,
 }
 
@@ -472,7 +473,7 @@ pub fn inbox_waker(handle: rune::AppHandle<App>) -> rune::Waker {
 /// shown window would poll only in its next frame, so each DevTools round trip of a command
 /// waited a frame (17-45 ms as measured); a frame now follows only when the pane changed. The
 /// server's announcements of an agent's commands wake it too (`rpc::express`).
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn browser_waker(handle: rune::AppHandle<App>) -> rune::Waker {
     use std::sync::{
         Arc,
@@ -660,7 +661,7 @@ fn first_reads_slow(s: &mut App, tx: &mut Tx) -> bool {
 ///   engine on its own background-priority thread and downloads only when this build's isn't
 ///   there. A browser turned off (its plugin disabled) fetches nothing, and a run on the mock
 ///   browser has no engine to fetch.
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn engine_fetch(s: &mut App) {
     let EngineFetch::Owed { since } = s.launch.engine_fetch else { return };
     // The timer's wake may come a moment early.
@@ -681,7 +682,7 @@ fn engine_fetch(s: &mut App) {
 /// once the launch is over.
 pub fn poll(s: &mut App, tx: &mut Tx) -> bool {
     let changed = first_reads(s, tx);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     engine_fetch(s);
     // The launch's other saved windows, one per turn once this one takes input.
     #[cfg(not(target_arch = "wasm32"))]

@@ -81,6 +81,7 @@ pub(super) fn finished(session: &mut Session, stop: StopReason, now: i64, out: &
     session.sent = None;
     session.echo.clear();
     session.tools.clear();
+    session.quiet.clear();
     session.message = None;
     session.next_text = 0;
     session.next_reasoning = 0;
@@ -99,6 +100,11 @@ pub(super) fn failed(session: &mut Session, detail: &str, now: i64, out: &mut Ve
     session.turn = None;
     session.sent = None;
     session.echo.clear();
+    session.tools.clear();
+    session.quiet.clear();
+    session.message = None;
+    session.next_text = 0;
+    session.next_reasoning = 0;
 }
 
 /// A compaction starting, ending or failing: one `session.compaction.*` per status change.

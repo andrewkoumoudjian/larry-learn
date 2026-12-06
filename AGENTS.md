@@ -1,6 +1,6 @@
-# OpenCode (Rune) (`opencode-rune`)
+# Larry Learn (`larry-learn`)
 
-`anomalyco/opencode-rune` houses **OpenCode (Rune)** (`apps/desktop`, `apps/web`, `apps/installer`) and the shared Rust crates (`crates/*`) that any Rune app can embed by git dependency.
+This repository is **Larry Learn**, a Socratic tutor for the desktop and a fork of `anomalyco/opencode-rune`, whose app shell and OpenCode client it keeps. It houses the app (`apps/desktop`, `apps/web`, `apps/installer`), the shared Rust crates (`crates/*`) that any Rune app can embed by git dependency, and Larry's own crates (`crates/larry-*`). Everything shared with upstream is MIT; the `larry-*` crates are AGPL-3.0-only (`NOTICE`, whose `LICENSE-AGPL` text ships beside `LICENSE` in every build). The `.github` workflows build and publish Larry Learn builds.
 
 ## Layout (Progressive Disclosure)
 

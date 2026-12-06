@@ -1,28 +1,30 @@
 //! Per-frame polling, mounted visibility tracking, engine-close handling, IME, and lifecycle
 //! cleanup for plugin-owned embedded web surfaces.
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use opencode_plugin_runtime::js::json_to_data;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use rune::time::Instant;
 use rune::Tx;
 use rune_psychoscript::Data;
 
-use super::machine::{self, EMBEDS, EmbedPhase, PendingEmbedCdpKind};
-#[cfg(not(target_arch = "wasm32"))]
-use super::machine::EmbedEvent;
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
+use super::machine::{self, EmbedEvent, EmbedPhase};
+use super::machine::{EMBEDS, PendingEmbedCdpKind};
 use super::cancel_pending_for_tab;
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 use super::{dispatch_html_injection, run_effects};
 use crate::App;
 
 /// Whether `tab_id` is a plugin-owned embed tab (strictly hidden from the `Browser` service).
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn is_embed_tab(app: &App, tab_id: u64) -> bool {
     app.kernel.slots.get(&EMBEDS).is_embed_tab(tab_id)
 }
 
 /// Embed tab IDs currently mounted in a visible surface (panel, dialog, popover, slot, or open
 /// auxiliary window) plus embeds currently loading their initial document.
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
     let embeds = app.kernel.slots.get(&EMBEDS);
     if embeds.entries.is_empty() {
@@ -30,7 +32,7 @@ pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
     }
     let mut out = Vec::new();
     let parent_visible = !app.window.hidden
-        && { #[cfg(not(target_arch = "wasm32"))] { !app.workspace_panes.browser.visibility.window.is_hidden() } #[cfg(target_arch = "wasm32")] { true } };
+        && { #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))] { !app.workspace_panes.browser.visibility.window.is_hidden() } #[cfg(any(target_arch = "wasm32", not(feature = "browser")))] { true } };
     for entry in embeds.entries.values() {
         if let EmbedPhase::Loading { tab_id, .. } = &entry.phase
             && !out.contains(tab_id)
@@ -67,6 +69,7 @@ pub fn active_mounted_tab_ids(app: &App) -> Vec<u64> {
 }
 
 /// Handles an engine-initiated tab close for a plugin embed tab.
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 pub fn on_engine_tab_closed(app: &mut App, tab_id: u64) -> bool {
     let Some(embed_id) = app.kernel.slots.get_mut(&EMBEDS).tab_to_embed.remove(&tab_id) else {
         return false;
@@ -131,7 +134,7 @@ pub fn reap_plugin(app: &mut App, plugin_id: &str, keep_vm: Option<u64>) {
             if embeds.focused_embed_tab == Some(tid) {
                 embeds.focused_embed_tab = None;
             }
-            #[cfg(not(target_arch = "wasm32"))]
+            #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
             if app.workspace_panes.browser.host.tab(tid).is_some() {
                 app.workspace_panes.browser.host.close_tab(tid);
             }
@@ -143,7 +146,7 @@ pub fn reap_plugin(app: &mut App, plugin_id: &str, keep_vm: Option<u64>) {
         .surface_embeds
         .borrow_mut()
         .retain(|(p, _), _| &**p != plugin_id);
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     app.sync_visible_browser_tabs();
     crate::plugin_host::bump();
 }
@@ -152,7 +155,7 @@ pub fn reap_plugin(app: &mut App, plugin_id: &str, keep_vm: Option<u64>) {
 pub fn close_all(app: &mut App) {
     let tabs: Vec<u64> = app.kernel.slots.get(&EMBEDS).tab_to_embed.keys().copied().collect();
     for _tid in tabs {
-        #[cfg(not(target_arch = "wasm32"))]
+        #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
         if app.workspace_panes.browser.host.tab(_tid).is_some() {
             app.workspace_panes.browser.host.close_tab(_tid);
         }
@@ -178,12 +181,12 @@ pub fn close_all(app: &mut App) {
 
 /// IME routing for a focused embed surface in the main window.
 pub fn on_ime(app: &mut App, ime: &rune::Ime) -> bool {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (app, ime);
         false
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         if app.composer.focused || crate::plugin_host::field_focused(app) {
             return false;
@@ -197,12 +200,12 @@ pub fn on_ime(app: &mut App, ime: &rune::Ime) -> bool {
 
 /// Polls live embed tab state, inline HTML injection, and pending `EvalAsync` CDP replies.
 pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = (app, tx);
         false
     }
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         if app.kernel.slots.get(&EMBEDS).entries.is_empty()
             && app.kernel.slots.get(&EMBEDS).pending_cdp.is_empty()
@@ -356,7 +359,7 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn extract_eval_error(reply: &Result<serde_json::Value, serde_json::Value>) -> Option<String> {
     match reply {
         Err(e) => Some(e["message"].as_str().map(str::to_owned).unwrap_or_else(|| e.to_string())),
@@ -371,7 +374,7 @@ fn extract_eval_error(reply: &Result<serde_json::Value, serde_json::Value>) -> O
     }
 }
 
-#[cfg(not(target_arch = "wasm32"))]
+#[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
 fn decode_eval_reply(reply: Result<serde_json::Value, serde_json::Value>) -> Result<Data, String> {
     if let Some(err) = extract_eval_error(&reply) {
         return Err(err);
@@ -384,7 +387,7 @@ fn decode_eval_reply(reply: Result<serde_json::Value, serde_json::Value>) -> Res
 
 /// Version hash for `Dep::EmbedEngine` (engine availability/status only, decoupled from user tabs).
 pub fn engine_version(app: &App) -> u64 {
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     {
         use std::hash::{Hash, Hasher};
         let mut h = std::hash::DefaultHasher::new();
@@ -392,7 +395,7 @@ pub fn engine_version(app: &App) -> u64 {
         super::super::browser::hash_engine_status(&app.workspace_panes.browser.host.status(), &mut h);
         h.finish()
     }
-    #[cfg(target_arch = "wasm32")]
+    #[cfg(any(target_arch = "wasm32", not(feature = "browser")))]
     {
         let _ = app;
         0

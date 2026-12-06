@@ -30,8 +30,49 @@ use rune::dirs::AppDirs;
 
 use crate::App;
 
-const APP_ID: &str = "rune-opencode";
-const DEBUG_APP_ID: &str = "rune-opencode.debug";
+// Larry Learn keeps folders of its own, so it never reads the projects, servers and settings of an
+// OpenCode (Rune) install beside it.
+const APP_ID: &str = if cfg!(feature = "larry") { "larry-learn" } else { "rune-opencode" };
+const DEBUG_APP_ID: &str = if cfg!(feature = "larry") { "larry-learn.debug" } else { "rune-opencode.debug" };
+
+/// The data folders Larry used before it had its own (`rune-opencode*`), newest first: where a
+/// library made by an earlier build is found ([`adopt_legacy_library`]).
+#[cfg(not(target_arch = "wasm32"))]
+fn legacy_data() -> Vec<PathBuf> {
+    if !cfg!(feature = "larry") || rooted() {
+        return Vec::new();
+    }
+    ["rune-opencode.stable", "rune-opencode", "rune-opencode.beta", "rune-opencode.debug"]
+        .iter()
+        .filter_map(|id| AppDirs::new(id).map(|dirs| dirs.data().to_owned()))
+        .collect()
+}
+
+/// Moves the library an earlier Larry build kept in the shared `rune-opencode*` folder into this
+/// app's own, once: only when this app has no library yet and that one has subjects.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn adopt_legacy_library(to: &std::path::Path) {
+    if to.join("library.json").exists() {
+        return;
+    }
+    for data in legacy_data() {
+        let from = data.join("library");
+        if !from.join("library.json").exists() {
+            continue;
+        }
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).ok();
+        }
+        if to.exists() && std::fs::read_dir(to).is_ok_and(|mut entries| entries.next().is_none()) {
+            std::fs::remove_dir(to).ok();
+        }
+        match std::fs::rename(&from, to) {
+            Ok(()) => eprintln!("larry: moved the library from {} to {}", from.display(), to.display()),
+            Err(error) => eprintln!("larry: could not move the library from {} ({error})", from.display()),
+        }
+        return;
+    }
+}
 
 /// The app's folders, for code that removes them (`install`).
 pub(crate) fn app() -> Option<&'static AppDirs> {
@@ -55,7 +96,8 @@ fn release_id() -> &'static str {
 }
 
 fn pr_id() -> String {
-    match option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| id.strip_prefix("anomaly.opencode-rune.pr.")) {
+    let pr_prefix = if cfg!(feature = "larry") { "dev.larrylearn.app.pr." } else { "anomaly.opencode-rune.pr." };
+    match option_env!("OPENCODE_RUNE_BUNDLE_ID").and_then(|id| id.strip_prefix(pr_prefix)) {
         Some(n) if !n.is_empty() && n.chars().all(|c| c.is_ascii_digit()) => format!("{APP_ID}.pr-{n}"),
         // Stable and beta are apps of their own beside dev's (`win_install::side_by_side`), each
         // with its own `userData` as OpenCode Desktop's channels have; dev keeps `rune-opencode`.
@@ -90,7 +132,8 @@ pub fn cache() -> Option<PathBuf> {
 /// macOS keeps the folder it always had.
 pub fn logs() -> Option<PathBuf> {
     let app = app()?;
-    Some(if cfg!(target_os = "macos") { app.sibling("opencode-rune").logs().to_owned() } else { app.logs().to_owned() })
+    let mac_name = if cfg!(feature = "larry") { "larry-learn" } else { "opencode-rune" };
+    Some(if cfg!(target_os = "macos") { app.sibling(mac_name).logs().to_owned() } else { app.logs().to_owned() })
 }
 
 /// The motion log (`motion.jsonl`).
@@ -103,17 +146,21 @@ pub fn motion_log() -> Option<PathBuf> {
 /// elsewhere.
 pub fn updates() -> Option<PathBuf> {
     let app = app()?;
+    let base = if cfg!(feature = "larry") { "dev.larrylearn.app" } else { "anomaly.opencode-rune" };
     let bundle = match option_env!("OPENCODE_RUNE_BUILD_CHANNEL") {
-        Some(c @ ("stable" | "beta")) => format!("anomaly.opencode-rune.{c}"),
-        _ => "anomaly.opencode-rune".to_owned(),
+        Some(c @ ("stable" | "beta")) => format!("{base}.{c}"),
+        _ => base.to_owned(),
     };
     let cache = if cfg!(target_os = "macos") { app.sibling(&bundle).cache().to_owned() } else { app.cache().to_owned() };
     Some(cache.join("Updates"))
 }
 
 /// OpenCode Desktop's Electron `userData` folders (production, Beta, Dev), whose `drafts.sqlite`
-/// seeds a fresh profile, read-only, after the first frame.
+/// seeds a fresh profile, read-only, after the first frame. Empty under Larry Learn.
 pub fn official() -> Vec<PathBuf> {
+    if cfg!(feature = "larry") {
+        return Vec::new();
+    }
     let Some(app) = app() else { return Vec::new() };
     ["ai.opencode.desktop", "ai.opencode.desktop.beta", "ai.opencode.desktop.dev"].iter().map(|n| app.sibling(n).config().to_owned()).collect()
 }
@@ -122,7 +169,8 @@ pub fn official() -> Vec<PathBuf> {
 /// with every Rune app: beside this app's, so `RUNE_DIRS_ROOT` moves them too.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn engine() -> Option<AppDirs> {
-    Some(app()?.sibling("co.anomaly.opencode"))
+    let id = if cfg!(feature = "larry") { "dev.larrylearn.app" } else { "co.anomaly.opencode" };
+    Some(app()?.sibling(id))
 }
 
 /// The folder the Hex dictation app writes its endpoint file to.

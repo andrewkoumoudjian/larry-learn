@@ -19,18 +19,46 @@ use crate::state::ViewerEvent;
 
 const INSTANT: Anim = Anim::INSTANT;
 
+/// The note field's width: a text field and a footer of buttons, not a dialog.
+const EDITOR_W: f32 = 320.0;
+/// Tall enough for the field's three lines and its footer, for keeping it inside the page.
+const EDITOR_H: f32 = 104.0;
+
+/// The bar's own size, for keeping it inside the page: the three labels at `UI` with `action`'s 9 pt
+/// sides, the 2 pt gaps between them, and the frame's 2 pt padding, 24 pt tall plus that padding.
+fn bar_size() -> [f32; 2] {
+    const LABELS: [&str; 3] = ["Highlight", "Note", "Ask Larry"];
+    let mut wide = 4.0;
+    for label in LABELS {
+        wide += rune::text::measure(label, &[], UI, None).0 + 18.0;
+    }
+    [wide + 2.0 * (LABELS.len() - 1) as f32, 28.0]
+}
+
+/// Where a floating box goes, kept inside the page it is about: a passage selected at the page's right
+/// edge must not put its actions off the pane.
+fn fitted(at: [f32; 2], size: [f32; 2], room: [f32; 2]) -> [f32; 2] {
+    [
+        at[0].clamp(0.0, (room[0] - size[0]).max(0.0)),
+        at[1].clamp(0.0, (room[1] - size[1]).max(0.0)),
+    ]
+}
+
 /// The **Highlight · Note · Ask Larry** bar over the settled selection, where the selection put it.
 ///
 /// The frame is the official quote toolbar's (`features/annotations/src/quote/mod.rs`'s
 /// `bar_frame_shell`): the composer's fill, a 0.5 pt ring, the raised shadow, 8 pt corners, and it
 /// comes and goes at once. Pressing it leaves the selection, and the reader's caret, where they are
 /// (`.keeps_text_selection`).
-pub fn bar<H: AnnotateHost + 'static>(host: &H, p: &Pal) -> Option<El> {
+///
+/// `room` is the page box it floats in: the bar is kept inside it, so a passage selected at the page's
+/// right edge does not put its actions off the pane.
+pub fn bar<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> Option<El> {
     let state = host.annotate().state.clone();
     let SelectionState::Selected { selection } = &state else {
         return None;
     };
-    let [x, y] = selection.at;
+    let [x, y] = fitted(selection.at, bar_size(), room);
     let actions = row()
         .key("annotate-actions")
         .gap(2.0)
@@ -90,13 +118,14 @@ fn action<H: AnnotateHost + 'static>(
 }
 
 /// The note field on the passage: the record's words, Save, and — for one that already exists —
-/// Delete. Placed where the bar was, so the press that opened it did not move anything.
-pub fn editor<H: AnnotateHost + 'static>(host: &H, p: &Pal) -> Option<El> {
+/// Delete. Placed where the bar was, so the press that opened it did not move anything; kept inside
+/// the page box `room` it floats in, so it never clips off the pane.
+pub fn editor<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> Option<El> {
     let annotate = host.annotate();
-    let SelectionState::Editing { selection, id, kind } = &annotate.state else {
+    let SelectionState::Editing { selection, id, kind, .. } = &annotate.state else {
         return None;
     };
-    let [x, y] = selection.at;
+    let [x, y] = fitted(selection.at, [EDITOR_W, EDITOR_H], room);
     let existing = id.is_some();
     let k = kit(p);
     let input = TextInput::new(annotate.draft())
@@ -140,7 +169,7 @@ pub fn editor<H: AnnotateHost + 'static>(host: &H, p: &Pal) -> Option<El> {
             .key("annotate-editor")
             .role("group")
             .label_static("Note on the passage")
-            .w(320.0)
+            .w(EDITOR_W)
             .padding(8.0)
             .gap(4.0)
             .radius(8.0)
@@ -312,9 +341,13 @@ pub fn notes_section<H: AnnotateHost + SourcesHost + 'static>(
     for annotation in items {
         let page = annotation.page.unwrap_or(1);
         let tab = tab.to_owned();
+        let owned = annotation.clone();
         rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, tx: &mut Tx| {
             tx.instant();
+            // The reader came for the mark, so the page it was made on is the page to show — and the
+            // field opens on it, because a mark you can see is a mark you can rewrite or delete.
             dispatch(s, &tab, ViewerEvent::OutlinePick { page });
+            s.post(Event::Open(Box::new(owned.clone())));
         }));
     }
     Some(

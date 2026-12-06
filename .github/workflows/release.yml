@@ -55,9 +55,9 @@ env:
   BUNDLE_ID: dev.larrylearn.app
   # The app's identity as it is compiled in: `win_install::Product::from_build` reads the window
   # title, bundle id and scheme at build time (apps/desktop/src/.../launch/boot.rs `product`, the
-  # setup's `install::product`), and with them unset a stable build registers as upstream's
-  # "OpenCode (Rune) Stable" under `anomaly.opencode-rune.stable`. `boot::PRODUCT_NAME`/
-  # `PRODUCT_ID` are these same two values (docs/larry/BUILDING.md §11).
+  # setup's `install::product`), and `win_install::default_name` is what a build that sets none
+  # of them registers as ("Larry Learn", "Larry Learn Stable", "Larry Learn Beta").
+  # `boot::PRODUCT_NAME`/`PRODUCT_ID` are these same two values (docs/larry/BUILDING.md §11).
   OPENCODE_RUNE_WINDOW_TITLE: Larry Learn
   OPENCODE_RUNE_BUNDLE_ID: dev.larrylearn.app
   # The URL scheme the app registers: apps/desktop's scripts read OPENCODE_RUNE_URL_SCHEME, the
@@ -77,6 +77,17 @@ env:
   # percent slower at run time and a fraction of the build.
   CARGO_PROFILE_RELEASE_LTO: thin
   CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
+  # What the build no longer pays for. `OPENCODE_RUNE_PGO_USE=0` keeps the macOS build from applying
+  # apps/desktop/pgo's profile, which is stale (above) and keeps about a quarter of its speed-up, so
+  # the flag files and the LLVM mismatch warnings go with it. The Windows build reads the same
+  # switch (apps/desktop/scripts/release.ps1).
+  OPENCODE_RUNE_PGO_USE: "0"
+  # `OPENCODE_RUNE_BUNDLE_CLI=0` keeps every platform from downloading, signing and compressing the
+  # upstream `opencode-cli` from npm: Larry Learn's release does not ship that CLI, and it was the
+  # ~100 MB the artifacts carried for nothing (apps/desktop/scripts/build-app.sh, package-linux.sh and
+  # scripts/release/package-windows.ps1 default to 0; the portable tarball never carried it).
+  OPENCODE_RUNE_BUNDLE_CLI: "0"
 
   # A published release has these; the rest are extra (Intel macOS, the rpm, the Windows setup and
   # updater archive) and only warn when a run does not produce them.
@@ -201,11 +212,8 @@ jobs:
           key: release-linux-x64
           cache-targets: false
 
-      # libghostty-vt is built at build time by the Zig toolchain crates/terminal downloads there.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/seer/ghostty-vt
-          key: ghostty-vt-linux-x64-${{ hashFiles('crates/terminal/build.rs', 'crates/terminal/build_support.rs') }}
+      # No libghostty-vt cache: the terminal pane (crates/terminal, which downloads Zig and builds
+      # libghostty-vt) is behind apps/desktop's `opencode` feature and not in Larry Learn's build.
 
       - name: Build the desktop binary
         run: cargo build --locked -p "$APP_BIN" --profile "$LINUX_PROFILE"
@@ -255,15 +263,13 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           key: release-macos-${{ matrix.arch }}
-          cache-targets: false
+          # The compiled dependencies too: a release that restores them rebuilds only this
+          # workspace's crates. A tag run restores what the last run on `main` saved.
+          cache-targets: true
 
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/seer/ghostty-vt
-          key: ghostty-vt-macos-${{ matrix.arch }}-${{ hashFiles('crates/terminal/build.rs', 'crates/terminal/build_support.rs') }}
-
-      # build-app.sh runs the release build (fat LTO, and the profile-guided optimisation profile
-      # Apple silicon has), lays out the bundle, ad-hoc signs it, and writes the dSYM beside it.
+      # build-app.sh runs the release build (thin LTO over 16 codegen units, no profile: the
+      # profile-guided optimisation profile is stale, see `OPENCODE_RUNE_PGO_USE` above), lays out the
+      # bundle, ad-hoc signs it, and writes the dSYM beside it.
       - name: Build the app bundle
         run: |
           mkdir -p "$RUNNER_TEMP/app" "$RUNNER_TEMP/symbols" "$RUNNER_TEMP/macos"
@@ -288,7 +294,30 @@ jobs:
           APPLE_DEVELOPER_ID_PASSWORD: ${{ secrets.APPLE_DEVELOPER_ID_PASSWORD }}
           APPLE_DEVELOPER_ID_IDENTITY: ${{ secrets.APPLE_DEVELOPER_ID_IDENTITY }}
 
-      # The dmg carries whatever signature the bundle has, so signing comes before packaging.
+      # A notary's ticket is stapled to the bundle itself, because a .zip cannot be stapled and a
+      # dmg's ticket covers only the dmg: without this, a `.zip` unzipped on someone else's Mac is
+      # the one artifact Gatekeeper has to ask Apple about on first launch. The bundle is submitted
+      # as a zip of its own (notarytool's bundle form), and both archives below are then made from
+      # the stapled bundle — package-macos.sh copies it into the dmg, and the dmg is notarised and
+      # stapled as well. Signed only: Apple rejects a notarisation request for an ad-hoc signature.
+      - name: Notarize and staple the app bundle
+        if: needs.plan.outputs.apple-sign == 'true' && needs.plan.outputs.apple-notarize == 'true'
+        run: |
+          app="$RUNNER_TEMP/app/$APP_NAME.app"
+          work="$RUNNER_TEMP/notarize"
+          mkdir -p "$work"
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent "$app" "$work/$APP_NAME.zip"
+          xcrun notarytool submit "$work/$APP_NAME.zip" --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$APPLE_APP_PASSWORD" --wait
+          xcrun stapler staple "$app"
+          xcrun stapler validate "$app"
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+
+      # The dmg carries whatever signature and ticket the bundle has, so signing and stapling come
+      # before packaging.
       - name: Package the .zip and .dmg
         run: bash scripts/release/package-macos.sh "$RUNNER_TEMP/app/$APP_NAME.app" "$RUNNER_TEMP/macos"
         env:
@@ -337,12 +366,9 @@ jobs:
       - uses: Swatinem/rust-cache@2201cc584a476d1b508be977bbe4b7d1c7a52e9c # v2.9.3
         with:
           key: release-windows-x64
-          cache-targets: false
-
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/AppData/Local/seer/ghostty-vt
-          key: ghostty-vt-windows-x64-${{ hashFiles('crates/terminal/build.rs', 'crates/terminal/build_support.rs') }}
+          # The compiled dependencies too: a release that restores them rebuilds only this
+          # workspace's crates. A tag run restores what the last run on `main` saved.
+          cache-targets: true
 
       # The packaged Windows layout (apps/desktop-thin + apps/desktop-library): a small exe that
       # loads the app from the library beside it. Skipped for now: the setup exe, which is built

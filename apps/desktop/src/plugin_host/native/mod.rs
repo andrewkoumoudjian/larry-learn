@@ -83,7 +83,7 @@ impl UnorderedHash {
         self.sum = self.sum.wrapping_add(m);
     }
 
-    #[cfg(not(target_arch = "wasm32"))]
+    #[cfg(all(not(target_arch = "wasm32"), feature = "browser"))]
     #[inline]
     pub(super) fn insert(&mut self, value: impl std::hash::Hash) {
         use std::hash::Hasher as _;
