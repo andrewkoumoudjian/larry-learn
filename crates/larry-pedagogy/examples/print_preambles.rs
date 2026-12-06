@@ -1,63 +1,136 @@
-//! Print every mode's composed preamble, its size, and the full Learn preamble.
+//! Print each mode's composed preamble size — bytes and estimated tokens — before against after
+//! the sittings, memory, code-mode, sources, examiner, placement and course update, then the
+//! examiner brief.
 //!
-//!   CARGO_TARGET_DIR=target/larry-pedagogy cargo run -p larry-pedagogy --example print_preambles
+//!   nice -n 19 env CARGO_TARGET_DIR=target/larry-pedagogy \
+//!     cargo run -j 2 -p larry-pedagogy --example print_preambles
 //!
-//! The estimate is characters / 4, deliberately crude: the app has no tokenizer, and the number
-//! only has to be close enough to keep a preamble under [`PREAMBLE_TOKEN_BUDGET`].
+//! Add `--full` to also dump the composed Learn preamble.
+//!
+//! [`BEFORE`] is the copy taken from the prompts as they stood before this update: the same
+//! composition, the same sample context, so the pairing is like for like. The estimate is bytes
+//! divided by four, deliberately crude — the app has no tokenizer, and the number only has to be
+//! close enough to keep a preamble under [`PREAMBLE_TOKEN_BUDGET`].
 
 use std::process::ExitCode;
 
 use larry_pedagogy::{
-    ActiveObjective, Mode, PREAMBLE_TOKEN_BUDGET, SessionContext, SubjectInfo, agents_md,
-    estimate_tokens, session_preamble,
+    ActiveObjective, Mode, PREAMBLE_TOKEN_BUDGET, SessionContext, SubjectInfo, SubagentKind,
+    agents_md, estimate_tokens, session_preamble, subagent_brief,
 };
+
+/// The composed preamble as it stood before the update: mode id, byte length, ~tokens.
+const BEFORE: [(&str, usize, usize); 7] = [
+    ("learn", 22_785, 5_668),
+    ("review", 22_156, 5_512),
+    ("practice", 23_136, 5_756),
+    ("diagnose", 22_293, 5_546),
+    ("assess", 21_340, 5_309),
+    ("design_curriculum", 22_489, 5_595),
+    ("ask", 22_017, 5_478),
+];
+
+/// The growth one preamble is allowed against [`BEFORE`] before the report says so.
+const DRIFT_PERCENT: i64 = 10;
 
 fn main() -> ExitCode {
     let context = sample_context();
+    let full = std::env::args().any(|arg| arg == "--full");
 
-    println!("Larry Learn — composed preamble sizes");
-    println!("estimate: characters / 4 (rough; the app has no tokenizer)");
+    println!("Larry Learn — composed preamble sizes, before vs after");
+    println!("estimate: bytes / 4 (rough; the app has no tokenizer)");
     println!("budget:   {PREAMBLE_TOKEN_BUDGET} tokens per preamble\n");
-    println!("{:<18} {:>8} {:>9}  budget", "mode", "chars", "~tokens");
-    println!("{}", "-".repeat(47));
+    println!(
+        "{:<18} {:>7} {:>7} {:>7} {:>7} {:>6}  budget",
+        "mode", "B before", "B after", "~before", "~after", "drift"
+    );
+    println!("{}", "-".repeat(66));
 
     let mut over = Vec::new();
+    let mut drifted = Vec::new();
     for mode in Mode::ALL {
         let preamble = session_preamble(mode, &context);
-        let chars = preamble.chars().count();
+        let bytes = preamble.len();
         let tokens = estimate_tokens(&preamble);
+        let (before_bytes, before_tokens) = BEFORE
+            .iter()
+            .find(|(id, _, _)| *id == mode.id())
+            .map(|(_, bytes, tokens)| (*bytes, *tokens))
+            .unwrap_or((0, 0));
+        let drift = if before_bytes == 0 {
+            0
+        } else {
+            (bytes as i64 - before_bytes as i64) * 100 / before_bytes as i64
+        };
         let verdict = if tokens > PREAMBLE_TOKEN_BUDGET {
             over.push(mode.id());
             "OVER"
         } else {
             "ok"
         };
-        println!("{:<18} {:>8} {:>9}  {verdict}", mode.id(), chars, tokens);
+        if drift.abs() > DRIFT_PERCENT {
+            drifted.push(mode.id());
+        }
+        println!(
+            "{:<18} {:>7} {:>7} {:>7} {:>7} {:>5}%  {verdict}",
+            mode.id(),
+            before_bytes,
+            bytes,
+            before_tokens,
+            tokens,
+            drift
+        );
     }
 
     // The subject file is separate from the preamble but lands in the same context window.
     let agents = agents_md(&sample_subject());
     println!(
-        "\nAGENTS.md (per subject, separate from the preamble): {} chars, ~{} tokens, unresolved placeholders: {}",
-        agents.chars().count(),
+        "\nAGENTS.md (per subject, separate from the preamble): {} bytes, ~{} tokens, unresolved placeholders: {}",
+        agents.len(),
         estimate_tokens(&agents),
         agents.matches("{{").count()
     );
 
     if over.is_empty() {
-        println!("\nAll modes within budget.");
+        println!("All modes within budget.");
     } else {
-        println!("\nOver budget: {}", over.join(", "));
+        println!("Over budget: {}", over.join(", "));
+    }
+    if drifted.is_empty() {
+        println!("Every mode within {DRIFT_PERCENT}% of its before size.");
+    } else {
+        println!("Outside {DRIFT_PERCENT}% of before: {}", drifted.join(", "));
+    }
+
+    println!("\n{}\nSubagent briefs\n{}", "=".repeat(72), "=".repeat(72));
+    for kind in SubagentKind::ALL {
+        let brief = subagent_brief(kind);
+        println!(
+            "{:<20} {:>6} bytes, ~{:>5} tokens",
+            kind.id(),
+            brief.len(),
+            estimate_tokens(brief)
+        );
     }
 
     println!(
-        "\n{}\nFull Learn preamble\n{}\n",
+        "\n{}\nExaminer brief\n{}\n",
         "=".repeat(72),
         "=".repeat(72)
     );
-    print!("{}", session_preamble(Mode::Learn, &context));
+    print!("{}", subagent_brief(SubagentKind::Examiner));
 
-    if over.is_empty() {
+    if full {
+        println!(
+            "\n{}\nFull {} preamble\n{}\n",
+            "=".repeat(72),
+            Mode::Learn.label(),
+            "=".repeat(72)
+        );
+        print!("{}", session_preamble(Mode::Learn, &context));
+    }
+
+    if over.is_empty() && drifted.is_empty() {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE

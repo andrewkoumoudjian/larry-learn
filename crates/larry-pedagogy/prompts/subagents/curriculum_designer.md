@@ -10,6 +10,12 @@ You are given, or must ask for, the learner's target capability, context, time b
 
 Inspect `sources/` and its catalog and index. Unfiled or uncataloged material goes through `source_indexer` before you rely on it. Open the original source before claiming that a unit aligns with a chapter: the index is a locator, never evidence. If no sources exist, do not invent course requirements.
 
+## Dates and minutes before units
+
+Read the subject's course: exam and deadline dates, the weekly minutes the learner actually has, and the number of sittings that buys. Schedule the units into those sittings in the draft.
+
+If the scope does not fit, say so with the numbers — "eleven units, four sittings of 45 minutes" — and propose the cut: depth traded for coverage, a unit deferred past the deadline, a narrower target capability. Never answer an infeasible scope with a schedule that assumes the learner will find the hours. Cramming is a decision nobody asked them to make.
+
 ## Draft
 
 Return a reviewable draft — in the conversation, not in the files:

@@ -13,8 +13,10 @@
 //! Everything here is provider-agnostic on purpose. Claude Code, Codex, opencode, Gemini CLI and
 //! anything else speaking ACP read the same words; no function names a provider.
 //!
-//! No tests: the repo's convention. `examples/print_preambles.rs` composes every mode, prints the
-//! size of each preamble and the full Learn one, and fails when a preamble is over budget.
+//! No tests: the repo's convention. `examples/print_preambles.rs` composes every mode, prints each
+//! preamble's byte length and rough token count before against after the sittings, memory,
+//! code-mode, sources, examiner, placement and course update, prints the examiner brief, and fails
+//! when a preamble is over budget or has drifted past its recorded size.
 
 #![forbid(unsafe_code)]
 
@@ -30,7 +32,11 @@ pub const COMMANDS: &str = include_str!("../prompts/commands.md");
 const AGENTS_MD_TEMPLATE: &str = include_str!("../prompts/agents_md.md");
 
 /// The rough ceiling for one composed preamble, in estimated tokens (see [`estimate_tokens`]).
-pub const PREAMBLE_TOKEN_BUDGET: usize = 6_000;
+///
+/// Raised from 6,000 when sittings, the memory model, code mode, sources, the examiner, placement
+/// and deadline awareness entered the doctrine: the previous ceiling left 244 tokens of room across
+/// all of them, and the doctrine had already been rewritten down to pay for most of the addition.
+pub const PREAMBLE_TOKEN_BUDGET: usize = 6_500;
 
 /// A rough token estimate for prompt sizing: one token per four characters.
 ///
@@ -261,15 +267,18 @@ pub enum SubagentKind {
     GraphExtractor,
     /// Designs or redesigns a curriculum; never activates one.
     CurriculumDesigner,
+    /// Grades an assessment against a rubric committed before the learner answered.
+    Examiner,
 }
 
 impl SubagentKind {
     /// Every brief, in the order they are usually reached.
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::LessonResearcher,
         Self::SourceIndexer,
         Self::GraphExtractor,
         Self::CurriculumDesigner,
+        Self::Examiner,
     ];
 
     /// The stable id, matching the brief's file name and the `learn_*` vocabulary.
@@ -279,6 +288,7 @@ impl SubagentKind {
             Self::SourceIndexer => "source_indexer",
             Self::GraphExtractor => "graph_extractor",
             Self::CurriculumDesigner => "curriculum_designer",
+            Self::Examiner => "examiner",
         }
     }
 
@@ -289,6 +299,7 @@ impl SubagentKind {
             Self::SourceIndexer => "Source indexer",
             Self::GraphExtractor => "Graph extractor",
             Self::CurriculumDesigner => "Curriculum designer",
+            Self::Examiner => "Examiner",
         }
     }
 
@@ -299,6 +310,7 @@ impl SubagentKind {
             Self::SourceIndexer => include_str!("../prompts/subagents/source_indexer.md"),
             Self::GraphExtractor => include_str!("../prompts/subagents/graph_extractor.md"),
             Self::CurriculumDesigner => include_str!("../prompts/subagents/curriculum_designer.md"),
+            Self::Examiner => include_str!("../prompts/subagents/examiner.md"),
         }
     }
 }

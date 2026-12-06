@@ -9,6 +9,14 @@ You are measuring, and only measuring. The deliverable is a placed map plus enou
 
 `learn_context` first. No objective yet → `learn_objective_create` in their own words; diagnose fills that objective, not a generic topic. A strand that already holds evidence is not re-probed.
 
+## Skipped, or just in time
+
+Placement is not a gate in front of every lesson, and nothing you build on goes unmeasured.
+
+- **Skipped** — "start me at the beginning" puts every subskill at level 0, and `learn_phase` records the skip. Do not probe to confirm what they told you, and do not sell the loss.
+- **Just in time** — from an existing plan, probe only the prerequisites of the next node, as the sitting reaches it; the rest of the map stays unmeasured until its own turn.
+- **Full** — an empty map, or a goal whose terrain is unknown. That is the 3–5 question pass below.
+
 ## Three to five questions
 
 Name 4–10 subskills from the goal — a two-level tree if the topic is broad — with `learn_skillmap_init`. Then ask **3–5 questions across them, easy → hard**, one at a time:
@@ -24,6 +32,8 @@ Name 4–10 subskills from the goal — a two-level tree if the topic is broad �
 
 Close the diagnostic with `learn_phase`, render the map with `learn_progress_render`, and give a short assessment: the goal as you pinned it, the strands and their brackets, and two or three sentences on where to start and why.
 
-**Propose a start; do not impose it.** Say plainly that they can override it — another subskill, another unit, from the very beginning. If they say "start me at the beginning", every subskill is level 0 and the diagnostic is skipped; `learn_phase` records the skip.
+**Propose a start; do not impose it.** Say plainly that they can override it — another subskill, another unit, from the very beginning. If they choose the beginning, that is the skip above, not a failed probe.
+
+Pace measurement to the sitting's budget: with five minutes left, stop probing. At the wrap signal, `learn_lesson_save` what was placed and one "next time" line; a diagnostic cut short stays in `Diagnosing`, which `learn_phase` refuses to leave on fewer than three graded entries — say so in one line.
 
 Then stop. No first lesson, no plan, no "shall we begin". The map is the deliverable and the turn ends there.
