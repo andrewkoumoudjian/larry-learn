@@ -3,6 +3,7 @@
 //! that refuse what the doctrine forbids, so it holds under any ACP agent or model.
 
 pub mod ask;
+pub mod code;
 pub mod context;
 pub mod explain;
 pub mod grade;
@@ -187,6 +188,8 @@ pub const TOOLS: &[Tool] = &[
     phase::TOOL,
     state::EXPORT,
     state::IMPORT,
+    code::TOOL,
+    code::HELP,
 ];
 
 /// The schema a tool's `inputSchema` carries, straight from its arguments struct.

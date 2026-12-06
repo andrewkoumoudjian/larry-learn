@@ -12,7 +12,8 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use larry_library::Library;
+use larry_library::course::CodeMode;
+use larry_library::{Library, Subject};
 use larry_mcp::{Answer, AskKind, Config, LarryMcp, SessionScope};
 use serde_json::{Value, json};
 
@@ -89,6 +90,44 @@ fn run() -> Result<(), String> {
     let tools = rpc.request("tools/list", json!({}))?;
     let names: Vec<&str> = tools["tools"].as_array().map(|tools| tools.iter().filter_map(|tool| tool["name"].as_str()).collect()).unwrap_or_default();
     println!("tools/list: {} tools — {}", names.len(), names.join(", "));
+
+    section("code mode: tools/list under each setting (subject profile)");
+    for (mode, label) in [
+        (CodeMode::Alongside, "alongside"),
+        (CodeMode::Only, "only"),
+        (CodeMode::Off, "off"),
+    ] {
+        set_code_mode(&subject_dir, mode)?;
+        let listing = rpc.request("tools/list", json!({}))?;
+        let listed = tool_names(&listing);
+        let presented = |name: &str| yes(listed.iter().any(|tool| tool == name));
+        println!(
+            "{label:<10} {:>2} tools · learn_code {} · learn_code_help {} · learn_context {} · learn_plan_set {} · learn_grade {}",
+            listed.len(),
+            presented("learn_code"),
+            presented("learn_code_help"),
+            presented("learn_context"),
+            presented("learn_plan_set"),
+            presented("learn_grade"),
+        );
+        if mode == CodeMode::Alongside {
+            for (name, bytes) in description_sizes(&listing, &["learn_code", "learn_code_help"]) {
+                println!("   {name} description: {bytes} bytes (~{} tokens)", bytes / 4);
+            }
+        }
+        if mode == CodeMode::Off {
+            // Hidden from tools/list is not the same as refused: an agent that already learned the
+            // name keeps working when a subject switches to the direct tools.
+            let hidden = rpc.tool("learn_code", json!({ "script": "return larry.context().phase;" }));
+            println!(
+                "   a hidden learn_code is still callable: isError={} · phase={}",
+                hidden.is_error,
+                hidden.structured["result"].as_str().unwrap_or("?")
+            );
+        }
+    }
+    set_code_mode(&subject_dir, CodeMode::Alongside)?;
+    println!("   (restored alongside: a hidden tool stays callable, so nothing above breaks the sitting)");
 
     section("placement");
     show("learn_objective_create", &rpc.tool("learn_objective_create", json!({
@@ -196,8 +235,42 @@ fn run() -> Result<(), String> {
         "note": "smoke: the server never posed this one",
     })));
 
+    section("code mode: one script reads the map and the due queue");
+    // Grading schedules the next review later today, so the queue is legitimately empty right now.
+    // Backdating one card makes it non-empty for both transports; the dates go back afterwards, once
+    // the last of the two has read them.
+    let saved = backdate_review(&subject_dir, "moves")?;
+    let report = rpc.tool("learn_code", json!({
+        "script": CODE_SCRIPT,
+        "intent": "read the map and the due queue before the plan",
+    }));
+    show_code("learn_code (HTTP)", &report);
+    println!("   {CODE_INTENT_RESULT}");
+
+    section("code mode: the API reference, by section");
+    let whole = rpc.tool("learn_code_help", json!({}));
+    println!(
+        "learn_code_help()              {} bytes · {} lines · {} sections",
+        whole.structured["bytes"].as_u64().unwrap_or_default(),
+        whole.structured["lines"].as_u64().unwrap_or_default(),
+        whole.structured["sections"].as_array().map(Vec::len).unwrap_or_default()
+    );
+    let plan_help = rpc.tool("learn_code_help", json!({ "section": "plan" }));
+    println!(
+        "learn_code_help(\"plan\")       {} bytes · {} lines",
+        plan_help.structured["bytes"].as_u64().unwrap_or_default(),
+        plan_help.structured["lines"].as_u64().unwrap_or_default()
+    );
+    for line in plan_help.text.lines().skip(1).take(4) {
+        println!("   | {line}");
+    }
+    let unknown = rpc.tool("learn_code_help", json!({ "section": "nope" }));
+    println!("learn_code_help(\"nope\")       {} · {}", if unknown.is_error { "REFUSED" } else { "ok" }, unknown.text.lines().next().unwrap_or_default());
+
     section("stdio child (what a stdio-only agent gets)");
     stdio_child(&mcp)?;
+    // The due-queue section's fixture goes back once both transports have read it.
+    restore_review(&subject_dir, "moves", saved)?;
 
     stop.store(true, Ordering::Release);
     responder.join().map_err(|_| "the responder thread panicked".to_owned())?;
@@ -207,6 +280,117 @@ fn run() -> Result<(), String> {
 
 fn section(title: &str) {
     println!("\n== {title} ==");
+}
+
+/// What the model writes for the smoke: one round trip that reads the map and the due queue.
+const CODE_SCRIPT: &str = r#"
+const map = larry.skillmap.get();
+const due = larry.review.due({ limit: 5 });
+console.log(`${map.topic}: ${map.subskills.length} subskills, ${due.length} due for review`);
+console.log(`due: ${due.map((s) => `${s.id} (${s.overdueDays}d late)`).join(", ") || "nothing"}`);
+return { levels: map.subskills.map((s) => `${s.id} L${s.level}`), due: due.map((s) => s.id) };
+"#;
+
+/// What the result says about the intent the call carried.
+const CODE_INTENT_RESULT: &str = "(the result echoes `intent`, so a replay reads as a story)";
+
+/// The subject's own `code_mode` setting, written the way settings would write it.
+fn set_code_mode(subject_dir: &std::path::Path, mode: CodeMode) -> Result<(), String> {
+    let mut subject = Subject::open(subject_dir).map_err(|error| format!("could not reopen the subject: {error}"))?;
+    let mut course = subject.course().cloned().unwrap_or_default();
+    course.profile.code_mode = mode;
+    subject
+        .set_course(Some(course))
+        .map_err(|error| format!("could not write the subject's profile: {error}"))
+}
+
+/// The review dates one subskill had before the due-queue section moved them.
+struct SavedReview {
+    next_review: Option<String>,
+    memory: Option<larry_library::memory::Memory>,
+}
+
+/// Puts one subskill's review dates into the past, returning what they were.
+fn backdate_review(subject_dir: &std::path::Path, subskill: &str) -> Result<SavedReview, String> {
+    let subject = Subject::open(subject_dir).map_err(|error| format!("could not reopen the subject: {error}"))?;
+    let objective = subject.active_objective().ok_or_else(|| "the subject has no active objective".to_owned())?;
+    let mut map = objective.skill_map().map_err(|error| format!("could not read the map: {error}"))?;
+    let yesterday = larry_library::date::add_days(&larry_library::date::today(), -1)
+        .ok_or_else(|| "could not work out yesterday".to_owned())?;
+    let mut saved = SavedReview { next_review: None, memory: None };
+    if let Some(entry) = map.subskill_mut(subskill) {
+        saved = SavedReview { next_review: entry.next_review.clone(), memory: entry.memory.clone() };
+        entry.memory = None;
+        entry.next_review = Some(yesterday);
+    }
+    objective
+        .save_skill_map(&map)
+        .map_err(|error| format!("could not save the map: {error}"))?;
+    Ok(saved)
+}
+
+/// Puts the dates [`backdate_review`] moved back where they were.
+fn restore_review(subject_dir: &std::path::Path, subskill: &str, saved: SavedReview) -> Result<(), String> {
+    let subject = Subject::open(subject_dir).map_err(|error| format!("could not reopen the subject: {error}"))?;
+    let objective = subject.active_objective().ok_or_else(|| "the subject has no active objective".to_owned())?;
+    let mut map = objective.skill_map().map_err(|error| format!("could not read the map: {error}"))?;
+    if let Some(entry) = map.subskill_mut(subskill) {
+        entry.next_review = saved.next_review;
+        entry.memory = saved.memory;
+    }
+    objective
+        .save_skill_map(&map)
+        .map_err(|error| format!("could not save the map: {error}"))
+}
+
+/// The tool names in a `tools/list` result.
+fn tool_names(listing: &Value) -> Vec<String> {
+    listing["tools"]
+        .as_array()
+        .map(|tools| tools.iter().filter_map(|tool| tool["name"].as_str().map(str::to_owned)).collect())
+        .unwrap_or_default()
+}
+
+/// How large each named tool's description is, as `tools/list` sends it.
+fn description_sizes(listing: &Value, wanted: &[&str]) -> Vec<(String, usize)> {
+    let tools = listing["tools"].as_array().map(Vec::as_slice).unwrap_or_default();
+    wanted
+        .iter()
+        .filter_map(|name| {
+            let tool = tools.iter().find(|tool| tool["name"].as_str() == Some(name))?;
+            let bytes = tool["description"].as_str().map(str::len).unwrap_or_default();
+            Some(((*name).to_owned(), bytes))
+        })
+        .collect()
+}
+
+fn yes(flag: bool) -> &'static str {
+    if flag { "yes" } else { "no " }
+}
+
+/// A `learn_code` result: the report's `ok`, its logs and the refusal when one happened.
+fn show_code(label: &str, call: &ToolCall) {
+    let ok = call.structured["ok"].as_bool().unwrap_or(false);
+    println!(
+        "{label:<44} ok={ok} · {:.1} ms · truncated={}",
+        call.structured["elapsedMs"].as_f64().unwrap_or_default(),
+        call.structured["truncated"].as_bool().unwrap_or(false)
+    );
+    for log in call.structured["logs"].as_array().map(Vec::as_slice).unwrap_or_default() {
+        println!("   log: {}", log.as_str().unwrap_or_default());
+    }
+    if let Some(result) = call.structured.get("result")
+        && !result.is_null()
+    {
+        println!("   result: {result}");
+    }
+    if let Some(error) = call.structured.get("error").filter(|value| !value.is_null()) {
+        println!(
+            "   ! [{}] {}",
+            error["kind"].as_str().unwrap_or("?"),
+            error["message"].as_str().unwrap_or("?")
+        );
+    }
 }
 
 /// Launches the stdio example the way an ACP agent would, from the app's own descriptor, and asks
@@ -242,6 +426,20 @@ fn stdio_child(mcp: &LarryMcp) -> Result<(), String> {
     let subject = context.structured["subject"]["slug"].as_str().unwrap_or("?").to_owned();
     let subskills = context.structured["skill_map"]["subskills"].as_array().map(Vec::len).unwrap_or_default();
     println!("learn_context: subject {subject} · {subskills} subskills read from the same files");
+
+    let report = command.tool("learn_code", json!({
+        "script": CODE_SCRIPT,
+        "intent": "the same read through a stdio child",
+    }))?;
+    let ok = report.structured["ok"].as_bool().unwrap_or(false);
+    println!(
+        "learn_code over stdio: ok={ok} · {} logs · {} ms",
+        report.structured["logs"].as_array().map(Vec::len).unwrap_or_default(),
+        report.structured["elapsedMs"].as_f64().unwrap_or_default()
+    );
+    for log in report.structured["logs"].as_array().map(Vec::as_slice).unwrap_or_default() {
+        println!("   log: {}", log.as_str().unwrap_or_default());
+    }
 
     let asked = command.tool("learn_ask", json!({
         "subskill": "borrows",

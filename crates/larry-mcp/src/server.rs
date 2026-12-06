@@ -113,12 +113,26 @@ impl ServerHandler for Handler {
             .with_instructions(INSTRUCTIONS)
     }
 
+    /// The tools this session's subject may see.
+    ///
+    /// `tools/list` is per session, because `code_mode` lives in the subject's own course profile
+    /// (`alongside` | `only` | `off`, CODEMODE.md §11.5). A call that cannot be resolved — a client
+    /// listing before it sends its token — gets the whole table rather than an error, and every
+    /// hidden tool stays callable: hiding is an interface choice, not a permission.
     async fn list_tools(
         &self,
         _request: Option<PaginatedRequestParams>,
-        _context: RequestContext<RoleServer>,
+        context: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
-        Ok(ListToolsResult::with_all_items(tools::tools()))
+        let setting = match self.session(&context) {
+            Ok(session) => tools::code::setting(session.subject_dir()),
+            Err(_) => larry_library::course::CodeMode::Alongside,
+        };
+        let listed: Vec<Tool> = tools::tools()
+            .into_iter()
+            .filter(|tool| tools::code::visible(tool.name.as_ref(), setting))
+            .collect();
+        Ok(ListToolsResult::with_all_items(listed))
     }
 
     async fn call_tool(

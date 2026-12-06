@@ -11,6 +11,8 @@ axum = "0.8"
 http = "1"
 # The §3 library on disk (worker D): subskills, plans, evidence rules, lessons, problems, graph.
 larry-library = { path = "../larry-library" }
+# Code mode: the sandboxed `learn_code` tool and the generated larry.d.ts (CODEMODE.md §6, §11).
+larry-codemode = { path = "../larry-codemode" }
 # The official MCP Rust SDK (github.com/modelcontextprotocol/rust-sdk), pinned to the version verified
 # against this toolchain: the streamable-HTTP server transport (loopback, bearer-checked in axum) and
 # the stdio transport. `macros` stays off: the learn_* tools are dispatched by name through
