@@ -118,11 +118,12 @@ pub fn parse_rfc3339_secs(text: &str) -> Option<i64> {
 }
 
 /// The wall clock in Unix seconds. The one place in this crate that reads the system clock, kept
-/// behind a local allow like [`crate::paths::default_root`] does for the environment.
+/// behind a local allow like [`crate::paths::default_root`] does for the environment. `web_time`'s
+/// clock (std's own natively, `Date.now()` in a browser): std's panics on `wasm32` (scripts/web-clock.ts).
 fn now_secs() -> i64 {
     #[allow(clippy::disallowed_methods)]
-    let now = std::time::SystemTime::now();
-    now.duration_since(std::time::UNIX_EPOCH)
+    let now = web_time::SystemTime::now();
+    now.duration_since(web_time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs() as i64)
 }
 

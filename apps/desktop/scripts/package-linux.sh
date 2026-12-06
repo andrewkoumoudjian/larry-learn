@@ -49,11 +49,8 @@ if [ "${OPENCODE_RUNE_KEEP_SYMBOLS:-0}" != "1" ]; then
     echo "package-linux: strip not found; shipping unstripped larry-learn" >&2
   fi
 fi
-office_out=$("$root/usr/bin/larry-learn" --office-check 2>&1) || {
-  echo "package-linux: staged --office-check failed: $office_out" >&2
-  exit 1
-}
-echo "package-linux: $office_out" >&2
+# No --office-check: Larry builds without the `office` feature (docs/larry/PRUNE.md §1 row 11), so
+# the binary has no Office preview to check.
 cli_rpm_files=""
 if [ "${OPENCODE_RUNE_BUNDLE_CLI:-1}" != "0" ]; then
   bash "$repo_root/scripts/guardrails/run-js.sh" "$repo_root/scripts/fetch-cli.mjs" \

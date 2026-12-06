@@ -23,13 +23,7 @@ if [ "${OPENCODE_RUNE_SMOKE_HEADLESS:-0}" = "1" ]; then
   }
   [ -s "$home/no-server.png" ] || { echo "Expected non-empty $home/no-server.png" >&2; exit 1; }
   echo "Larry Learn rendered headless snapshot from $bundle."
-  # Check the lazy office-engine configuration (or installed sidecar handshake).
-  HOME="$home" "$exe" --office-check > "$home/office.log" 2>&1 || {
-    cat "$home/office.log" >&2 || true
-    echo "Larry Learn office-check failed" >&2
-    exit 1
-  }
-  cat "$home/office.log"
+  # No --office-check: Larry builds without the `office` feature (docs/larry/PRUNE.md §1 row 11).
   # A panic unwinds and is caught, a panicking thread ends alone (the app relies on both).
   HOME="$home" "$exe" --unwind-check || {
     echo "Larry Learn does not unwind a panic as it must" >&2

@@ -53,6 +53,13 @@ env:
   WIN_DLL: opencode-desktop.dll
   APP_NAME: Larry Learn
   BUNDLE_ID: dev.larrylearn.app
+  # The app's identity as it is compiled in: `win_install::Product::from_build` reads the window
+  # title, bundle id and scheme at build time (apps/desktop/src/.../launch/boot.rs `product`, the
+  # setup's `install::product`), and with them unset a stable build registers as upstream's
+  # "OpenCode (Rune) Stable" under `anomaly.opencode-rune.stable`. `boot::PRODUCT_NAME`/
+  # `PRODUCT_ID` are these same two values (docs/larry/BUILDING.md §11).
+  OPENCODE_RUNE_WINDOW_TITLE: Larry Learn
+  OPENCODE_RUNE_BUNDLE_ID: dev.larrylearn.app
   # The URL scheme the app registers: apps/desktop's scripts read OPENCODE_RUNE_URL_SCHEME, the
   # scripts here read URL_SCHEME. The Linux package installs the binary as $BIN_NAME.
   OPENCODE_RUNE_URL_SCHEME: larry-learn
@@ -195,7 +202,7 @@ jobs:
       - name: Build the desktop binary
         run: cargo build --locked -p "$APP_BIN" --profile "$LINUX_PROFILE"
 
-      # package-linux.sh verifies the binary (--version, --office-check, --unwind-check), writes the
+      # package-linux.sh verifies the binary (--version, --unwind-check), writes the
       # AppImage, .deb and .rpm, and runs the packaged AppImage and the extracted .deb once.
       - name: Package the AppImage, .deb and .rpm
         run: bash apps/desktop/scripts/package-linux.sh "target/$LINUX_PROFILE/$APP_BIN" "$RUNNER_TEMP/linux"
