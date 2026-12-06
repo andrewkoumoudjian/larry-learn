@@ -1,6 +1,6 @@
 {
   "$comment": "The OpenCode plugin contract: the single source of truth for TypeScript plugin declarations (plugins/opencode.d.ts), plugin.toml schema, API docs and the host's Rust decoders. Edit this file, then run `cargo run -p opencode-plugin-spec -- --write`. Type strings use the canonical contract DSL; `integer` is a whole number (JS `number`), `buffer` maps to `Uint8Array`, and `*Async` methods return `Promise<T>`.",
-  "contract": "1.19",
+  "contract": "1.20",
   "versioning": {
     "format": "MAJOR.MINOR",
     "rules": [
@@ -562,6 +562,15 @@
       { "value": "stageRing", "since": "1.19", "doc": "Hollow stage attribution donut ring with 1.5° radial kerf cuts." },
       { "value": "memorySpark", "since": "1.19", "doc": "Process memory area sparkline with dashed peak line, rest-reclaim tick, dashed heap live line and endpoint dot." },
       { "value": "memorySparkMini", "since": "1.19", "doc": "Compact process memory area sparkline for the vertical tape strip." }
+    ] },
+    { "name": "VizTone", "doc": "A figure's ink, by meaning: `ui.canvas` and `ui.plot` take these words only, never a literal color, so a figure follows the theme.", "values": [
+      { "value": "ink", "since": "1.20", "doc": "The strong text color: the figure's main line or label." },
+      { "value": "weak", "since": "1.20", "doc": "The weak text color: a secondary line, a tick, a caption." },
+      { "value": "accent", "since": "1.20", "doc": "The accent: the one thing that changes, or the thing to look at now." },
+      { "value": "success", "since": "1.20", "doc": "`state-fg-success`." },
+      { "value": "warning", "since": "1.20", "doc": "`state-fg-warning`." },
+      { "value": "danger", "since": "1.20", "doc": "`state-fg-danger`." },
+      { "value": "grid", "since": "1.20", "doc": "The quiet grid hairline, under the data." }
     ] }
   ],
   "types": [
@@ -2608,6 +2617,63 @@
       { "name": "ceilMs", "type": "number?", "since": "1.19", "doc": "Optional Y-axis ceiling in milliseconds for frame charts; defaults to the host's auto-expanded ceiling matching `PerfWindowSummary.ceilMs`." },
       { "name": "strokeWidth", "type": "number?", "since": "1.19", "doc": "Optional donut stroke width in points for `stageRing`. Defaults to 6.5." },
       { "name": "culpritKey", "type": "string?", "since": "1.19", "doc": "Optional verified breach culprit stage-group key highlighted in vermilion on `stageRing`." }
+    ] },
+    { "name": "UiCanvasShape", "kind": "record", "doc": "One shape of `ui.canvas`. `kind` picks the geometry, and the fields that geometry takes; the rest are ignored. Colors are tone words only.", "fields": [
+      { "name": "kind", "type": "(\"line\" | \"arrow\" | \"polyline\" | \"path\" | \"circle\" | \"rect\" | \"label\")", "since": "1.20", "doc": "Which shape." },
+      { "name": "from", "type": "{ number }?", "since": "1.20", "doc": "`line` and `arrow` start, `[x, y]` in the view box's coordinates." },
+      { "name": "to", "type": "{ number }?", "since": "1.20", "doc": "`line` and `arrow` end." },
+      { "name": "points", "type": "{ { number } }?", "since": "1.20", "doc": "`polyline` vertices, in order." },
+      { "name": "d", "type": "string?", "since": "1.20", "doc": "`path` data: the SVG subset `M`, `L`, `C`, `Q` and `Z`, absolute or relative." },
+      { "name": "at", "type": "{ number }?", "since": "1.20", "doc": "`circle`'s centre, `rect`'s corner and `label`'s point, in the view box's coordinates." },
+      { "name": "r", "type": "number?", "since": "1.20", "doc": "`circle` radius." },
+      { "name": "size", "type": "{ number }?", "since": "1.20", "doc": "`rect` `[width, height]`, growing right and, with `yUp`, up from `at`." },
+      { "name": "text", "type": "string?", "since": "1.20", "doc": "`label` text, set in the app's `UI_SMALL`." },
+      { "name": "anchor", "type": "(\"start\" | \"middle\" | \"end\")?", "since": "1.20", "doc": "`label` alignment across `at`'s x. Defaults to `start`." },
+      { "name": "align", "type": "(\"top\" | \"middle\" | \"bottom\")?", "since": "1.20", "doc": "`label` alignment down `at`'s y. Defaults to `middle`." },
+      { "name": "stroke", "type": "VizTone?", "since": "1.20", "doc": "The stroke's tone, and a `label`'s ink. Defaults to `ink`." },
+      { "name": "fill", "type": "VizTone?", "since": "1.20", "doc": "The fill's tone; the shape is hollow without it." },
+      { "name": "width", "type": "number?", "since": "1.20", "doc": "The stroke's width in points. Defaults to 1.25." },
+      { "name": "dash", "type": "{ number }?", "since": "1.20", "doc": "Stroke dash `[dash, gap]` in points; a solid stroke without it." },
+      { "name": "closed", "type": "boolean?", "since": "1.20", "doc": "`polyline` joins its last vertex back to its first." }
+    ] },
+    { "name": "UiCanvasProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.canvas` props: a fixed-aspect vector figure in its own coordinate box, on the app's vector renderer.", "fields": [
+      { "name": "viewBox", "type": "{ number }", "since": "1.20", "doc": "The coordinate box, `[x0, y0, x1, y1]`. Its aspect is the figure's; the coordinates stretch to the box the figure is laid out in." },
+      { "name": "yUp", "type": "boolean?", "since": "1.20", "doc": "Counts y upwards, so `y1` is the top instead of the bottom." },
+      { "name": "shapes", "type": "{ UiCanvasShape }", "since": "1.20", "doc": "The shapes, painted in order, over the figure's fill." }
+    ] },
+    { "name": "UiPlotSeries", "kind": "record", "doc": "One series of `ui.plot`. `kind` picks the geometry, and the fields that geometry takes.", "fields": [
+      { "name": "kind", "type": "(\"fn\" | \"points\" | \"vectors\" | \"area\" | \"marker\")", "since": "1.20", "doc": "Which series." },
+      { "name": "fn", "type": "((x: number) -> number)?", "since": "1.20", "doc": "`fn` and `area` data: the function the host samples across the plot's x range, adaptively, at most 512 times per render." },
+      { "name": "x", "type": "{ number }?", "since": "1.20", "doc": "`fn` and `area`: the domain the host samples `fn` over, `[x0, x1]` in data coordinates. Defaults to the plot's `x`, which a `fn` series needs as a range rather than `\"auto\"`." },
+      { "name": "points", "type": "{ { number } }?", "since": "1.20", "doc": "`points`, and `area` without `fn`: `[[x, y], ...]` in the plot's data coordinates." },
+      { "name": "origin", "type": "{ number }?", "since": "1.20", "doc": "`vectors` tail in data coordinates. Defaults to the x range's 0 and the y range's 0." },
+      { "name": "vectors", "type": "{ { number } }?", "since": "1.20", "doc": "`vectors` tips, `[[x, y], ...]` in data coordinates: each is an arrow from `origin` to it." },
+      { "name": "at", "type": "{ number }?", "since": "1.20", "doc": "`marker` point in data coordinates." },
+      { "name": "label", "type": "string?", "since": "1.20", "doc": "`marker` label, set beside the point in the app's `UI_SMALL`." },
+      { "name": "stroke", "type": "VizTone?", "since": "1.20", "doc": "The line's or arrow's tone. Defaults to `ink`, or `accent` for a `marker`." },
+      { "name": "fill", "type": "VizTone?", "since": "1.20", "doc": "The `area` fill's tone. Defaults to `grid`." },
+      { "name": "width", "type": "number?", "since": "1.20", "doc": "The stroke's width in points. Defaults to 1.5 for a line and 1.25 for an arrow." },
+      { "name": "dash", "type": "{ number }?", "since": "1.20", "doc": "Stroke dash `[dash, gap]` in points; a solid stroke without it." },
+      { "name": "dots", "type": "boolean?", "since": "1.20", "doc": "`points`: draws a dot at each one. 2 points or more draws a polyline through them." }
+    ] },
+    { "name": "UiPlotProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.plot` props: a quiet textbook figure — axes, a faint grid and data — not a dashboard.", "fields": [
+      { "name": "x", "type": "(\"auto\" | { number })?", "since": "1.20", "doc": "The x range, `[min, max]`, or `\"auto\"` for the data's. Defaults to `\"auto\"`." },
+      { "name": "y", "type": "(\"auto\" | { number })?", "since": "1.20", "doc": "The y range, `[min, max]`, or `\"auto\"` for the data's. Defaults to `\"auto\"`." },
+      { "name": "grid", "type": "boolean?", "since": "1.20", "doc": "Draws the faint grid at each tick. On without it." },
+      { "name": "xLabel", "type": "string?", "since": "1.20", "doc": "The x axis's name, set at its end." },
+      { "name": "yLabel", "type": "string?", "since": "1.20", "doc": "The y axis's name, set above it." },
+      { "name": "ticks", "type": "number?", "since": "1.20", "doc": "How many ticks each axis labels, 2 to 9. Defaults to 5." },
+      { "name": "aspect", "type": "number?", "since": "1.20", "doc": "Width over height of the figure. Defaults to 2.2." },
+      { "name": "series", "type": "{ UiPlotSeries }", "since": "1.20", "doc": "The data, painted in order: areas under the lines they belong to." }
+    ] },
+    { "name": "UiSliderProps", "kind": "record", "extends": ["UiLayoutProps"], "doc": "`ui.slider` props: the app's track with its round thumb, keyboard steppable, with a numeric readout in tabular figures.", "fields": [
+      { "name": "value", "type": "number", "since": "1.20", "doc": "The value now, clamped to `min`..`max` and snapped to `step`." },
+      { "name": "min", "type": "number?", "since": "1.20", "doc": "The bottom of the range. Defaults to 0." },
+      { "name": "max", "type": "number?", "since": "1.20", "doc": "The top of the range. Defaults to 1." },
+      { "name": "step", "type": "number?", "since": "1.20", "doc": "The increment the arrow keys, the drag and the readout use. Defaults to `(max - min) / 100`." },
+      { "name": "label", "type": "string?", "since": "1.20", "doc": "Its label, before the track, and its accessible name." },
+      { "name": "format", "type": "string?", "since": "1.20", "doc": "The readout's format: `{v}` where the number goes, or a printf-style `%.1f`. Defaults to as many decimals as `step` needs, and thousands separators." },
+      { "name": "onChange", "type": "UiHandler?", "since": "1.20", "doc": "Runs with the new value in `event.value`, while dragging and on every key." }
     ] }
   ],
   "context": {
@@ -3102,7 +3168,10 @@
     { "name": "officeSheet", "category": "native", "sig": "(props: UiOfficeSheetProps) -> UiNode", "props": "UiOfficeSheetProps", "doc": "A workbook's sheet: its headers and the cells under the scroll position.", "native": { "engine": "Office engines and a GPU vector renderer", "native": "Frames of the sheet drawn as it scrolls, headers, the selection (click, Shift-click, drag, header and corner presses, Excel's keys), copying cells as tab-separated text and an HTML table, and the cell text screen readers read", "js": "Opening the file, the sheet tabs, the words" } },
     { "name": "genUi", "category": "native", "sig": "(props: UiGenUiProps) -> UiNode", "props": "UiGenUiProps", "doc": "An interactive UI outline, from a ```` ```ui ```` code block.", "native": { "engine": "UI outline renderer", "native": "Outline parsing, widget primitives and their motion", "js": "Which blocks render, through `AddCodeBlock`" } },
     { "name": "embed", "category": "native", "since": "1.14", "sig": "(props: UiEmbedProps) -> UiNode", "props": "UiEmbedProps", "doc": "An isolated embedded web surface created by `Embeds.CreateAsync`, usable in panels, dialogs, slots and auxiliary windows.", "native": { "engine": "Embedded browser engine", "native": "Out-of-process isolated private web surface, GPU texture sharing, URL policy enforcement and input forwarding", "js": "Panel, dialog, slot or floating window composition and embed lifecycle orchestration" } },
-    { "name": "perfChart", "category": "native", "since": "1.19", "sig": "(props: UiPerfChartProps) -> UiNode", "props": "UiPerfChartProps", "doc": "A GPU vector performance chart painted directly from the current window's published snapshot without JS RGBA buffers or image atlas uploads.", "native": { "engine": "Rune vector shape renderer", "native": "Frame/alloc/tape bars, analytic vertical gradients, p99.5 polylines, stage donut annulus triangles and process memory area sparklines", "js": "Layout, axis text labels, stage legend rows, controls and memo revision keys" } }
+    { "name": "perfChart", "category": "native", "since": "1.19", "sig": "(props: UiPerfChartProps) -> UiNode", "props": "UiPerfChartProps", "doc": "A GPU vector performance chart painted directly from the current window's published snapshot without JS RGBA buffers or image atlas uploads.", "native": { "engine": "Rune vector shape renderer", "native": "Frame/alloc/tape bars, analytic vertical gradients, p99.5 polylines, stage donut annulus triangles and process memory area sparklines", "js": "Layout, axis text labels, stage legend rows, controls and memo revision keys" } },
+    { "name": "canvas", "category": "native", "since": "1.20", "sig": "(props: UiCanvasProps) -> UiNode", "props": "UiCanvasProps", "doc": "A figure of lines, arrows, paths and labels in its own coordinate box, drawn on the app's vector renderer and repainted on resize.", "native": { "engine": "Rune vector shape renderer", "native": "Strokes with round caps and dash phases, arrow heads, fills, SVG `M L C Q Z` paths, circles, rects and absolutely placed `UI_SMALL` labels", "js": "The view box and the shapes, in tone words" } },
+    { "name": "plot", "category": "native", "since": "1.20", "sig": "(props: UiPlotProps) -> UiNode", "props": "UiPlotProps", "doc": "A quiet textbook figure: axes with a faint grid, a `UI_SMALL` tick and axis text, and `fn`, `points`, `vectors`, `area` and `marker` series.", "native": { "engine": "Rune vector shape renderer and the app's `UI_SMALL` text", "native": "Axes, grid, ticks, adaptive `fn` sampling (at most 512 samples), polylines, arrow heads, areas filled to zero, markers, tick and axis labels", "js": "The ranges, the series, the function the host samples, and the tones" } },
+    { "name": "slider", "category": "native", "since": "1.20", "sig": "(props: UiSliderProps) -> UiNode", "props": "UiSliderProps", "doc": "The app's slider: a 2 pt track with its accent fill and 16 pt thumb, steppable with the arrow keys, Home and End, and a numeric readout in tabular figures.", "native": { "engine": "Rune layout and the app's control styling", "native": "Track, accent progress fill, thumb with its ring and dot, focus ring, drag and key handling, readout", "js": "The value, the range, the label and the format" } }
   ],
   "uiExtras": [
     { "name": "hex", "kind": "function", "sig": "(color: string) -> HexColor", "doc": "A literal color from `#RRGGBB` or `#RRGGBBAA`. Prefer a semantic token, which follows the theme." },

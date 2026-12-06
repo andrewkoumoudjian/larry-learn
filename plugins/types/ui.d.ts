@@ -66,6 +66,11 @@ declare namespace ui {
     type ProgressCircleProps = UiProgressCircleProps;
     type EmbedProps = UiEmbedProps;
     type PerfChartProps = UiPerfChartProps;
+    type CanvasShape = UiCanvasShape;
+    type CanvasProps = UiCanvasProps;
+    type PlotSeries = UiPlotSeries;
+    type PlotProps = UiPlotProps;
+    type SliderProps = UiSliderProps;
     type Align = UiAlign;
     type Justify = UiJustify;
     type Direction = UiDirection;

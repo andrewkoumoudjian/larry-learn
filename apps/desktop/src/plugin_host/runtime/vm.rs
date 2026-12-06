@@ -108,6 +108,9 @@ pub fn options(half: Rc<Half>) -> ScriptOptions {
 
 fn setup(host: &mut Host<'_>, half: &Rc<Half>) -> JsResult<()> {
     let hot = opencode_plugin_runtime::contribs::register_modules(host)?;
+    // `ui.now()` and the sampler `ui.plot` needs for its `fn` series: a host node cannot call a
+    // JS callback, so the sampling runs in the VM, inside the render's watchdog.
+    opencode_plugin_runtime::viz::install(host)?;
     let sig_val = host.script_signal();
     let ctx = host.ctx();
     let script_signal = JsFn::pin(ctx, sig_val)

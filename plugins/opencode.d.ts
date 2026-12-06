@@ -1,4 +1,4 @@
-// OpenCode plugin contract 1.19: TypeScript ambient declarations for Psychoscript JS plugins.
+// OpenCode plugin contract 1.20: TypeScript ambient declarations for Psychoscript JS plugins.
 // Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit.
 // Type-check plugins with `tsc --noEmit -p plugins/tsconfig.json`.
 
@@ -308,6 +308,9 @@ type ResolvedPanelPane = "side" | "split" | "bottom";
 
 /** Which native GPU vector chart `ui.perfChart` renders from the window's live performance snapshot. */
 type PerfChartKind = "histogram" | "alloc" | "tapeH" | "tapeV" | "stageRing" | "memorySpark" | "memorySparkMini";
+
+/** A figure's ink, by meaning: `ui.canvas` and `ui.plot` take these words only, never a literal color, so a figure follows the theme. */
+type VizTone = "ink" | "weak" | "accent" | "success" | "warning" | "danger" | "grid";
 
 // Opaque host types -------------------------------------------------------------------------------
 
@@ -9762,6 +9765,469 @@ interface UiPerfChartProps {
     culpritKey?: string;
 }
 
+/** One shape of `ui.canvas`. `kind` picks the geometry, and the fields that geometry takes; the rest are ignored. Colors are tone words only. */
+interface UiCanvasShape {
+    /**
+     * Which shape.
+     * @since 1.20
+     */
+    kind: "line" | "arrow" | "polyline" | "path" | "circle" | "rect" | "label";
+    /**
+     * `line` and `arrow` start, `[x, y]` in the view box's coordinates.
+     * @since 1.20
+     */
+    from?: number[];
+    /**
+     * `line` and `arrow` end.
+     * @since 1.20
+     */
+    to?: number[];
+    /**
+     * `polyline` vertices, in order.
+     * @since 1.20
+     */
+    points?: number[][];
+    /**
+     * `path` data: the SVG subset `M`, `L`, `C`, `Q` and `Z`, absolute or relative.
+     * @since 1.20
+     */
+    d?: string;
+    /**
+     * `circle`'s centre, `rect`'s corner and `label`'s point, in the view box's coordinates.
+     * @since 1.20
+     */
+    at?: number[];
+    /**
+     * `circle` radius.
+     * @since 1.20
+     */
+    r?: number;
+    /**
+     * `rect` `[width, height]`, growing right and, with `yUp`, up from `at`.
+     * @since 1.20
+     */
+    size?: number[];
+    /**
+     * `label` text, set in the app's `UI_SMALL`.
+     * @since 1.20
+     */
+    text?: string;
+    /**
+     * `label` alignment across `at`'s x. Defaults to `start`.
+     * @since 1.20
+     */
+    anchor?: "start" | "middle" | "end";
+    /**
+     * `label` alignment down `at`'s y. Defaults to `middle`.
+     * @since 1.20
+     */
+    align?: "top" | "middle" | "bottom";
+    /**
+     * The stroke's tone, and a `label`'s ink. Defaults to `ink`.
+     * @since 1.20
+     */
+    stroke?: VizTone;
+    /**
+     * The fill's tone; the shape is hollow without it.
+     * @since 1.20
+     */
+    fill?: VizTone;
+    /**
+     * The stroke's width in points. Defaults to 1.25.
+     * @since 1.20
+     */
+    width?: number;
+    /**
+     * Stroke dash `[dash, gap]` in points; a solid stroke without it.
+     * @since 1.20
+     */
+    dash?: number[];
+    /**
+     * `polyline` joins its last vertex back to its first.
+     * @since 1.20
+     */
+    closed?: boolean;
+}
+
+/** `ui.canvas` props: a fixed-aspect vector figure in its own coordinate box, on the app's vector renderer. */
+interface UiCanvasProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /** The accessible name. */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /**
+     * The coordinate box, `[x0, y0, x1, y1]`. Its aspect is the figure's; the coordinates stretch to the box the figure is laid out in.
+     * @since 1.20
+     */
+    viewBox: number[];
+    /**
+     * Counts y upwards, so `y1` is the top instead of the bottom.
+     * @since 1.20
+     */
+    yUp?: boolean;
+    /**
+     * The shapes, painted in order, over the figure's fill.
+     * @since 1.20
+     */
+    shapes: UiCanvasShape[];
+}
+
+/** One series of `ui.plot`. `kind` picks the geometry, and the fields that geometry takes. */
+interface UiPlotSeries {
+    /**
+     * Which series.
+     * @since 1.20
+     */
+    kind: "fn" | "points" | "vectors" | "area" | "marker";
+    /**
+     * `fn` and `area` data: the function the host samples across the plot's x range, adaptively, at most 512 times per render.
+     * @since 1.20
+     */
+    fn?: (x: number) => number;
+    /**
+     * `fn` and `area`: the domain the host samples `fn` over, `[x0, x1]` in data coordinates. Defaults to the plot's `x`, which a `fn` series needs as a range rather than `"auto"`.
+     * @since 1.20
+     */
+    x?: number[];
+    /**
+     * `points`, and `area` without `fn`: `[[x, y], ...]` in the plot's data coordinates.
+     * @since 1.20
+     */
+    points?: number[][];
+    /**
+     * `vectors` tail in data coordinates. Defaults to the x range's 0 and the y range's 0.
+     * @since 1.20
+     */
+    origin?: number[];
+    /**
+     * `vectors` tips, `[[x, y], ...]` in data coordinates: each is an arrow from `origin` to it.
+     * @since 1.20
+     */
+    vectors?: number[][];
+    /**
+     * `marker` point in data coordinates.
+     * @since 1.20
+     */
+    at?: number[];
+    /**
+     * `marker` label, set beside the point in the app's `UI_SMALL`.
+     * @since 1.20
+     */
+    label?: string;
+    /**
+     * The line's or arrow's tone. Defaults to `ink`, or `accent` for a `marker`.
+     * @since 1.20
+     */
+    stroke?: VizTone;
+    /**
+     * The `area` fill's tone. Defaults to `grid`.
+     * @since 1.20
+     */
+    fill?: VizTone;
+    /**
+     * The stroke's width in points. Defaults to 1.5 for a line and 1.25 for an arrow.
+     * @since 1.20
+     */
+    width?: number;
+    /**
+     * Stroke dash `[dash, gap]` in points; a solid stroke without it.
+     * @since 1.20
+     */
+    dash?: number[];
+    /**
+     * `points`: draws a dot at each one. 2 points or more draws a polyline through them.
+     * @since 1.20
+     */
+    dots?: boolean;
+}
+
+/** `ui.plot` props: a quiet textbook figure — axes, a faint grid and data — not a dashboard. */
+interface UiPlotProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /** The accessible name. */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /**
+     * The x range, `[min, max]`, or `"auto"` for the data's. Defaults to `"auto"`.
+     * @since 1.20
+     */
+    x?: "auto" | number[];
+    /**
+     * The y range, `[min, max]`, or `"auto"` for the data's. Defaults to `"auto"`.
+     * @since 1.20
+     */
+    y?: "auto" | number[];
+    /**
+     * Draws the faint grid at each tick. On without it.
+     * @since 1.20
+     */
+    grid?: boolean;
+    /**
+     * The x axis's name, set at its end.
+     * @since 1.20
+     */
+    xLabel?: string;
+    /**
+     * The y axis's name, set above it.
+     * @since 1.20
+     */
+    yLabel?: string;
+    /**
+     * How many ticks each axis labels, 2 to 9. Defaults to 5.
+     * @since 1.20
+     */
+    ticks?: number;
+    /**
+     * Width over height of the figure. Defaults to 2.2.
+     * @since 1.20
+     */
+    aspect?: number;
+    /**
+     * The data, painted in order: areas under the lines they belong to.
+     * @since 1.20
+     */
+    series: UiPlotSeries[];
+}
+
+/** `ui.slider` props: the app's track with its round thumb, keyboard steppable, with a numeric readout in tabular figures. */
+interface UiSliderProps {
+    /** Identity among siblings across renders, and the anchor key for popovers and menus. */
+    key?: string;
+    /** Width. */
+    w?: UiSize;
+    /** Height. */
+    h?: UiSize;
+    /** Minimum width. */
+    minW?: number;
+    /** Minimum height. */
+    minH?: number;
+    /** Maximum width. */
+    maxW?: number;
+    /** Maximum height. */
+    maxH?: number;
+    /** Share of a stack's free space. */
+    grow?: number;
+    /** May shrink below its content size. */
+    shrink?: boolean;
+    /** Padding on every side. */
+    pad?: number;
+    /** Left and right padding. */
+    px?: number;
+    /** Top and bottom padding. */
+    py?: number;
+    /** Top padding. */
+    pt?: number;
+    /** Right padding. */
+    pr?: number;
+    /** Bottom padding. */
+    pb?: number;
+    /** Left padding. */
+    pl?: number;
+    /** Margin on every side. */
+    m?: number;
+    /** Left and right margin. */
+    mx?: number;
+    /** Top and bottom margin. */
+    my?: number;
+    /** Top margin. */
+    mt?: number;
+    /** Right margin. */
+    mr?: number;
+    /** Bottom margin. */
+    mb?: number;
+    /** Left margin. */
+    ml?: number;
+    /** Takes the node out of flow, at these offsets from its parent's edges. */
+    pin?: UiPin;
+    /** 0 to 1. */
+    opacity?: number;
+    /** The accessibility role. */
+    role?: Role;
+    /**
+     * Its label, before the track, and its accessible name.
+     * @since 1.20
+     */
+    label?: string;
+    /** A tooltip. */
+    help?: string;
+    /** Where the tooltip shows. Defaults to below. */
+    helpSide?: Side;
+    /**
+     * Keeps the tooltip showing while true, whatever the pointer does, as Desktop's `Tooltip forceOpen`: a Copy button's "Copied" for a moment after the press.
+     * @since 1.7
+     */
+    helpOpen?: boolean;
+    /** Which way the subtree reads, as HTML's `dir` does: `ltr` or `rtl` keeps a figure or a path in that order inside a window running the other way, `auto` takes a text's first strong direction (a name). On `ui.field` it is the value's direction, as on an `input`: `auto` starts an Arabic name at the right, `ltr` keeps an address or a host left to right. Defaults to the window's. */
+    dir?: "ltr" | "rtl" | "auto";
+    /**
+     * The pointer's shape over the node and over what is inside it that sets none, by its CSS `cursor` name. Desktop shows the arrow on controls; set this only where its style sheet names another cursor, as the browser's address field does (`text`).
+     * @since 1.10
+     */
+    cursor?: "default" | "pointer" | "text" | "grab" | "grabbing" | "not-allowed" | "move" | "col-resize" | "row-resize" | "ew-resize" | "ns-resize" | "nwse-resize" | "nesw-resize" | "crosshair" | "cell" | "zoom-in" | "zoom-out";
+    /**
+     * The value now, clamped to `min`..`max` and snapped to `step`.
+     * @since 1.20
+     */
+    value: number;
+    /**
+     * The bottom of the range. Defaults to 0.
+     * @since 1.20
+     */
+    min?: number;
+    /**
+     * The top of the range. Defaults to 1.
+     * @since 1.20
+     */
+    max?: number;
+    /**
+     * The increment the arrow keys, the drag and the readout use. Defaults to `(max - min) / 100`.
+     * @since 1.20
+     */
+    step?: number;
+    /**
+     * The readout's format: `{v}` where the number goes, or a printf-style `%.1f`. Defaults to as many decimals as `step` needs, and thousands separators.
+     * @since 1.20
+     */
+    format?: string;
+    /**
+     * Runs with the new value in `event.value`, while dragging and on every key.
+     * @since 1.20
+     */
+    onChange?: UiHandler;
+}
+
 // Services ----------------------------------------------------------------------------------------
 
 /** The sessions the app holds. Both halves: `ctx.GetService("Sessions")`. */
@@ -11546,6 +12012,21 @@ interface UiLibrary {
      * @since 1.19
      */
     perfChart(props: UiPerfChartProps): UiNode;
+    /**
+     * A figure of lines, arrows, paths and labels in its own coordinate box, drawn on the app's vector renderer and repainted on resize. Native: the host renders it.
+     * @since 1.20
+     */
+    canvas(props: UiCanvasProps): UiNode;
+    /**
+     * A quiet textbook figure: axes with a faint grid, a `UI_SMALL` tick and axis text, and `fn`, `points`, `vectors`, `area` and `marker` series. Native: the host renders it.
+     * @since 1.20
+     */
+    plot(props: UiPlotProps): UiNode;
+    /**
+     * The app's slider: a 2 pt track with its accent fill and 16 pt thumb, steppable with the arrow keys, Home and End, and a numeric readout in tabular figures. Native: the host renders it.
+     * @since 1.20
+     */
+    slider(props: UiSliderProps): UiNode;
     /** A literal color from `#RRGGBB` or `#RRGGBBAA`. Prefer a semantic token, which follows the theme. */
     hex(color: string): HexColor;
     /** A node for each item, as children to pass on: `build(item, index)`, memoized per item as `view.Memo` is, by its key and version. A render builds again only the items whose version changed. `key` and `version` are field names (`"id"`) or functions of the item. An item's key becomes its node's key, so keep keys unique in the render. Put everything the row draws with, the theme among it, in its version. */
@@ -11730,6 +12211,9 @@ declare namespace JSX {
         genUi: UiGenUiProps;
         embed: UiEmbedProps;
         perfChart: UiPerfChartProps;
+        canvas: UiCanvasProps;
+        plot: UiPlotProps;
+        slider: UiSliderProps;
     }
 }
 
@@ -11814,6 +12298,11 @@ declare module "@opencode/ui" {
         type ProgressCircleProps = UiProgressCircleProps;
         type EmbedProps = UiEmbedProps;
         type PerfChartProps = UiPerfChartProps;
+        type CanvasShape = UiCanvasShape;
+        type CanvasProps = UiCanvasProps;
+        type PlotSeries = UiPlotSeries;
+        type PlotProps = UiPlotProps;
+        type SliderProps = UiSliderProps;
         type Align = UiAlign;
         type Justify = UiJustify;
         type Direction = UiDirection;
@@ -11888,6 +12377,11 @@ declare module "@rune/ui" {
         type ProgressCircleProps = UiProgressCircleProps;
         type EmbedProps = UiEmbedProps;
         type PerfChartProps = UiPerfChartProps;
+        type CanvasShape = UiCanvasShape;
+        type CanvasProps = UiCanvasProps;
+        type PlotSeries = UiPlotSeries;
+        type PlotProps = UiPlotProps;
+        type SliderProps = UiSliderProps;
         type Align = UiAlign;
         type Justify = UiJustify;
         type Direction = UiDirection;

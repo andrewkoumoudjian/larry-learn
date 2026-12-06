@@ -1,6 +1,7 @@
 //! `App`-independent contract `ui.*` host node builders over `opencode-ui` and `rune-kit`:
 //! `frame`, `divider`, `icon`, `loader`, `metric`, `keybind`, `button`, `iconButton`, `radio`, `checkbox`,
-//! `badge`, `serverIndicator`, `dialogHeader`, `progressCircle`, and `segmented`.
+//! `badge`, `serverIndicator`, `dialogHeader`, `progressCircle`, `segmented`, and the figure
+//! primitives `canvas`, `plot` and `slider` (`crate::viz`).
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -66,6 +67,9 @@ pub fn base_nodes<S: 'static>(
         node("serverIndicator", server_indicator),
         node("progressCircle", progress_circle),
         node("segmented", segmented),
+        node("canvas", crate::viz::canvas),
+        node("plot", crate::viz::plot),
+        node("slider", crate::viz::slider::<S>),
     ]
 }
 

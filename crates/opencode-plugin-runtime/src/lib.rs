@@ -37,6 +37,7 @@ pub mod tasks;
 pub mod theme;
 pub mod ui_nodes;
 pub mod video;
+pub mod viz;
 pub mod watcher;
 pub mod websocket;
 

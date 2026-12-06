@@ -114,6 +114,12 @@ string_enum! {
         Embed = "embed",
         /// A GPU vector performance chart painted directly from the current window's published snapshot without JS RGBA buffers or image atlas uploads.
         PerfChart = "perfChart",
+        /// A figure of lines, arrows, paths and labels in its own coordinate box, drawn on the app's vector renderer and repainted on resize.
+        Canvas = "canvas",
+        /// A quiet textbook figure: axes with a faint grid, a `UI_SMALL` tick and axis text, and `fn`, `points`, `vectors`, `area` and `marker` series.
+        Plot = "plot",
+        /// The app's slider: a 2 pt track with its accent fill and 16 pt thumb, steppable with the arrow keys, Home and End, and a numeric readout in tabular figures.
+        Slider = "slider",
     }
 }
 
@@ -137,7 +143,7 @@ impl NodeKind {
             Self::Box | Self::Row | Self::Col | Self::Frame | Self::Spacer | Self::Divider | Self::Listbox | Self::Option | Self::SplitPane => NodeCategory::Layout,
             Self::Text | Self::Rich | Self::Icon | Self::Image | Self::Video | Self::Surface | Self::Metric | Self::Shimmer | Self::Keybind | Self::ProgressCircle => NodeCategory::Content,
             Self::Button | Self::IconButton | Self::Switch | Self::Checkbox | Self::Radio | Self::Field | Self::Select | Self::Segmented | Self::Loader | Self::ServerIndicator | Self::Pill | Self::Badge | Self::SettingsRow | Self::SettingsList | Self::FlyoutRow | Self::DialogHeader | Self::Tooltip | Self::DragItem | Self::DropZone => NodeCategory::Control,
-            Self::Code | Self::Markdown | Self::VirtualList | Self::TerminalSurface | Self::TerminalTabLabel | Self::BrowserSurface | Self::CodeView | Self::DiffView | Self::FileTree | Self::PanelSidebar | Self::OpenInButton | Self::OfficePages | Self::OfficeSheet | Self::GenUi | Self::Embed | Self::PerfChart => NodeCategory::Native,
+            Self::Code | Self::Markdown | Self::VirtualList | Self::TerminalSurface | Self::TerminalTabLabel | Self::BrowserSurface | Self::CodeView | Self::DiffView | Self::FileTree | Self::PanelSidebar | Self::OpenInButton | Self::OfficePages | Self::OfficeSheet | Self::GenUi | Self::Embed | Self::PerfChart | Self::Canvas | Self::Plot | Self::Slider => NodeCategory::Native,
         }
     }
 
@@ -199,6 +205,9 @@ impl NodeKind {
             Self::GenUi => &UI_GEN_UI_PROPS,
             Self::Embed => &UI_EMBED_PROPS,
             Self::PerfChart => &UI_PERF_CHART_PROPS,
+            Self::Canvas => &UI_CANVAS_PROPS,
+            Self::Plot => &UI_PLOT_PROPS,
+            Self::Slider => &UI_SLIDER_PROPS,
         }
     }
 }
@@ -289,6 +298,13 @@ pub static UI_BUTTON_PROPS: PropsSpec = PropsSpec::new("UiButtonProps", Some(&UI
     PropSpec::new("menuTrigger", PropType::Bool, false),
     PropSpec::new("autofocus", PropType::Bool, false),
     PropSpec::new("focusReturn", PropType::String, false),
+]);
+
+/// `UiCanvasProps`.
+pub static UI_CANVAS_PROPS: PropsSpec = PropsSpec::new("UiCanvasProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("viewBox", PropType::List("number"), true),
+    PropSpec::new("yUp", PropType::Bool, false),
+    PropSpec::new("shapes", PropType::List("UiCanvasShape"), true),
 ]);
 
 /// `UiCheckboxProps`.
@@ -592,6 +608,18 @@ pub static UI_PILL_PROPS: PropsSpec = PropsSpec::new("UiPillProps", Some(&UI_LAY
     PropSpec::new("onPress", PropType::Handler, false),
 ]);
 
+/// `UiPlotProps`.
+pub static UI_PLOT_PROPS: PropsSpec = PropsSpec::new("UiPlotProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("x", PropType::Any, false),
+    PropSpec::new("y", PropType::Any, false),
+    PropSpec::new("grid", PropType::Bool, false),
+    PropSpec::new("xLabel", PropType::String, false),
+    PropSpec::new("yLabel", PropType::String, false),
+    PropSpec::new("ticks", PropType::Number, false),
+    PropSpec::new("aspect", PropType::Number, false),
+    PropSpec::new("series", PropType::List("UiPlotSeries"), true),
+]);
+
 /// `UiProgressCircleProps`.
 pub static UI_PROGRESS_CIRCLE_PROPS: PropsSpec = PropsSpec::new("UiProgressCircleProps", Some(&UI_LAYOUT_PROPS), &[
     PropSpec::new("percentage", PropType::Number, true),
@@ -648,6 +676,17 @@ pub static UI_SETTINGS_ROW_PROPS: PropsSpec = PropsSpec::new("UiSettingsRowProps
     PropSpec::new("id", PropType::String, true),
     PropSpec::new("title", PropType::String, true),
     PropSpec::new("description", PropType::String, false),
+]);
+
+/// `UiSliderProps`.
+pub static UI_SLIDER_PROPS: PropsSpec = PropsSpec::new("UiSliderProps", Some(&UI_LAYOUT_PROPS), &[
+    PropSpec::new("value", PropType::Number, true),
+    PropSpec::new("min", PropType::Number, false),
+    PropSpec::new("max", PropType::Number, false),
+    PropSpec::new("step", PropType::Number, false),
+    PropSpec::new("label", PropType::String, false),
+    PropSpec::new("format", PropType::String, false),
+    PropSpec::new("onChange", PropType::Handler, false),
 ]);
 
 /// `UiSpacerProps`.

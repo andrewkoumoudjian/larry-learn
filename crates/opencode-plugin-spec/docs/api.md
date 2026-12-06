@@ -1,4 +1,4 @@
-# OpenCode plugin API reference (contract 1.19)
+# OpenCode plugin API reference (contract 1.20)
 
 > Generated from crates/opencode-plugin-spec/contract.json by `cargo run -p opencode-plugin-spec -- --write`. Do not edit. For a walkthrough, read [Writing a plugin](writing-a-plugin.md).
 
@@ -6,7 +6,7 @@ Contents: [Versioning](#versioning) · [Modules and globals](#modules-and-global
 
 ## Versioning
 
-Contract versions are `MAJOR.MINOR`. This is contract `1.19`.
+Contract versions are `MAJOR.MINOR`. This is contract `1.20`.
 
 - A plugin names the contract it targets in plugin.toml: `contract = "1.0"`.
 - Minor versions (1.1, 1.2, …) only add: new optional properties on `ui.*` nodes and specs, new semantic tokens (each with a 1.0 fallback token), new services, methods, signals, contribution kinds and enum values. A plugin that targets 1.0 runs unchanged on every 1.x host.
@@ -812,6 +812,9 @@ OS-backed encrypted secret storage (macOS Keychain, Windows Credential Manager, 
 | `ui.genUi(props: UiGenUiProps) => UiNode` | native | [`UiGenUiProps`](#uigenuiprops) | An interactive UI outline, from a ```` ```ui ```` code block. |
 | `ui.embed(props: UiEmbedProps) => UiNode` | native | [`UiEmbedProps`](#uiembedprops) | An isolated embedded web surface created by `Embeds.CreateAsync`, usable in panels, dialogs, slots and auxiliary windows. Since 1.14. |
 | `ui.perfChart(props: UiPerfChartProps) => UiNode` | native | [`UiPerfChartProps`](#uiperfchartprops) | A GPU vector performance chart painted directly from the current window's published snapshot without JS RGBA buffers or image atlas uploads. Since 1.19. |
+| `ui.canvas(props: UiCanvasProps) => UiNode` | native | [`UiCanvasProps`](#uicanvasprops) | A figure of lines, arrows, paths and labels in its own coordinate box, drawn on the app's vector renderer and repainted on resize. Since 1.20. |
+| `ui.plot(props: UiPlotProps) => UiNode` | native | [`UiPlotProps`](#uiplotprops) | A quiet textbook figure: axes with a faint grid, a `UI_SMALL` tick and axis text, and `fn`, `points`, `vectors`, `area` and `marker` series. Since 1.20. |
+| `ui.slider(props: UiSliderProps) => UiNode` | native | [`UiSliderProps`](#uisliderprops) | The app's slider: a 2 pt track with its accent fill and 16 pt thumb, steppable with the arrow keys, Home and End, and a numeric readout in tabular figures. Since 1.20. |
 
 ### Native nodes
 
@@ -835,6 +838,9 @@ Heavy engines stay native in the host. JavaScript plugins compose them as opaque
 | `ui.genUi` | UI outline renderer | Outline parsing, widget primitives and their motion | Which blocks render, through `AddCodeBlock` |
 | `ui.embed` | Embedded browser engine | Out-of-process isolated private web surface, GPU texture sharing, URL policy enforcement and input forwarding | Panel, dialog, slot or floating window composition and embed lifecycle orchestration |
 | `ui.perfChart` | Rune vector shape renderer | Frame/alloc/tape bars, analytic vertical gradients, p99.5 polylines, stage donut annulus triangles and process memory area sparklines | Layout, axis text labels, stage legend rows, controls and memo revision keys |
+| `ui.canvas` | Rune vector shape renderer | Strokes with round caps and dash phases, arrow heads, fills, SVG `M L C Q Z` paths, circles, rects and absolutely placed `UI_SMALL` labels | The view box and the shapes, in tone words |
+| `ui.plot` | Rune vector shape renderer and the app's `UI_SMALL` text | Axes, grid, ticks, adaptive `fn` sampling (at most 512 samples), polylines, arrow heads, areas filled to zero, markers, tick and axis labels | The ranges, the series, the function the host samples, and the tones |
+| `ui.slider` | Rune layout and the app's control styling | Track, accent progress fill, thumb with its ring and dot, focus ring, drag and key handling, readout | The value, the range, the label and the format |
 
 ## Semantic tokens
 
@@ -1797,6 +1803,20 @@ Which native GPU vector chart `ui.perfChart` renders from the window's live perf
 | `"stageRing"` | Hollow stage attribution donut ring with 1.5° radial kerf cuts. Since 1.19. |
 | `"memorySpark"` | Process memory area sparkline with dashed peak line, rest-reclaim tick, dashed heap live line and endpoint dot. Since 1.19. |
 | `"memorySparkMini"` | Compact process memory area sparkline for the vertical tape strip. Since 1.19. |
+
+### VizTone
+
+A figure's ink, by meaning: `ui.canvas` and `ui.plot` take these words only, never a literal color, so a figure follows the theme.
+
+| Value | Meaning |
+|---|---|
+| `"ink"` | The strong text color: the figure's main line or label. Since 1.20. |
+| `"weak"` | The weak text color: a secondary line, a tick, a caption. Since 1.20. |
+| `"accent"` | The accent: the one thing that changes, or the thing to look at now. Since 1.20. |
+| `"success"` | `state-fg-success`. Since 1.20. |
+| `"warning"` | `state-fg-warning`. Since 1.20. |
+| `"danger"` | `state-fg-danger`. Since 1.20. |
+| `"grid"` | The quiet grid hairline, under the data. Since 1.20. |
 
 ## Types
 
@@ -5331,6 +5351,94 @@ Also takes every field of [`UiLayoutProps`](#uilayoutprops).
 | `ceilMs` | `number \| undefined` | Optional Y-axis ceiling in milliseconds for frame charts; defaults to the host's auto-expanded ceiling matching `PerfWindowSummary.ceilMs`. Since 1.19. |
 | `strokeWidth` | `number \| undefined` | Optional donut stroke width in points for `stageRing`. Defaults to 6.5. Since 1.19. |
 | `culpritKey` | `string \| undefined` | Optional verified breach culprit stage-group key highlighted in vermilion on `stageRing`. Since 1.19. |
+
+### UiCanvasShape
+
+One shape of `ui.canvas`. `kind` picks the geometry, and the fields that geometry takes; the rest are ignored. Colors are tone words only.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `"line" \| "arrow" \| "polyline" \| "path" \| "circle" \| "rect" \| "label"` | Which shape. Since 1.20. |
+| `from` | `number[] \| undefined` | `line` and `arrow` start, `[x, y]` in the view box's coordinates. Since 1.20. |
+| `to` | `number[] \| undefined` | `line` and `arrow` end. Since 1.20. |
+| `points` | `number[][] \| undefined` | `polyline` vertices, in order. Since 1.20. |
+| `d` | `string \| undefined` | `path` data: the SVG subset `M`, `L`, `C`, `Q` and `Z`, absolute or relative. Since 1.20. |
+| `at` | `number[] \| undefined` | `circle`'s centre, `rect`'s corner and `label`'s point, in the view box's coordinates. Since 1.20. |
+| `r` | `number \| undefined` | `circle` radius. Since 1.20. |
+| `size` | `number[] \| undefined` | `rect` `[width, height]`, growing right and, with `yUp`, up from `at`. Since 1.20. |
+| `text` | `string \| undefined` | `label` text, set in the app's `UI_SMALL`. Since 1.20. |
+| `anchor` | `"start" \| "middle" \| "end" \| undefined` | `label` alignment across `at`'s x. Defaults to `start`. Since 1.20. |
+| `align` | `"top" \| "middle" \| "bottom" \| undefined` | `label` alignment down `at`'s y. Defaults to `middle`. Since 1.20. |
+| `stroke` | `VizTone \| undefined` | The stroke's tone, and a `label`'s ink. Defaults to `ink`. Since 1.20. |
+| `fill` | `VizTone \| undefined` | The fill's tone; the shape is hollow without it. Since 1.20. |
+| `width` | `number \| undefined` | The stroke's width in points. Defaults to 1.25. Since 1.20. |
+| `dash` | `number[] \| undefined` | Stroke dash `[dash, gap]` in points; a solid stroke without it. Since 1.20. |
+| `closed` | `boolean \| undefined` | `polyline` joins its last vertex back to its first. Since 1.20. |
+
+### UiCanvasProps
+
+`ui.canvas` props: a fixed-aspect vector figure in its own coordinate box, on the app's vector renderer.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `viewBox` | `number[]` | The coordinate box, `[x0, y0, x1, y1]`. Its aspect is the figure's; the coordinates stretch to the box the figure is laid out in. Since 1.20. |
+| `yUp` | `boolean \| undefined` | Counts y upwards, so `y1` is the top instead of the bottom. Since 1.20. |
+| `shapes` | `UiCanvasShape[]` | The shapes, painted in order, over the figure's fill. Since 1.20. |
+
+### UiPlotSeries
+
+One series of `ui.plot`. `kind` picks the geometry, and the fields that geometry takes.
+
+| Field | Type | Description |
+|---|---|---|
+| `kind` | `"fn" \| "points" \| "vectors" \| "area" \| "marker"` | Which series. Since 1.20. |
+| `fn` | `((x: number) => number) \| undefined` | `fn` and `area` data: the function the host samples across the plot's x range, adaptively, at most 512 times per render. Since 1.20. |
+| `x` | `number[] \| undefined` | `fn` and `area`: the domain the host samples `fn` over, `[x0, x1]` in data coordinates. Defaults to the plot's `x`, which a `fn` series needs as a range rather than `"auto"`. Since 1.20. |
+| `points` | `number[][] \| undefined` | `points`, and `area` without `fn`: `[[x, y], ...]` in the plot's data coordinates. Since 1.20. |
+| `origin` | `number[] \| undefined` | `vectors` tail in data coordinates. Defaults to the x range's 0 and the y range's 0. Since 1.20. |
+| `vectors` | `number[][] \| undefined` | `vectors` tips, `[[x, y], ...]` in data coordinates: each is an arrow from `origin` to it. Since 1.20. |
+| `at` | `number[] \| undefined` | `marker` point in data coordinates. Since 1.20. |
+| `label` | `string \| undefined` | `marker` label, set beside the point in the app's `UI_SMALL`. Since 1.20. |
+| `stroke` | `VizTone \| undefined` | The line's or arrow's tone. Defaults to `ink`, or `accent` for a `marker`. Since 1.20. |
+| `fill` | `VizTone \| undefined` | The `area` fill's tone. Defaults to `grid`. Since 1.20. |
+| `width` | `number \| undefined` | The stroke's width in points. Defaults to 1.5 for a line and 1.25 for an arrow. Since 1.20. |
+| `dash` | `number[] \| undefined` | Stroke dash `[dash, gap]` in points; a solid stroke without it. Since 1.20. |
+| `dots` | `boolean \| undefined` | `points`: draws a dot at each one. 2 points or more draws a polyline through them. Since 1.20. |
+
+### UiPlotProps
+
+`ui.plot` props: a quiet textbook figure — axes, a faint grid and data — not a dashboard.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `x` | `"auto" \| number[] \| undefined` | The x range, `[min, max]`, or `"auto"` for the data's. Defaults to `"auto"`. Since 1.20. |
+| `y` | `"auto" \| number[] \| undefined` | The y range, `[min, max]`, or `"auto"` for the data's. Defaults to `"auto"`. Since 1.20. |
+| `grid` | `boolean \| undefined` | Draws the faint grid at each tick. On without it. Since 1.20. |
+| `xLabel` | `string \| undefined` | The x axis's name, set at its end. Since 1.20. |
+| `yLabel` | `string \| undefined` | The y axis's name, set above it. Since 1.20. |
+| `ticks` | `number \| undefined` | How many ticks each axis labels, 2 to 9. Defaults to 5. Since 1.20. |
+| `aspect` | `number \| undefined` | Width over height of the figure. Defaults to 2.2. Since 1.20. |
+| `series` | `UiPlotSeries[]` | The data, painted in order: areas under the lines they belong to. Since 1.20. |
+
+### UiSliderProps
+
+`ui.slider` props: the app's track with its round thumb, keyboard steppable, with a numeric readout in tabular figures.
+
+Also takes every field of [`UiLayoutProps`](#uilayoutprops).
+
+| Field | Type | Description |
+|---|---|---|
+| `value` | `number` | The value now, clamped to `min`..`max` and snapped to `step`. Since 1.20. |
+| `min` | `number \| undefined` | The bottom of the range. Defaults to 0. Since 1.20. |
+| `max` | `number \| undefined` | The top of the range. Defaults to 1. Since 1.20. |
+| `step` | `number \| undefined` | The increment the arrow keys, the drag and the readout use. Defaults to `(max - min) / 100`. Since 1.20. |
+| `label` | `string \| undefined` | Its label, before the track, and its accessible name. Since 1.20. |
+| `format` | `string \| undefined` | The readout's format: `{v}` where the number goes, or a printf-style `%.1f`. Defaults to as many decimals as `step` needs, and thousands separators. Since 1.20. |
+| `onChange` | `UiHandler \| undefined` | Runs with the new value in `event.value`, while dragging and on every key. Since 1.20. |
 
 ## plugin.toml
 
