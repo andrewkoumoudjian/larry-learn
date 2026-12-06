@@ -4,5 +4,25 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+description = "Larry Learn's in-app MCP server: the learn_* tools, a blocking learn_ask, and the ACP MCP descriptors for both transports"
 
 [dependencies]
+axum = "0.8"
+http = "1"
+# The §3 library on disk (worker D): subskills, plans, evidence rules, lessons, problems, graph.
+larry-library = { path = "../larry-library" }
+# The official MCP Rust SDK (github.com/modelcontextprotocol/rust-sdk), pinned to the version verified
+# against this toolchain: the streamable-HTTP server transport (loopback, bearer-checked in axum) and
+# the stdio transport. `macros` stays off: the learn_* tools are dispatched by name through
+# ServerHandler, one table, so a tool's schema and its handler live together and nothing is generated.
+rmcp = { version = "3.12.1", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+schemars = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json.workspace = true
+tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time"] }
+tokio-util = "0.7"
+# The stdio server's ask bridge: learn_ask in a child process asks the app's dock over loopback.
+ureq = { workspace = true }
+
+[lints]
+workspace = true
