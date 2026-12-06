@@ -70,6 +70,14 @@ env:
   # profile's fat LTO does not fit a 4-core GitHub runner's disk beside the rest of the build).
   LINUX_PROFILE: release-quick
 
+  # macOS and Windows build `--release` (fat LTO, one codegen unit): one core links the whole
+  # app, which made Apple silicon an 80-minute job on a 3-core runner, and the profile-guided
+  # optimisation profile it was paying for is stale (the build's own annotation: it keeps about a
+  # quarter of its speed-up). Thin LTO over 16 units is the dev channel's `release-thin`, a few
+  # percent slower at run time and a fraction of the build.
+  CARGO_PROFILE_RELEASE_LTO: thin
+  CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+
   # A published release has these; the rest are extra (Intel macOS, the rpm, the Windows setup and
   # updater archive) and only warn when a run does not produce them.
   REQUIRED_ARTIFACTS: "-linux-x64.tar.gz -linux-x64.AppImage -linux-x64.deb -macos-arm64.dmg -windows-x64.zip"
