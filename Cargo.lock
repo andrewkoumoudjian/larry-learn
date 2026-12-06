@@ -3314,11 +3314,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "larry-library-snapshot"
+version = "0.1.0"
+dependencies = [
+ "rs-fsrs",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "larry-mcp"
 version = "0.1.0"
 dependencies = [
  "axum",
  "http",
+ "larry-codemode",
  "larry-library",
  "rmcp",
  "schemars 1.2.3",
@@ -4688,7 +4699,7 @@ dependencies = [
 name = "opencode-feature-larry-library"
 version = "0.0.1"
 dependencies = [
- "larry-library",
+ "larry-library-snapshot",
  "opencode-ui",
  "rune",
  "rune-kit",

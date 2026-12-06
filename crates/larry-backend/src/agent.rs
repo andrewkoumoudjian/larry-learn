@@ -1,1 +1,491 @@
-//! WP-B: see lib.rs.
+//! The ACP backend: one agent connection behind `opencode_kit::client::Backend`.
+//!
+//! Three threads, all started here and all channel-fed, so the Rune UI only ever sees channels and
+//! plain values (`docs/larry/BACKEND_SEAM.md` §3.2, §4 "WP-B"):
+//!
+//! - the **pump** drains `larry_acp`'s `Receiver<AcpEvent>`, runs each event through
+//!   [`Translator`], appends what it makes to the [`SessionStore`] and fans it out to every
+//!   subscriber as `Incoming::Event { ty, data }` (the same fan-out `client/hub.rs` does for the
+//!   HTTP backend);
+//! - the **write lane** drains the `Sender<Write>` the app got from [`Backend::writes`] and turns
+//!   each write into ACP calls (`write.rs`);
+//! - the **request lane** answers the `Sender<Request>` from [`Backend::requests`] out of the store
+//!   and the router (`read.rs`).
+//!
+//! The connection's phases are [`crate::machine`]'s explicit state machine; this file only runs the
+//! effects it returns.
+
+use std::path::PathBuf;
+use std::sync::atomic::AtomicU64;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+
+use larry_acp::schema::{EnvVariable, McpServer, McpServerStdio};
+use larry_acp::{AcpClient, AcpEvent, ClientInfo, SessionId, providers};
+use opencode_kit::client::{Backend, Incoming, Request, Write};
+use opencode_kit::model::{self, Pending as PendingModel};
+use opencode_kit::wire_error::{WireError, WireKind};
+use rune::Waker;
+use serde_json::Value;
+
+use crate::machine::{self, Event, State};
+use crate::pending::{Ask, Pending};
+use crate::read::{Reader, SessionStore, View};
+use crate::translate::Translator;
+use crate::write::Link;
+
+/// The `larry` MCP server, launched as a subprocess: stdio is the only transport every agent
+/// supports (§7: Vibe's MCP is stdio only), so Larry always offers it that way.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct McpCommand {
+    /// The bridge binary.
+    pub command: PathBuf,
+    /// Its arguments.
+    pub args: Vec<String>,
+    /// Environment variables it needs.
+    pub env: Vec<(String, String)>,
+}
+
+/// What to open: which agent, in which subject directory, over which store.
+#[derive(Clone)]
+pub struct Config {
+    /// The provider's registry id (`opencode`, `vibe`, `gemini`, …), also this backend's identity.
+    pub provider: String,
+    /// The subject directory: `session/new`'s cwd, and the folder every path is confined to.
+    pub directory: PathBuf,
+    /// Where sessions are indexed and transcripts appended (WP-C).
+    pub store: Arc<dyn SessionStore>,
+    /// The `larry` MCP server, when the app serves one.
+    pub mcp: Option<McpCommand>,
+    /// Who the agent thinks it is talking to.
+    pub client: ClientInfo,
+}
+
+/// Everything one connection shares between its three threads.
+#[derive(Clone)]
+pub(crate) struct Lane {
+    pub(crate) provider: String,
+    pub(crate) directory: PathBuf,
+    pub(crate) client: Arc<AcpClient>,
+    pub(crate) translator: Arc<Mutex<Translator>>,
+    pub(crate) pending: Arc<Pending>,
+    pub(crate) view: Arc<View>,
+    pub(crate) store: Arc<dyn SessionStore>,
+    pub(crate) fan: Arc<Mutex<Fan>>,
+    pub(crate) machine: Arc<Mutex<State>>,
+    pub(crate) mcp: Vec<McpServer>,
+    /// The session the agent has open, as the app's id and the agent's (data, not phase).
+    pub(crate) link: Arc<Mutex<Link>>,
+    /// This connection's turn numbers, one per prompt sent.
+    pub(crate) turn: Arc<AtomicU64>,
+}
+
+/// One agent connection.
+pub struct AcpAgent {
+    lane: Lane,
+    reader: Reader,
+    /// The lanes the app was handed. A `Sender` is `Send` but not `Sync`, so they sit behind a
+    /// mutex for [`Backend`]'s `Send + Sync` (the same reason `HttpBackend` keeps its `Wired` one).
+    lanes: Mutex<Lanes>,
+    base: String,
+}
+
+/// The channels the app's own workers read from.
+struct Lanes {
+    requests: Sender<Request>,
+    writes: Sender<Write>,
+}
+
+impl AcpAgent {
+    /// Spawns `config.provider`'s agent in `config.directory` and negotiates its capabilities.
+    ///
+    /// The session itself opens on the app's first write (`session/new` is slow on a cold,
+    /// plugin-heavy agent, and only the app knows which session it is opening).
+    ///
+    /// # Errors
+    ///
+    /// A [`WireError`] when the provider is not installed, the process cannot be spawned, or it
+    /// refuses `initialize`.
+    pub fn open(config: Config) -> Result<AcpAgent, WireError> {
+        let directory = config.directory.clone();
+        let view = Arc::new(View::new(&config.provider, &directory.display().to_string()));
+        let pending = Arc::new(Pending::new());
+        let store = config.store;
+        let fan = Arc::new(Mutex::new(Fan::default()));
+        let translator = Arc::new(Mutex::new(Translator::new(Arc::clone(&view))));
+
+        let spec = providers::detect(&config.provider, None).map_err(other)?.cwd(directory.clone());
+        let (client, events) = AcpClient::spawn(spec, config.client).map_err(other)?;
+        let client = Arc::new(client);
+
+        // The constructor owns the first two phases: it starts the process and negotiates. The
+        // session opens later, on the app's first write (`Effect::OpenSession`).
+        let mut state = State::Idle;
+        drop(machine::step(&mut state, Event::Spawn));
+        drop(machine::step(&mut state, Event::Spawned));
+        match client.initialize() {
+            Ok(outcome) => {
+                if let Some(info) = &outcome.agent_info {
+                    view.set_agent(&info.name, &info.version);
+                }
+                drop(machine::step(&mut state, Event::Initialized));
+            }
+            Err(error) => {
+                let detail = error.to_string();
+                drop(machine::step(&mut state, Event::ProtocolError { detail: detail.clone() }));
+                return Err(other(detail));
+            }
+        }
+
+        let lane = Lane {
+            provider: config.provider.clone(),
+            directory,
+            client: Arc::clone(&client),
+            translator: Arc::clone(&translator),
+            pending: Arc::clone(&pending),
+            view: Arc::clone(&view),
+            store: Arc::clone(&store),
+            fan: Arc::clone(&fan),
+            machine: Arc::new(Mutex::new(state)),
+            mcp: config.mcp.map(stdio_server).into_iter().collect(),
+            link: Arc::new(Mutex::new(Link::default())),
+            turn: Arc::new(AtomicU64::new(0)),
+        };
+        let reader = Reader::new(Arc::clone(&store), Arc::clone(&view), Arc::clone(&pending));
+
+        let (requests, request_rx) = channel();
+        let (writes, write_rx) = channel();
+
+        spawn("acp-pump", Pump { lane: lane.clone() }, move |pump| pump.run(events));
+        spawn("acp-write-lane", lane.clone(), move |lane| lane.write_lane(write_rx));
+        spawn("acp-request-lane", (reader.clone(), Arc::clone(&fan)), move |(reader, fan)| {
+            request_lane(request_rx, reader, fan)
+        });
+
+        Ok(AcpAgent { lane, reader, lanes: Mutex::new(Lanes { requests, writes }), base: format!("acp:{}", config.provider) })
+    }
+
+    /// The connection's phase right now.
+    pub fn state(&self) -> State {
+        self.lane.machine.lock().unwrap_or_else(PoisonError::into_inner).clone()
+    }
+
+    /// Every event, appended to the store as it went (WP-C's side of "store events, fold on read").
+    pub fn store(&self) -> Arc<dyn SessionStore> {
+        Arc::clone(&self.lane.store)
+    }
+
+    /// Stops the agent: the process ends, and no event follows.
+    pub fn shutdown(&self) {
+        {
+            let mut state = self.lane.machine.lock().unwrap_or_else(PoisonError::into_inner);
+            drop(machine::step(&mut state, Event::Shutdown));
+        }
+        self.lane.client.shutdown();
+    }
+}
+
+impl std::fmt::Debug for AcpAgent {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AcpAgent")
+            .field("base", &self.base)
+            .field("state", &self.state().label())
+            .field("provider", &self.lane.provider)
+            .finish_non_exhaustive()
+    }
+}
+
+impl Backend for AcpAgent {
+    fn read(&self, path: &str) -> Result<Value, WireError> {
+        self.reader.read(path)
+    }
+
+    fn write(&self, method: &'static str, path: &str, body: Option<Value>) -> Result<Value, WireError> {
+        self.lane.route(method, path, body)
+    }
+
+    fn requests(&self) -> Sender<Request> {
+        self.lanes.lock().unwrap_or_else(PoisonError::into_inner).requests.clone()
+    }
+
+    fn writes(&self) -> Sender<Write> {
+        self.lanes.lock().unwrap_or_else(PoisonError::into_inner).writes.clone()
+    }
+
+    fn subscribe(&self, wake: Waker) -> Receiver<Incoming> {
+        self.lane.fan().subscribe(wake)
+    }
+
+    fn base(&self) -> &str {
+        &self.base
+    }
+}
+
+impl Lane {
+    /// This connection's subscribers.
+    pub(crate) fn fan(&self) -> MutexGuard<'_, Fan> {
+        self.fan.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The translator, for a caller translating on the write lane.
+    pub(crate) fn translator(&self) -> MutexGuard<'_, Translator> {
+        self.translator.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The connection's phase, for a caller that must know whether a turn may start.
+    pub(crate) fn state(&self) -> MutexGuard<'_, State> {
+        self.machine.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Hands `batch` to the store and to every subscriber, woken once.
+    pub(crate) fn deliver(&self, batch: Vec<Incoming>) {
+        if batch.is_empty() {
+            return;
+        }
+        for message in &batch {
+            if let Incoming::Event { ty, data } = message {
+                let session = data["sessionID"].as_str().unwrap_or_default();
+                self.store.append(session, ty, data);
+            }
+        }
+        self.fan().send(&batch);
+    }
+
+    /// The app's writes, one after another, on their own thread: a write may block on a slow agent
+    /// (`session/new` on a cold opencode), which is exactly why it is not the UI's.
+    fn write_lane(&self, writes: Receiver<Write>) {
+        while let Ok(write) = writes.recv() {
+            self.dispatch(write);
+        }
+    }
+}
+
+/// The subscribers a connection's events go to.
+#[derive(Default)]
+pub(crate) struct Fan {
+    subs: Vec<Sub>,
+}
+
+struct Sub {
+    tx: Sender<Incoming>,
+    wake: Waker,
+}
+
+impl Fan {
+    /// Everything this connection says from now on, with `wake` called once per batch.
+    pub(crate) fn subscribe(&mut self, wake: Waker) -> Receiver<Incoming> {
+        let (tx, rx) = channel();
+        self.subs.push(Sub { tx, wake });
+        rx
+    }
+
+    /// Every message to every subscriber still listening.
+    fn send(&mut self, batch: &[Incoming]) {
+        self.subs.retain(|sub| {
+            let mut sent = false;
+            for message in batch {
+                if sub.tx.send(message.clone()).is_err() {
+                    return false;
+                }
+                sent = true;
+            }
+            if sent {
+                (sub.wake)();
+            }
+            true
+        });
+    }
+}
+
+/// The pump thread: `AcpEvent` in, `Incoming` out, and every event stored on its way past.
+struct Pump {
+    lane: Lane,
+}
+
+impl Pump {
+    fn run(&self, events: Receiver<AcpEvent>) {
+        while let Ok(event) = events.recv() {
+            let mut batch = Vec::new();
+            match event {
+                AcpEvent::SessionUpdate { session_id, update } => {
+                    let translated = self.lane.translator().update(&session_id, &update);
+                    self.batch(translated, &mut batch);
+                }
+                AcpEvent::PermissionRequest { request_id, request } => {
+                    let app = self.lane.translator().app_session(&request.session_id);
+                    match self.lane.pending.request(&app, request_id.clone(), &request) {
+                        Ask::Person(data) => {
+                            self.lane.store.append(&app, "permission.asked", &data);
+                            batch.push(Incoming::Event { ty: "permission.asked".to_owned(), data });
+                        }
+                        Ask::Auto(outcome) => {
+                            // An earlier "always" answers this one (§3.5 keeps it for the process).
+                            drop(self.lane.client.respond_permission(request_id, outcome));
+                        }
+                    }
+                }
+                AcpEvent::PromptFinished { session_id, turn, stop_reason } => {
+                    let app = self.lane.translator().app_session(&session_id);
+                    self.lane.view.set_running(None);
+                    self.lane.pending.forget(&app);
+                    {
+                        let mut state = self.lane.state();
+                        drop(machine::step(&mut state, Event::PromptFinished { session: app, turn, stop: stop_reason }));
+                    }
+                    let translated = self.lane.translator().finished(&session_id, stop_reason);
+                    self.batch(translated, &mut batch);
+                }
+                AcpEvent::ProcessExited { code, stderr_tail } => {
+                    let detail = format!("the agent exited: {}", tail(&stderr_tail));
+                    let effects = {
+                        let mut state = self.lane.state();
+                        machine::step(&mut state, Event::ProcessExited { code, stderr_tail })
+                    };
+                    self.announce(effects, &mut batch);
+                    self.fail_turns(&detail, &mut batch);
+                }
+                AcpEvent::ProtocolError { detail } => {
+                    let effects = {
+                        let mut state = self.lane.state();
+                        machine::step(&mut state, Event::ProtocolError { detail: detail.clone() })
+                    };
+                    self.announce(effects, &mut batch);
+                    self.fail_turns(&detail, &mut batch);
+                }
+            }
+            self.lane.deliver(batch);
+        }
+    }
+
+    fn batch(&self, translated: Vec<(String, Value)>, batch: &mut Vec<Incoming>) {
+        for (ty, data) in translated {
+            batch.push(Incoming::Event { ty, data });
+        }
+    }
+
+    /// The machine's status lines, as the app reads them.
+    fn announce(&self, effects: Vec<machine::Effect>, batch: &mut Vec<Incoming>) {
+        for effect in effects {
+            if let machine::Effect::Announce { note } = effect {
+                batch.push(Incoming::Status(note));
+            }
+        }
+    }
+
+    /// Ends every turn whose agent is gone, so the app stops showing a run that cannot finish.
+    fn fail_turns(&self, detail: &str, batch: &mut Vec<Incoming>) {
+        let sessions: Vec<String> = self.lane.translator().acp_sessions();
+        for acp in sessions {
+            let id = SessionId::new(acp.clone());
+            let translated = self.lane.translator().failed(&id, detail);
+            self.batch(translated, batch);
+        }
+    }
+}
+
+/// The request lane: the app's reads, answered from the store and the router (`read.rs`).
+fn request_lane(requests: Receiver<Request>, reader: Reader, fan: Arc<Mutex<Fan>>) {
+    let send = |message: Incoming| {
+        let mut fan = fan.lock().unwrap_or_else(PoisonError::into_inner);
+        fan.send(std::slice::from_ref(&message));
+    };
+    while let Ok(request) = requests.recv() {
+        match request {
+            Request::Session(id) | Request::Info(id) => send(Incoming::Info(parse_session(&reader, &id))),
+            Request::Lookup(id) => match reader.read(&format!("/api/session/{id}")) {
+                Ok(value) => send(Incoming::Info(model::parse_session(value.get("data").unwrap_or(&value)))),
+                // A miss says so quietly: a session named in a message may not be this backend's.
+                Err(_) => send(Incoming::LookupMissing(id)),
+            },
+            Request::Sessions => match reader.read(&sessions_path(None)) {
+                Ok(value) => send(Incoming::Sessions(model::parse_sessions(&value))),
+                Err(error) => send(Incoming::Failed(error)),
+            },
+            Request::Children(parent) => match reader.read(&sessions_path(Some(&parent))) {
+                Ok(value) => send(Incoming::Children { parent, sessions: model::parse_sessions(&value) }),
+                Err(error) => send(Incoming::Failed(error)),
+            },
+            Request::Pending { session, directory, epoch } => {
+                let permissions = reader.read(&format!("/api/session/{session}/permission")).map(|value| parse_pending(&value, true));
+                let forms = reader.read(&format!("/api/session/{session}/form")).map(|value| parse_pending(&value, false));
+                send(Incoming::Pending { session, directory, epoch, permissions, forms });
+            }
+            Request::Active => match reader.read("/api/session/active") {
+                Ok(value) => send(Incoming::Active(list_of_strings(&value))),
+                Err(error) => send(Incoming::ActiveFailed(error)),
+            },
+            Request::Projects => match reader.read("/api/project") {
+                Ok(value) => send(Incoming::Projects(model::parse_projects(&value))),
+                Err(error) => send(Incoming::Failed(error)),
+            },
+            Request::DefaultDirectory => match reader.read("/api/location") {
+                Ok(value) => send(Incoming::DefaultDirectory(value["data"]["directory"].as_str().unwrap_or_default().to_owned())),
+                Err(error) => send(Incoming::Failed(error)),
+            },
+            Request::Flags { directory, req } => {
+                let outcome = opencode_kit::client::FlagsOutcome::Loaded {
+                    canonical: directory,
+                    flags: std::collections::BTreeMap::new(),
+                };
+                send(Incoming::Flags { directory: None, req, outcome });
+            }
+            Request::Inbox(session) => send(Incoming::Inbox { session, items: Vec::new() }),
+            Request::Worktrees { project, .. } => send(Incoming::Worktrees { project, directories: Vec::new(), managed: Vec::new() }),
+            Request::Branches { directory, search } => send(Incoming::Branches {
+                directory,
+                search,
+                result: Err(WireError::new("GET", "/api/vcs/branch", WireKind::Unsupported)),
+            }),
+        }
+    }
+}
+
+fn parse_session(reader: &Reader, id: &str) -> model::SessionInfo {
+    match reader.read(&format!("/api/session/{id}")) {
+        Ok(value) => model::parse_session(value.get("data").unwrap_or(&value)),
+        Err(_) => model::SessionInfo { id: id.to_owned(), ..Default::default() },
+    }
+}
+
+fn parse_pending(value: &Value, permission: bool) -> Vec<PendingModel> {
+    let rows = value["data"].as_array().cloned().unwrap_or_default();
+    rows.iter()
+        .filter_map(|row| if permission { model::parse_permission(row) } else { model::parse_form(row) })
+        .collect()
+}
+
+fn list_of_strings(value: &Value) -> Vec<String> {
+    value["data"].as_array().into_iter().flatten().filter_map(|row| row.as_str().map(str::to_owned)).collect()
+}
+
+fn sessions_path(parent: Option<&str>) -> String {
+    match parent {
+        Some(parent) => format!("/api/session?parentID={parent}"),
+        None => "/api/session".to_owned(),
+    }
+}
+
+fn stdio_server(mcp: McpCommand) -> McpServer {
+    let env: Vec<EnvVariable> = mcp.env.iter().map(|(name, value)| EnvVariable::new(name.clone(), value.clone())).collect();
+    McpServer::Stdio(McpServerStdio::new("larry", mcp.command.clone()).args(mcp.args).env(env))
+}
+
+fn spawn<S: Send + 'static>(name: &str, shared: S, body: impl FnOnce(S) + Send + 'static) {
+    if let Err(error) = std::thread::Builder::new().name(name.to_owned()).spawn(move || body(shared)) {
+        eprintln!("larry-backend: couldn't spawn {name}: {error}");
+    }
+}
+
+/// A failure with no call of its own, as `WireError` spells one.
+fn other(detail: impl std::fmt::Display) -> WireError {
+    WireError::new("", "", WireKind::Other(detail.to_string()))
+}
+
+fn tail(stderr_tail: &str) -> String {
+    let trimmed = stderr_tail.trim();
+    if trimmed.is_empty() {
+        "no output".to_owned()
+    } else {
+        trimmed.lines().last().unwrap_or(trimmed).to_owned()
+    }
+}

@@ -13,6 +13,7 @@ larry-acp = { path = "../larry-acp" }
 larry-library = { path = "../larry-library" }
 serde = { version = "1", features = ["derive"] }
 serde_json.workspace = true
+rune.workspace = true
 
 [lints]
 workspace = true
