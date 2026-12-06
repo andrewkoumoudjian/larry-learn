@@ -51,14 +51,19 @@ impl Feature<App> for BrowserRpcFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&BROWSER_RPC);
-        builder.add_setup("browser_rpc.waker", |s, w| {
-            s.kernel.slots.get_mut(&BROWSER_RPC).waker = Some(w);
-        });
-        builder
-            .schedule(crate::tick::stage::REACT_PANELS, "browser_rpc.poll", |s, _, tx| {
-                poll(s, tx)
-            })
-            .after("browser.poll");
+        // Larry Learn: the CEF sidecar is not packaged and `plugins/browser` is not embedded
+        // (docs/larry/PRUNE.md §1 row 9, B4), so no session is ever attached. The slot stays: the
+        // plugin host reads it.
+        if !cfg!(feature = "larry") {
+            builder.add_setup("browser_rpc.waker", |s, w| {
+                s.kernel.slots.get_mut(&BROWSER_RPC).waker = Some(w);
+            });
+            builder
+                .schedule(crate::tick::stage::REACT_PANELS, "browser_rpc.poll", |s, _, tx| {
+                    poll(s, tx)
+                })
+                .after("browser.poll");
+        }
     }
 }
 

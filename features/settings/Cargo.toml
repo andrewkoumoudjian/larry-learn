@@ -6,6 +6,11 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[features]
+# Larry Learn: one switch that EXCLUDES the opencode-only surfaces (docs/larry/PRUNE.md §0.3): the
+# Worktrees page leaves the rail and settings search.
+larry = []
+
 [dependencies]
 harness-log = { path = "../../crates/harness-log" }
 opencode-i18n = { path = "../../crates/opencode-i18n" }

@@ -87,6 +87,9 @@ impl Page {
             "models" => Page::Models,
             "extensions" | "plugins" => Page::Extensions,
             "projects" => Page::Projects,
+            // Larry Learn: the rail no longer offers Worktrees (docs/larry/PRUNE.md §1 row 18, B22),
+            // so a saved `?tab=worktrees` opens General instead of a page nothing links to.
+            "workspaces" | "worktrees" if cfg!(feature = "larry") => Page::General,
             "workspaces" | "worktrees" => Page::Worktrees,
             "general" | "preferences" | "" => Page::General,
             "appearance" => Page::Appearance,

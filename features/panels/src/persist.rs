@@ -12,23 +12,42 @@ use crate::tabs::{ClosedSideTab, SessionTabState, SessionTabs, session_tab_pane}
 
 const LEGACY_PERF_KEY: &str = "perf:main";
 
+/// Tab keys of surfaces a Larry build does not embed (docs/larry/PRUNE.md §2.3, B24): `plugins/`
+/// `terminal`, `review` and `browser` carry no manifest there, so a saved tab would draw an empty
+/// side pane with nothing behind it. The keys are dropped on read and never deleted from the file:
+/// an opencode build reads the same `ui.json` again and gets its tabs back.
+const RETIRED: &[&str] = if cfg!(feature = "larry") {
+    &["terminal:main", "review:changes", "browser:main"]
+} else {
+    &[]
+};
+
 /// Removes legacy `perf:main` entries saved when `plugins/perf` lived in session panels so
 /// upgrading users never see a stale tab key or an empty New tab side pane.
 fn scrub_legacy_perf(tab_state: &mut SessionTabState, visibility: &mut Visibility) {
+    scrub_keys(tab_state, visibility, &[LEGACY_PERF_KEY]);
+}
+
+/// Drops `keys` from a saved tab state: the tab row, its pane, its selection, its preview and its
+/// `closed` entry, and the side pane's open state when nothing is left in it.
+fn scrub_keys(tab_state: &mut SessionTabState, visibility: &mut Visibility, keys: &[&str]) {
+    let gone = |k: &str| keys.contains(&k);
     let tabs = &mut tab_state.tabs;
-    let had_perf_in_side = tabs
+    let had_in_side = tabs
         .all
         .iter()
-        .any(|k| k == LEGACY_PERF_KEY && session_tab_pane(tabs, k) != SessionPane::Bottom);
-    tabs.all.retain(|k| k != LEGACY_PERF_KEY);
-    tabs.panes.remove(LEGACY_PERF_KEY);
-    if tabs.active.as_deref() == Some(LEGACY_PERF_KEY) {
+        .any(|k| gone(k) && session_tab_pane(tabs, k) != SessionPane::Bottom);
+    tabs.all.retain(|k| !gone(k));
+    for key in keys {
+        tabs.panes.remove(*key);
+    }
+    if tabs.active.as_deref().is_some_and(gone) {
         tabs.active = tabs.all.first().cloned();
     }
     let stale_panes: Vec<SessionPane> = tabs
         .selected
         .iter()
-        .filter(|(_, k)| k.as_str() == LEGACY_PERF_KEY)
+        .filter(|(_, k)| gone(k.as_str()))
         .map(|(&pane, _)| pane)
         .collect();
     for pane in stale_panes {
@@ -41,10 +60,10 @@ fn scrub_legacy_perf(tab_state: &mut SessionTabState, visibility: &mut Visibilit
             }
         }
     }
-    if tab_state.preview.as_deref() == Some(LEGACY_PERF_KEY) {
+    if tab_state.preview.as_deref().is_some_and(gone) {
         tab_state.preview = None;
     }
-    if had_perf_in_side && !tabs.all.iter().any(|k| session_tab_pane(tabs, k) != SessionPane::Bottom) {
+    if had_in_side && !tabs.all.iter().any(|k| session_tab_pane(tabs, k) != SessionPane::Bottom) {
         *visibility = Visibility::Unseen;
     }
 }
@@ -68,6 +87,7 @@ impl SessionSideState {
         let mut visibility = if v["open"].as_bool().unwrap_or(false) { Visibility::Shown } else { Visibility::Unseen };
         let mut tab_state = SessionTabState::from_json(&v["tabState"]);
         scrub_legacy_perf(&mut tab_state, &mut visibility);
+        scrub_keys(&mut tab_state, &mut visibility, RETIRED);
         Self {
             visibility,
             bottom_open: v["bottomOpen"].as_bool().unwrap_or(true),
@@ -78,8 +98,10 @@ impl SessionSideState {
                 .flatten()
                 .filter_map(ClosedSideTab::from_json)
                 // Scrub legacy `perf:main` entries saved before `plugins/perf` moved to global
-                // window slots, so hidden diagnostics never linger.
-                .filter(|c| c.key != LEGACY_PERF_KEY)
+                // window slots, and the retired keys of a surface this build does not embed
+                // (docs/larry/PRUNE.md §2.3), so hidden diagnostics never linger and a missing
+                // plugin's tab cannot be restored with nothing behind it.
+                .filter(|c| c.key != LEGACY_PERF_KEY && !RETIRED.contains(&c.key.as_str()))
                 .collect(),
             session_width: finite("sessionWidth"),
             split_ratio: finite("splitRatio"),

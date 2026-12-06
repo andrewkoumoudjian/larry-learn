@@ -214,9 +214,8 @@ pub fn view(s: &App, p: &Pal) -> El {
     let multi_server = input.servers.len() > 1;
 
     let home_active = *s.route == Route::Home && !s.settings_open();
-    let auto_active = *s.route == Route::Automations && !s.settings_open();
     let (_, home_glyph) = crate::view::sidebar::pinned_area::home_label(s);
-    let actions = col()
+    let mut actions = col()
         .key("nav-sessions-actions")
         .w_full()
         .gap(3.0)
@@ -230,15 +229,19 @@ pub fn view(s: &App, p: &Pal) -> El {
                 .on_press_tx(|s: &mut App, tx: &mut Tx| {
                     s.toggle_home(tx);
                 }),
-        )
-        .child(
+        );
+    // Larry Learn: no Automations screen, so no row for it (docs/larry/PRUNE.md §1 row 23, B20).
+    if !cfg!(feature = "larry") {
+        let auto_active = *s.route == Route::Automations && !s.settings_open();
+        actions = actions.child(
             action_btn(p, "nav-automations", &crate::automations::CLOCK, t!("automations.title"), auto_active)
                 .on_press_tx(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)),
-        )
-        .child(
-            action_btn(p, "nav-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
-                .on_press_tx(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx)),
         );
+    }
+    let actions = actions.child(
+        action_btn(p, "nav-settings", &ic::SETTINGS_GEAR, t!("sidebar.settings"), s.settings_open())
+            .on_press_tx(|s: &mut App, tx: &mut Tx| s.toggle_settings(tx)),
+    );
 
     let bar = row()
         .key("nav-sessions-bar")

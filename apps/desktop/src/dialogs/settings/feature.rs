@@ -211,25 +211,26 @@ impl Feature<App> for SettingsFeature {
             crate::commands::order::TEXT_RENDERING_CYCLE,
             |s, _| s.set_text_renderer(s.settings.text_renderer.cycle()),
         ));
-        builder.register_overlay(
+        // Larry Learn: the terminal's paste overlay is not registered (docs/larry/PRUNE.md §1 row
+        // 2), so this dialog has no draw order over it.
+        builder.register_overlay(crate::overlays::above(
             OverlayRegistration::<App>::new(ABOUT_NOTICES_OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
                     pages::about::notices_dialog(s, p, cx)
                 })
-                .above(crate::terminal::PASTE_OVERLAY_ID)
                 .with_dismiss(|s, tx| {
                     tx.instant();
                     pages::about::close_notices(s);
                 }),
-        );
+            crate::terminal::PASTE_OVERLAY_ID,
+        ));
         builder.register_overlay(
             OverlayRegistration::<App>::new(WORKTREE_DELETE_OVERLAY_ID)
                 .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
                     pages::worktrees::dialog(s, p, cx)
                 })
-                .above(crate::terminal::PASTE_OVERLAY_ID)
                 .with_dismiss(|s, tx| {
                     let attempt = match &s.kernel.slots.get(&SETTINGS_PAGES).worktrees.delete.phase {
                         pages::worktrees::Phase::ConfirmingOne { attempt, .. }

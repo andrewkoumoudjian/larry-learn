@@ -290,7 +290,12 @@ impl Feature<App> for FreeLimitFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&FREE_LIMIT);
-        builder.schedule(crate::tick::stage::INGEST_HYDRATE, "free_limit.poll", poll);
+        // Larry Learn: an ACP agent brings its own auth, so no free-tier refusal ever arrives
+        // (docs/larry/PRUNE.md §1 row 15, B6). The slot stays: `replaces_composer` reads it from
+        // the composer's view and command paths.
+        if !cfg!(feature = "larry") {
+            builder.schedule(crate::tick::stage::INGEST_HYDRATE, "free_limit.poll", poll);
+        }
     }
 }
 

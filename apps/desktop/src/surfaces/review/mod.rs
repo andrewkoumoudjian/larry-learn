@@ -225,10 +225,22 @@ impl Feature<App> for ReviewFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&REVIEW);
-        builder.add_setup("review.waker", |s, w| s.kernel.slots.get_mut(&REVIEW).set_waker(w));
+        // Larry Learn: `plugins/review` is not embedded and the ACP backend sends no diffs, so the
+        // engine behind the slot never starts (docs/larry/PRUNE.md §1 row 5). The slot stays: 80
+        // reads across 15 files read it, and `StateSlots::get` panics on an unregistered slot.
+        if !cfg!(feature = "larry") {
+            builder.add_setup("review.waker", |s, w| s.kernel.slots.get_mut(&REVIEW).set_waker(w));
+        }
+        // The system stays registered either way: `files.poll` orders itself after it
+        // (`surfaces/files/mod.rs`), and the kernel rejects a schedule naming a missing system.
         // Precaution: `panels.poll` reconciles side tabs before native panel polls run.
         builder
-            .schedule(crate::tick::stage::REACT_PANELS, "review.poll", |s, _, tx| poll(s, tx))
+            .schedule(crate::tick::stage::REACT_PANELS, "review.poll", |s, _, tx| {
+                if cfg!(feature = "larry") {
+                    return false;
+                }
+                poll(s, tx)
+            })
             .after("panels.poll");
     }
 }

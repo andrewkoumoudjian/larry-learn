@@ -541,14 +541,16 @@ impl Feature<App> for ProjectsFeature {
                 .above("overlay.add_menu")
                 .with_dismiss(crate::view::home::browse::close),
         );
-        builder.register_overlay(
+        // Larry Learn: the worktree picker is not registered (docs/larry/PRUNE.md §1 row 7), so
+        // this popover has no draw order over it.
+        builder.register_overlay(crate::overlays::above(
             OverlayRegistration::<App>::new("overlay.home_projects")
                 .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
                     crate::view::home::home_projects_popover(s, p).into_iter().flatten().collect()
-                })
-                .above("overlay.worktree_picker"),
-        );
+                }),
+            "overlay.worktree_picker",
+        ));
         builder.register_escape_layer(EscapeLayer::new(
             "escape.home_menu",
             crate::overlays::escape_band::PAGE_POPOVER,

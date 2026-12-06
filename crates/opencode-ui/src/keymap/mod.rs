@@ -304,11 +304,15 @@ fn table() -> Vec<Binding> {
         // keys: Toggle Full Screen is F11 (electron 44 `menu-item-roles.ts` `togglefullscreen`;
         // `native/menu.ts` builds only on macOS, where the View menu's item has Ctrl+Cmd+F).
         hidden(WindowFullScreen, "window.toggleFullScreen", key!("desktop.menu.toggleFullScreen"), General, on("f11").on(Mac, "none")),
-        row(McpToggle, "mcp.toggle", key!("command.mcp.toggle"), Models, on("mod+semicolon")),
+        // Larry Learn: the MCP dialog is not registered, so Settings does not list this chord and
+        // it binds nothing (`retired`, docs/larry/PRUNE.md §1 row 12, B23).
+        retired(row(McpToggle, "mcp.toggle", key!("command.mcp.toggle"), Models, on("mod+semicolon"))),
         // The new-session page's (`new-session/{workspace/selector,view,commands}.tsx`). Off macOS
         // Ctrl+Alt+B is also the Browser's launcher, which only a session has.
-        row(BranchChoose, "session.branch.choose", key!("command.session.branch.choose"), Session, on("mod+alt+b")),
-        row(LocationSelect, "session.location.select", key!("session.location.worktree"), Session, on("mod+alt+o")),
+        // Larry Learn: no worktree picker to open (docs/larry/PRUNE.md §1 row 7, B18).
+        retired(row(BranchChoose, "session.branch.choose", key!("command.session.branch.choose"), Session, on("mod+alt+b"))),
+        // Larry Learn: no worktree picker to open (docs/larry/PRUNE.md §1 row 7, B18).
+        retired(row(LocationSelect, "session.location.select", key!("session.location.worktree"), Session, on("mod+alt+o"))),
         row(LocationCycle, "session.location.cycle", key!("command.session.location.cycle"), Session, on("mod+alt+l")),
         // The open file's selected lines to the composer (`use-session-commands.tsx:597-606`).
         row(AddSelection, "context.addSelection", key!("command.context.addSelection"), General, on("mod+shift+l")),
@@ -553,4 +557,12 @@ fn control_char(ev: &KeyEvent) -> Option<KeyEvent> {
     let c = chars.next().filter(|c| ('\u{1}'..='\u{1a}').contains(c) && chars.next().is_none())?;
     let letter = char::from(b'a' + (c as u8) - 1);
     ev.mods.ctrl.then(|| KeyEvent { key: Key::Text(letter.to_string()), mods: ev.mods })
+}
+
+/// A row whose command a Larry build does not register (docs/larry/PRUNE.md §1 rows 7, 12,
+/// B18/B23): the row keeps its place in `Bind`'s order — `TABLE` is indexed by `Bind` — but
+/// Settings › Shortcuts does not list it and it binds no chord, so no key opens a surface that is
+/// not there.
+fn retired(row: Binding) -> Binding {
+    if cfg!(feature = "larry") { Binding { keybind: Keybind::new("none"), listed: false, ..row } } else { row }
 }

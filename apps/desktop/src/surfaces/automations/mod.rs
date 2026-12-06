@@ -219,25 +219,30 @@ impl Feature<App> for AutomationsFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&AUTOMATIONS);
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "automations.open",
-                opencode_i18n::key!("automations.title"),
-                crate::commands::order::AUTOMATIONS,
-                toggle,
-            )
-            .section("view"),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(DELETE_OVERLAY_ID)
-                .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    delete_dialog::view(s, p, cx)
-                })
-                .with_dismiss(|s, tx| { cancel_delete(s, tx); }),
-        );
-        builder.schedule(crate::tick::stage::REACT_SHELL, "automations.poll", |s, now, tx| {
-            source::poll(s, now, tx)
-        });
+        // Larry Learn: automations live on the OpenCode server's `/api/experimental` routes, which
+        // an ACP agent has none of (docs/larry/PRUNE.md §1 row 23, B17). The slot and the
+        // `Route::Automations` variant stay so route parsing and `--route` still compile.
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "automations.open",
+                    opencode_i18n::key!("automations.title"),
+                    crate::commands::order::AUTOMATIONS,
+                    toggle,
+                )
+                .section("view"),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(DELETE_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        delete_dialog::view(s, p, cx)
+                    })
+                    .with_dismiss(|s, tx| { cancel_delete(s, tx); }),
+            );
+            builder.schedule(crate::tick::stage::REACT_SHELL, "automations.poll", |s, now, tx| {
+                source::poll(s, now, tx)
+            });
+        }
     }
 }

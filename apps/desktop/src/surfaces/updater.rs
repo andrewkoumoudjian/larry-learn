@@ -371,7 +371,17 @@ impl Feature<App> for UpdaterFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&UPDATER);
+        // The system stays registered either way: `appearance.poll` (`kernel.rs`) and the Office
+        // preview (`surfaces/office.rs`) order themselves after it, and the kernel rejects a
+        // schedule that names a missing system.
         builder.schedule(crate::tick::stage::INGEST_LOCAL, "updater.poll", |s, _, tx| {
+            // Larry Learn: `plugins/updater` is not embedded and the app updates through its
+            // package manager, so nothing polls for an update (docs/larry/PRUNE.md §1 row 16,
+            // B15). The slot stays: `shell/panels.rs` reads it through
+            // `crate::updater::revision_untracked`.
+            if cfg!(feature = "larry") {
+                return false;
+            }
             sync_auto_check_pref();
             sync_install_on_quit_pref();
             if PENDING_DIALOG_INSTALL.swap(false, std::sync::atomic::Ordering::AcqRel) && !opencode_feature_updater::is_suppressed() {
@@ -394,13 +404,15 @@ impl Feature<App> for UpdaterFeature {
             }
             poll(s, tx)
         });
-        builder.schedule(crate::tick::stage::PERSIST_FLUSH, "updater.poll_owed", |s, _, _| {
-            poll_owed(s);
-            false
-        });
-        builder.add_close("updater.closing", |s| {
-            sync_install_on_quit_pref();
-            s.kernel.slots.get_mut(&UPDATER).closing();
-        });
+        if !cfg!(feature = "larry") {
+            builder.schedule(crate::tick::stage::PERSIST_FLUSH, "updater.poll_owed", |s, _, _| {
+                poll_owed(s);
+                false
+            });
+            builder.add_close("updater.closing", |s| {
+                sync_install_on_quit_pref();
+                s.kernel.slots.get_mut(&UPDATER).closing();
+            });
+        }
     }
 }

@@ -59,21 +59,26 @@ impl Feature<App> for BrowserFeature {
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&BROWSER_PROMPTS);
         builder.register_slot(&super::extensions::BROWSER_EXTENSIONS);
-        // Page JS dialogs and HTTP auth challenges isolate keys inside the MODAL band so shell
-        // shortcuts cannot leak behind them (`prompt-keys.ts`).
-        builder.register_overlay(
-            OverlayRegistration::new("browser-page-prompt")
-                .with_key_in(crate::overlays::key_band::MODAL, keys::modal_key),
-        );
-        builder.register_escape_layer(EscapeLayer::new(
-            "browser-page-bar",
-            crate::overlays::escape_band::CHROME,
-            has_dismissible_bar,
-            dismiss_bar,
-        ));
-        builder.add_visibility("browser.visibility", |s, shown, _| {
-            s.on_browser_window_visibility(shown);
-        });
+        // Larry Learn: `plugins/browser` is not embedded and the engine is not packaged
+        // (docs/larry/PRUNE.md §1 row 9, B4), so no page dialog, auth challenge or permission bar
+        // can arrive. The slots stay: the plugin host reads them.
+        if !cfg!(feature = "larry") {
+            // Page JS dialogs and HTTP auth challenges isolate keys inside the MODAL band so shell
+            // shortcuts cannot leak behind them (`prompt-keys.ts`).
+            builder.register_overlay(
+                OverlayRegistration::new("browser-page-prompt")
+                    .with_key_in(crate::overlays::key_band::MODAL, keys::modal_key),
+            );
+            builder.register_escape_layer(EscapeLayer::new(
+                "browser-page-bar",
+                crate::overlays::escape_band::CHROME,
+                has_dismissible_bar,
+                dismiss_bar,
+            ));
+            builder.add_visibility("browser.visibility", |s, shown, _| {
+                s.on_browser_window_visibility(shown);
+            });
+        }
     }
 }
 

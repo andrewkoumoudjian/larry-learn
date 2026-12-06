@@ -298,34 +298,38 @@ impl Feature<App> for WorkspaceToolsFeature {
             .register_slot(&crate::fulltext::FULLTEXT)
             .register_slot(&crate::home_search::HOME_SEARCH)
             .register_slot(&crate::rune_mcp::RUNE_MCP);
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "session.location.select",
-                opencode_i18n::key!("session.location.worktree"),
-                crate::commands::order::SESSION_LOCATION_SELECT,
-                |s, tx| s.open_git_location(false, tx),
-            )
-            .bind_id(Bind::LocationSelect.id())
-            .when(git_draft),
-        );
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "session.branch.choose",
-                opencode_i18n::key!("command.session.branch.choose"),
-                crate::commands::order::SESSION_BRANCH_CHOOSE,
-                |s, tx| s.open_git_location(true, tx),
-            )
-            .bind_id(Bind::BranchChoose.id())
-            .when(git_draft),
-        );
-        builder.register_overlay(
-            opencode_kernel::OverlayRegistration::<App>::new("overlay.worktree_picker")
-                .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    picker(s, p).into_iter().flatten().collect()
-                })
-                .above(crate::view::home::browse::OVERLAY_ID),
-        );
+        // Larry Learn: worktrees are an OpenCode-server feature and Settings › Worktrees is gone
+        // (docs/larry/PRUNE.md §1 row 7, B10/B18). Search and the app's own MCP client stay.
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "session.location.select",
+                    opencode_i18n::key!("session.location.worktree"),
+                    crate::commands::order::SESSION_LOCATION_SELECT,
+                    |s, tx| s.open_git_location(false, tx),
+                )
+                .bind_id(Bind::LocationSelect.id())
+                .when(git_draft),
+            );
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "session.branch.choose",
+                    opencode_i18n::key!("command.session.branch.choose"),
+                    crate::commands::order::SESSION_BRANCH_CHOOSE,
+                    |s, tx| s.open_git_location(true, tx),
+                )
+                .bind_id(Bind::BranchChoose.id())
+                .when(git_draft),
+            );
+            builder.register_overlay(
+                opencode_kernel::OverlayRegistration::<App>::new("overlay.worktree_picker")
+                    .with_render(crate::overlays::layer::SURFACE_POPOVER, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        picker(s, p).into_iter().flatten().collect()
+                    })
+                    .above(crate::view::home::browse::OVERLAY_ID),
+            );
+        }
         builder.add_setup("workspace_tools.home_search_waker", |s, waker| s.kernel.slots.get_mut(&crate::home_search::HOME_SEARCH).set_waker(waker));
         builder.add_setup("workspace_tools.rune_mcp", |s, waker| {
             s.setup_rune_mcp(waker);
@@ -336,11 +340,13 @@ impl Feature<App> for WorkspaceToolsFeature {
             "workspace_tools.home_search",
             |s, _, tx| s.poll_home_search(tx),
         );
-        builder.schedule(
-            crate::tick::stage::DERIVE_COMPOSER,
-            "workspace_tools.branch_picker",
-            |s, now, tx| s.poll_branch_picker(now, tx),
-        );
+        if !cfg!(feature = "larry") {
+            builder.schedule(
+                crate::tick::stage::DERIVE_COMPOSER,
+                "workspace_tools.branch_picker",
+                |s, now, tx| s.poll_branch_picker(now, tx),
+            );
+        }
         // Known: reads `mcp_tools_generation` updated by `plugin_host.poll` (`contrib::sync`).
         builder
             .schedule(

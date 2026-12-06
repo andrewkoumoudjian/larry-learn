@@ -6,6 +6,8 @@
 //! overlay and Escape registration against these declarations (failing loudly on undeclared
 //! bands, duplicate IDs, missing edges, backward edges, or cycles).
 
+use opencode_kernel::OverlayRegistration;
+
 /// Overlay key-dispatch bands in execution order (first band sees keys first).
 ///
 /// Interleaved with non-overlay handlers in [`crate::keys::on_key`]:
@@ -89,4 +91,24 @@ pub(crate) mod escape_band {
 
     /// Every desktop page-Escape band in exact dismissal order.
     pub const ALL: &[EscapeBand] = &[CHROME, SESSION_ACTION, PAGE_POPOVER, FALLBACK];
+}
+
+/// An `above` edge to `id`, dropped in a Larry build where the overlay it names is not registered
+/// (docs/larry/PRUNE.md §1 rows 2, 9, 12). `OverlayDispatcher::resolve` panics on an edge to a
+/// missing overlay, and an overlay that is not there needs no draw order over it.
+pub(crate) fn above<S>(reg: OverlayRegistration<S>, id: &'static str) -> OverlayRegistration<S> {
+    if cfg!(feature = "larry") {
+        reg
+    } else {
+        reg.above(id)
+    }
+}
+
+/// [`above`] for a key order: no `after_key` edge without the overlay it names.
+pub(crate) fn after_key<S>(reg: OverlayRegistration<S>, id: &'static str) -> OverlayRegistration<S> {
+    if cfg!(feature = "larry") {
+        reg
+    } else {
+        reg.after_key(id)
+    }
 }

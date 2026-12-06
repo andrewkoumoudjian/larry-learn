@@ -6,6 +6,11 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[features]
+# Larry Learn: one switch that EXCLUDES the opencode-only surfaces (docs/larry/PRUNE.md §0.3): tab
+# keys of plugins the build does not embed are dropped when `ui.json` is read.
+larry = []
+
 [dependencies]
 opencode-i18n = { path = "../../crates/opencode-i18n" }
 opencode-kernel = { path = "../../crates/opencode-kernel" }

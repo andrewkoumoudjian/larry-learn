@@ -339,54 +339,59 @@ impl Feature<App> for ConnectFeature {
         builder
             .register_slot(&CONNECT)
             .register_slot(&CATALOGS);
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "provider.connect",
-                opencode_i18n::key!("command.provider.connect"),
-                crate::commands::order::PROVIDER_CONNECT,
-                |s, tx| s.open_connect(None, false, tx),
-            )
-            .describe(opencode_i18n::key!("command.provider.connect.description"))
-            .slash("connect")
-            .when(App::has_composer),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    view::layer(s, p, cx)
-                })
-                .above(crate::message_nav::JUMP_OVERLAY_ID)
-                .with_key(|s, ev, tx| key(s, ev, tx))
-                .with_dismiss(|s, tx| close(s, tx)),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(WELCOME_OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    welcome::layer(s, p, cx)
-                })
-                .above(OVERLAY_ID)
-                .with_dismiss(|s, tx| welcome::close(s, tx)),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(USAGE_LIMIT_OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    usage_limit::layer(s, p, cx)
-                })
-                .above(WELCOME_OVERLAY_ID)
-                .with_dismiss(|s, tx| usage_limit::close(s, tx)),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(UNPAID_OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    unpaid::layer(s, p, cx)
-                })
-                .above(USAGE_LIMIT_OVERLAY_ID)
-                .with_dismiss(|s, tx| unpaid::close(s, tx)),
-        );
+        // Larry Learn: an ACP agent authenticates itself (`authenticate`), so Connect and the plan
+        // prompts never open (docs/larry/PRUNE.md §1 row 14, B14). Both slots stay: the model
+        // picker reads `CATALOGS` and `unpaid::open` is called from it.
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "provider.connect",
+                    opencode_i18n::key!("command.provider.connect"),
+                    crate::commands::order::PROVIDER_CONNECT,
+                    |s, tx| s.open_connect(None, false, tx),
+                )
+                .describe(opencode_i18n::key!("command.provider.connect.description"))
+                .slash("connect")
+                .when(App::has_composer),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        view::layer(s, p, cx)
+                    })
+                    .above(crate::message_nav::JUMP_OVERLAY_ID)
+                    .with_key(|s, ev, tx| key(s, ev, tx))
+                    .with_dismiss(|s, tx| close(s, tx)),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(WELCOME_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        welcome::layer(s, p, cx)
+                    })
+                    .above(OVERLAY_ID)
+                    .with_dismiss(|s, tx| welcome::close(s, tx)),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(USAGE_LIMIT_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        usage_limit::layer(s, p, cx)
+                    })
+                    .above(WELCOME_OVERLAY_ID)
+                    .with_dismiss(|s, tx| usage_limit::close(s, tx)),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(UNPAID_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        unpaid::layer(s, p, cx)
+                    })
+                    .above(USAGE_LIMIT_OVERLAY_ID)
+                    .with_dismiss(|s, tx| unpaid::close(s, tx)),
+            );
+        }
     }
 }
 

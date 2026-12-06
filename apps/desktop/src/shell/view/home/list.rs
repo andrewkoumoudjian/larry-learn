@@ -20,8 +20,13 @@ const AUTOMATIONS: &[(&str, &str)] = &[("flow:", "Flow")];
 /// An open fold shows at most as many sessions as Home lists of a person's.
 const LIMIT: usize = crate::home_search::HOME_SESSION_LIMIT;
 
-/// The automation that made a session titled `title`, by name.
+/// The automation that made a session titled `title`, by name. Larry Learn has no automations
+/// screen or poll (docs/larry/PRUNE.md §1 row 23, B21), so Home never folds a group of them and
+/// shows no automation row.
 pub(crate) fn automation(title: &str) -> Option<&'static str> {
+    if cfg!(feature = "larry") {
+        return None;
+    }
     AUTOMATIONS.iter().find(|(prefix, _)| title.starts_with(prefix)).map(|(_, name)| *name)
 }
 

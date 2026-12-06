@@ -348,26 +348,32 @@ fn actions(s: &App, p: &Pal, home: bool, new: impl Fn() -> El) -> Vec<El> {
     };
     let automations_open = *s.route == Route::Automations && !s.settings_open();
     // No active count on the Automations sidebar item (`packages/app/src/shell/titlebar/titlebar.tsx:535`, `opencode#67187`).
-    let automations = || {
-        action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
-            .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
-            .on_press_tx(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx))
+    // Larry Learn: no Automations screen, so no row for it (docs/larry/PRUNE.md §1 row 23, B20).
+    let automations = || -> Option<El> {
+        if cfg!(feature = "larry") {
+            return None;
+        }
+        Some(
+            action_row(p, "vertical-tabs-automations", &crate::automations::CLOCK, t!("automations.title"), vec![], automations_open)
+                .matched(super::titlebar::NAV_AUTOMATIONS).matched_crop().motion(GLIDE)
+                .on_press_tx(|s: &mut App, tx: &mut Tx| crate::automations::toggle(s, tx)),
+        )
     };
     let mut out = Vec::with_capacity(4);
     if s.settings.navigation_prototype() {
         out.push(new());
         out.push(home_row());
-        out.push(automations());
+        out.extend(automations());
         out.push(settings());
     } else if s.project_navigation() {
         out.push(new());
         out.push(search());
-        out.push(automations());
+        out.extend(automations());
         out.push(settings());
     } else {
         out.push(home_row());
         out.push(search());
-        out.push(automations());
+        out.extend(automations());
         out.push(new());
     }
     out

@@ -19,7 +19,11 @@ const KEYS: &[Trigger] = &[
 
 fn open(s: &mut App, tx: &mut Play<App>) {
     s.finish_stream();
-    crate::plugin_host::boot_builtin(s, "usage");
+    // Larry Learn: `plugins/usage` is not embedded (docs/larry/PRUNE.md §1 row 22), so `/usage`
+    // is not in the list this story shows.
+    if !cfg!(feature = "larry") {
+        crate::plugin_host::boot_builtin(s, "usage");
+    }
     show(s, *s.fixture_run.variant, tx);
 }
 
@@ -53,7 +57,10 @@ fn view(s: &App, p: &Pal) -> El {
 rune_register::register!(crate::stories::STORY_LIST: Story = [
     Story { path: "Composer/Commands", scene: |s| {
         s.finish_stream();
-        crate::plugin_host::boot_builtin(s, "usage");
+        // Larry Learn: `plugins/usage` is not embedded (docs/larry/PRUNE.md §1 row 22).
+        if !cfg!(feature = "larry") {
+            crate::plugin_host::boot_builtin(s, "usage");
+        }
         show(s, *s.fixture_run.variant, &mut Tx::default());
         stage(s, view);
     }, knobs: &[], keys: KEYS, variants: VARIANTS },

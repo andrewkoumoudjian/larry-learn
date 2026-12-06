@@ -458,28 +458,40 @@ impl Feature<App> for TerminalSurfaceFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&TERMINAL);
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(paste::PASTE_OVERLAY_ID)
-                .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    paste::dialog(s, p, cx)
-                })
-                .above(crate::session_menu::RENAME_OVERLAY_ID)
-                .with_dismiss(|s, tx| paste::answer_paste(s, false, tx)),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(opencode_feature_terminal_surface::osc8::OSC8_OVERLAY_ID)
-                .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    opencode_feature_terminal_surface::osc8::dialog(s, p, cx)
-                })
-                .above(paste::PASTE_OVERLAY_ID)
-                .with_dismiss(|s, tx| opencode_feature_terminal_surface::osc8::answer(s, false, tx)),
-        );
-        // Known: `terminal.poll` reads `panels::SIDE` (`side_tab_visible`, `terminal_focus`)
-        // for mount and `?1004` focus reports after `files.poll` (`finish_file_link`) opens side tabs.
+        // Larry Learn: `plugins/terminal` is not embedded, so nothing draws a terminal and neither
+        // dialog can be reached (docs/larry/PRUNE.md §1 row 2). The slot stays: `panels` and the
+        // plugin host read it.
+        if !cfg!(feature = "larry") {
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(paste::PASTE_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        paste::dialog(s, p, cx)
+                    })
+                    .above(crate::session_menu::RENAME_OVERLAY_ID)
+                    .with_dismiss(|s, tx| paste::answer_paste(s, false, tx)),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(opencode_feature_terminal_surface::osc8::OSC8_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::ACTION_DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        opencode_feature_terminal_surface::osc8::dialog(s, p, cx)
+                    })
+                    .above(paste::PASTE_OVERLAY_ID)
+                    .with_dismiss(|s, tx| opencode_feature_terminal_surface::osc8::answer(s, false, tx)),
+            );
+        }
+        // The system stays registered either way: `browser.poll` and `plugin_host.poll` order
+        // themselves after it (`kernel.rs`), and the kernel rejects a schedule that names a
+        // missing system. Known: `terminal.poll` reads `panels::SIDE` (`side_tab_visible`,
+        // `terminal_focus`) for mount and `?1004` focus reports after `files.poll`
+        // (`finish_file_link`) opens side tabs.
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "terminal.poll", |s, _, tx| {
+                // Larry Learn: no terminal to mount (docs/larry/PRUNE.md §1 rows 2-3, B11).
+                if cfg!(feature = "larry") {
+                    return false;
+                }
                 crate::plugin_host::native::terminal::poll(s, tx)
             })
             .after("files.poll");

@@ -201,7 +201,9 @@ pub fn build() -> Kernel<App> {
             })
             .above("overlay.status_toast"),
     );
-    b.register_overlay(
+    // Larry Learn: the MCP dialog is not registered (docs/larry/PRUNE.md §1 row 12), so there is
+    // no key order to keep after it.
+    b.register_overlay(crate::overlays::after_key(
         OverlayRegistration::<App>::new(crate::view::move_recovery::OVERLAY_ID)
             .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
                 let p = crate::palette::pal(s.dark(cx));
@@ -210,9 +212,9 @@ pub fn build() -> Kernel<App> {
             .with_key(crate::view::move_recovery::key)
             // Visually above `connect`/`mcp` in ELEVATED_DIALOG, kept after `mcp` in MODAL keys
             // to preserve existing key order (mutually exclusive in practice; swallows all keys while open).
-            .after_key(crate::mcp::OVERLAY_ID)
             .with_dismiss(crate::view::move_recovery::keep),
-    );
+        crate::mcp::OVERLAY_ID,
+    ));
     b.register_overlay(
         OverlayRegistration::<App>::new(crate::servers::dialog::OVERLAY_ID)
             .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {

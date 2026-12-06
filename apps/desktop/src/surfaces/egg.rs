@@ -42,18 +42,27 @@ impl Feature<App> for EggFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&EGG);
-        builder.add_command(
-            CommandEntry::from_key(
-                "egg.play",
-                opencode_i18n::key!("rune.egg.play"),
-                crate::commands::order::EGG_PLAY,
-                |s, tx| run_play_command(s, tx),
-            )
-            .when(|s| can_play_command(s)),
-        );
+        // Larry Learn: no startup Easter egg over the draft page (docs/larry/PRUNE.md §1 row 27,
+        // B2). The slot stays: `shell/view/mod.rs` and `shell/view/draft.rs` read it.
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::from_key(
+                    "egg.play",
+                    opencode_i18n::key!("rune.egg.play"),
+                    crate::commands::order::EGG_PLAY,
+                    |s, tx| run_play_command(s, tx),
+                )
+                .when(|s| can_play_command(s)),
+            );
+            builder.add_visibility("egg.visibility", |s, shown, tx| visibility(s, shown, tx));
+        }
+        // The system stays registered either way: `appearance.poll` orders itself after it
+        // (`kernel.rs`), and the kernel rejects a schedule that names a missing system.
         builder.schedule(crate::tick::stage::INGEST_LOCAL, "egg.poll", |s, now, tx| {
+            if cfg!(feature = "larry") {
+                return false;
+            }
             poll(s, now, tx)
         });
-        builder.add_visibility("egg.visibility", |s, shown, tx| visibility(s, shown, tx));
     }
 }

@@ -23,8 +23,10 @@ default = ["knobs", "stories", "larry"]
 office = ["dep:opencode-feature-office"]
 # Larry Learn: one switch that EXCLUDES the opencode-only surfaces (docs/larry/PRUNE.md §0.3).
 # Off (`--no-default-features`) is today's opencode-rune build; every `if !cfg!(feature = "larry")`
-# keeps the registration text so scripts/tables-check.sh still sees it.
-larry = []
+# keeps the registration text so scripts/tables-check.sh still sees it. The three crates below hold
+# surfaces of their own (the Settings rail, `ui.json`'s retired tab keys, the `mcp.toggle` row), so
+# the switch has to reach them as their own `larry` feature.
+larry = ["opencode-feature-panels/larry", "opencode-feature-settings/larry", "opencode-ui/larry"]
 # Standalone storybook modules under `stories/{composer,shell,timeline}/`.
 stories = []
 # The embedded browser's engine. Enabled on macOS, Windows and Linux below.

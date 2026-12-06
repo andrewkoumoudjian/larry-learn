@@ -6,6 +6,11 @@ edition = "2024"
 license.workspace = true
 publish = false
 
+[features]
+# Larry Learn: one switch that EXCLUDES the opencode-only surfaces (docs/larry/PRUNE.md §0.3): the
+# `mcp.toggle` row stops being listed and stops binding a chord.
+larry = []
+
 [dependencies]
 opencode-i18n = { path = "../opencode-i18n" }
 opencode-kit = { path = "../opencode-kit" }

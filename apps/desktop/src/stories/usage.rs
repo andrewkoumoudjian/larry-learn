@@ -112,6 +112,11 @@ fn setup(s: &mut App) {
         _ => json!({ "key": variant, "load": "ready", "info": info(vec![anthropic(123.14), pool(394.57)], true), "credits": false }),
     };
 
+    // Larry Learn: `plugins/usage` is not embedded (docs/larry/PRUNE.md §1 row 22), so there is
+    // no dialog to stage and no manifest to render it: the story keeps its row and draws nothing.
+    if cfg!(feature = "larry") {
+        return;
+    }
     if s.fixture_run.stage.is_some() {
         crate::plugin_host::boot_builtin(s, "usage");
     }

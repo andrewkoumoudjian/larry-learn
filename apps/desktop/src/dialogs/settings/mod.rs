@@ -340,7 +340,10 @@ impl SettingsHost for App {
 
     fn plugin_sections_for_page(&self, p: &Pal, page_id: &str) -> Vec<El> {
         let mut sections = crate::plugin_host::settings_pages(self, p, page_id);
-        if page_id == "general" {
+        // Larry Learn: `plugins/updater` is not embedded and its schedules are wrapped
+        // (docs/larry/PRUNE.md §1 row 16, B16), so the native fallback that stands in for its
+        // section would draw a lone "Updates" card and four dead rows in General.
+        if page_id == "general" && !cfg!(feature = "larry") {
             updater_fallback::maybe_push(self, p, &mut sections);
         }
         sections

@@ -129,39 +129,44 @@ impl Feature<App> for McpFeature {
 
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&MCP);
-        builder.add_command(
-            CommandEntry::<App>::from_key(
-                "mcp.toggle",
-                opencode_i18n::key!("command.mcp.toggle"),
-                crate::commands::order::MCP_TOGGLE,
-                |s, tx| s.toggle_mcp_dialog(tx),
-            )
-            .describe(opencode_i18n::key!("command.mcp.toggle.description"))
-            .slash("mcp")
-            .bind_id(Bind::McpToggle.id()),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    view::layer(s, p, cx)
-                })
-                .above(crate::connect::WELCOME_OVERLAY_ID)
-                .with_key(|s, ev, tx| key(s, ev, tx))
-                // Visually above `connect`, runs after `connect` so an open Connect dialog handles
-                // Escape/picker keys ahead of `mcp::key`'s global `Bind::McpToggle` (`mod+;`).
-                .after_key(crate::connect::OVERLAY_ID)
-                .with_dismiss(|s, tx| close_dialog(s, tx)),
-        );
-        builder.register_overlay(
-            OverlayRegistration::<App>::new(SIGN_IN_OVERLAY_ID)
-                .with_render(crate::overlays::layer::DIALOG, |s, cx| {
-                    let p = crate::palette::pal(s.dark(cx));
-                    sign_in::layer(s, p, cx)
-                })
-                .above(OVERLAY_ID)
-                .with_dismiss(|s, tx| sign_in::close(s, tx)),
-        );
+        // Larry Learn: ACP agents own their MCP servers, so there is no dialog to toggle and no
+        // OAuth flow to sign in to (docs/larry/PRUNE.md §1 row 12, B13). The slot stays: the plugin
+        // bridge and `commands::type_to_compose` read it.
+        if !cfg!(feature = "larry") {
+            builder.add_command(
+                CommandEntry::<App>::from_key(
+                    "mcp.toggle",
+                    opencode_i18n::key!("command.mcp.toggle"),
+                    crate::commands::order::MCP_TOGGLE,
+                    |s, tx| s.toggle_mcp_dialog(tx),
+                )
+                .describe(opencode_i18n::key!("command.mcp.toggle.description"))
+                .slash("mcp")
+                .bind_id(Bind::McpToggle.id()),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        view::layer(s, p, cx)
+                    })
+                    .above(crate::connect::WELCOME_OVERLAY_ID)
+                    .with_key(|s, ev, tx| key(s, ev, tx))
+                    // Visually above `connect`, runs after `connect` so an open Connect dialog handles
+                    // Escape/picker keys ahead of `mcp::key`'s global `Bind::McpToggle` (`mod+;`).
+                    .after_key(crate::connect::OVERLAY_ID)
+                    .with_dismiss(|s, tx| close_dialog(s, tx)),
+            );
+            builder.register_overlay(
+                OverlayRegistration::<App>::new(SIGN_IN_OVERLAY_ID)
+                    .with_render(crate::overlays::layer::DIALOG, |s, cx| {
+                        let p = crate::palette::pal(s.dark(cx));
+                        sign_in::layer(s, p, cx)
+                    })
+                    .above(OVERLAY_ID)
+                    .with_dismiss(|s, tx| sign_in::close(s, tx)),
+            );
+        }
     }
 }
 

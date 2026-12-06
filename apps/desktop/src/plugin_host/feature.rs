@@ -318,14 +318,16 @@ impl opencode_kernel::Feature<App> for PluginHostFeature {
                 .above("plugin.tooltip")
                 .with_key(ui::dnd::on_key),
         );
-        builder.register_overlay(
+        // Larry Learn: the MCP sign-in dialog is not registered (docs/larry/PRUNE.md §1 row 12),
+        // so a plugin dialog has no draw order over it.
+        builder.register_overlay(crate::overlays::above(
             opencode_kernel::OverlayRegistration::<App>::new("plugin.dialog.standard")
                 .with_render(crate::overlays::layer::DIALOG, |s, cx| {
                     let p = crate::palette::pal(s.dark(cx));
                     dialog_view_in(s, p, cx, opencode_plugin_spec::DialogLayer::Standard)
-                })
-                .above(crate::mcp::SIGN_IN_OVERLAY_ID),
-        );
+                }),
+            crate::mcp::SIGN_IN_OVERLAY_ID,
+        ));
         builder.register_overlay(
             opencode_kernel::OverlayRegistration::<App>::new(ui::inspector::OVERLAY_ID)
                 .with_render(crate::overlays::layer::ELEVATED_DIALOG, |s, cx| {
