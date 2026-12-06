@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command dev build and install of "OpenCode (Rune).app" into ~/Applications.
+# One-command dev build and install of "Larry Learn.app" into ~/Applications.
 #   apps/desktop/scripts/dev.sh              build (dev profile), install, relaunch with --live
 #   apps/desktop/scripts/dev.sh --release    same with the release profile
 # Skips the relaunch when the binary is unchanged.
@@ -7,9 +7,9 @@ set -uo pipefail
 export PATH="$HOME/bin:$HOME/.cargo/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
-APP="$HOME/Applications/OpenCode (Rune).app"
+APP="$HOME/Applications/Larry Learn.app"
 INSTALLED="$APP/Contents/MacOS/opencode-desktop"
-STAMP="$HOME/.cache/opencode-rune-build-sha"
+STAMP="$HOME/.cache/larry-learn-build-sha"
 PROFILE=debug; CARGO_FLAGS=()
 for a in "$@"; do
   case "$a" in

@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# Builds OpenCode (Rune).app (anomaly.opencode-rune by default) into OUT, ad-hoc signed, for the
-# OpenCode (Rune) release and PR workflows. opencode-rune-sign-macos.sh signs it with the
-# Developer ID afterwards. Local dev installs (anomaly.opencode-rune.dev) use
-# apps/desktop/scripts/bundle.sh and are never touched here.
+# Builds Larry Learn.app (dev.larrylearn.app by default) into OUT, ad-hoc signed, for the
+# Larry Learn release and PR workflows. scripts/release/sign-macos.sh signs it with the Developer
+# ID afterwards. Local dev installs (dev.larrylearn.app.dev) use apps/desktop/scripts/bundle.sh
+# and are never touched here.
 #
 #   apps/desktop/scripts/build-app.sh OUT
 #
 # Environment:
 #   OPENCODE_RUNE_VERSION        (stamped into apps/desktop/Cargo.toml first)
 #   OPENCODE_RUNE_BUILD_CHANNEL  (compiled in; `opencode-desktop --version` prints both)
-#   OPENCODE_RUNE_APP_NAME       (default: "OpenCode (Rune)")
-#   OPENCODE_RUNE_BUNDLE_ID      (default: "anomaly.opencode-rune")
+#   OPENCODE_RUNE_APP_NAME       (default: "Larry Learn")
+#   OPENCODE_RUNE_BUNDLE_ID      (default: "dev.larrylearn.app")
 #   OPENCODE_RUNE_ICON           (default: "$ROOT/apps/desktop/assets/icon.icns")
 #   OPENCODE_RUNE_URL_SCHEME     (default: "opencode-rune")
 #   OPENCODE_RUNE_TARGET         (optional Cargo target triple, e.g. x86_64-apple-darwin)
@@ -38,8 +38,8 @@ OUT=${1:?usage: build-app.sh OUT}
 : "${OPENCODE_RUNE_VERSION:?Set OPENCODE_RUNE_VERSION}"
 : "${OPENCODE_RUNE_BUILD_CHANNEL:?Set OPENCODE_RUNE_BUILD_CHANNEL}"
 ROOT=$(cd "$(dirname "$0")/../../.." && pwd)
-APP_NAME=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune)}
-BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-anomaly.opencode-rune}
+APP_NAME=${OPENCODE_RUNE_APP_NAME:-Larry Learn}
+BUNDLE_ID=${OPENCODE_RUNE_BUNDLE_ID:-dev.larrylearn.app}
 ICON_PATH=${OPENCODE_RUNE_ICON:-$ROOT/apps/desktop/assets/icon.icns}
 URL_SCHEME=${OPENCODE_RUNE_URL_SCHEME:-opencode-rune}
 PROFILE=${OPENCODE_RUNE_PROFILE:-release}
@@ -174,10 +174,10 @@ if [ -n "$expected_arch" ] && command -v lipo >/dev/null 2>&1; then
 fi
 
 if [ "$cross" = "0" ]; then
-  EXPECTED_VER="opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
+  EXPECTED_VER="larry-learn $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)"
   ACTUAL_VER=$("$BIN" --version)
   [ "$ACTUAL_VER" = "$EXPECTED_VER" ] || {
-    echo "opencode-desktop --version reported '$ACTUAL_VER', expected '$EXPECTED_VER'" >&2
+    echo "opencode-desktop --version reported '$ACTUAL_VER', expected '$EXPECTED_VER' (boot.rs prints larry-learn)" >&2
     exit 1
   }
 fi
@@ -283,23 +283,23 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>CFBundleURLTypes</key><array><dict><key>CFBundleURLName</key><string>$ESC_ID</string><key>CFBundleURLSchemes</key><array><string>$ESC_SCHEME</string></array></dict></array>
-  <key>NSMicrophoneUsageDescription</key><string>OpenCode (Rune) uses the microphone when you dictate prompts or join voice sessions.</string>
+  <key>NSMicrophoneUsageDescription</key><string>Larry Learn uses the microphone when you dictate prompts or join voice sessions.</string>
   <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-  <key>LSApplicationCategoryType</key><string>public.app-category.developer-tools</string>
-  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) OpenCode</string>
+  <key>LSApplicationCategoryType</key><string>public.app-category.education</string>
+  <key>NSHumanReadableCopyright</key><string>Copyright © $(date +%Y) Larry Learn</string>
   <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-  <key>NSDesktopFolderUsageDescription</key><string>OpenCode (Rune) uses files on your Desktop for projects you open and commands you run there.</string>
-  <key>NSDocumentsFolderUsageDescription</key><string>OpenCode (Rune) uses files in your Documents folder for projects you open and commands you run there.</string>
-  <key>NSDownloadsFolderUsageDescription</key><string>OpenCode (Rune) uses files in your Downloads folder for projects you open and commands you run there.</string>
-  <key>NSNetworkVolumesUsageDescription</key><string>OpenCode (Rune) uses files on network volumes for projects you open and commands you run there.</string>
-  <key>NSRemovableVolumesUsageDescription</key><string>OpenCode (Rune) uses files on removable volumes for projects you open and commands you run there.</string>
+  <key>NSDesktopFolderUsageDescription</key><string>Larry Learn uses files on your Desktop for projects you open and commands you run there.</string>
+  <key>NSDocumentsFolderUsageDescription</key><string>Larry Learn uses files in your Documents folder for projects you open and commands you run there.</string>
+  <key>NSDownloadsFolderUsageDescription</key><string>Larry Learn uses files in your Downloads folder for projects you open and commands you run there.</string>
+  <key>NSNetworkVolumesUsageDescription</key><string>Larry Learn uses files on network volumes for projects you open and commands you run there.</string>
+  <key>NSRemovableVolumesUsageDescription</key><string>Larry Learn uses files on removable volumes for projects you open and commands you run there.</string>
 </dict></plist>
 PLIST
 plutil -lint "$APP/Contents/Info.plist" >/dev/null
 codesign --force --sign - "$APP"
 if [ "$LAYERS" = 1 ] && [ "$cross" = "0" ]; then
   # The packaged exe finds its libraries in the bundle (the check above ran it where cargo built it).
-  [ "$("$APP/Contents/MacOS/opencode-desktop" --version)" = "opencode-rune $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
+  [ "$("$APP/Contents/MacOS/opencode-desktop" --version)" = "larry-learn $OPENCODE_RUNE_VERSION ($OPENCODE_RUNE_BUILD_CHANNEL)" ] || {
     echo "the packaged opencode-desktop does not run with its libraries in Contents/Frameworks" >&2
     exit 1
   }

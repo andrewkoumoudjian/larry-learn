@@ -1,9 +1,9 @@
-# Builds OpenCode (Rune)'s Windows artifacts into -Out:
+# Builds Larry Learn's Windows artifacts into -Out:
 #
-#   OpenCode-Rune-<version>-windows-<arch>.tar.zst    the install folder (opencode-desktop.exe, opencode-desktop.dll,
+#   Larry-Learn-<version>-windows-<arch>.tar.zst    the install folder (opencode-desktop.exe, opencode-desktop.dll,
 #                                                     the toasts' icon, the licences), the updater's windows-<arch>-zst target
-#   OpenCode-Rune-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
-#   OpenCode-Rune-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
+#   Larry-Learn-<version>-windows-<arch>.zip        legacy DEFLATE zip of the same folder (windows-<arch> target)
+#   Larry-Learn-<version>-windows-<arch>-setup.exe  the setup, with the .tar.zst payload embedded
 #
 #   pwsh apps/installer/scripts/package.ps1 -Out <folder> [-Profile release|dev] [-Arch x64|arm64] [-Cargo <command>] [-Payload <archive>]
 #
@@ -16,8 +16,8 @@
 #
 # Environment, as the macOS build reads it (every artifact of a build gets the same):
 #   OPENCODE_RUNE_VERSION, OPENCODE_RUNE_BUILD_CHANNEL   required; `opencode-desktop --version` must report them
-#   OPENCODE_RUNE_WINDOW_TITLE                           default "OpenCode (Rune)"
-#   OPENCODE_RUNE_BUNDLE_ID                              default "anomaly.opencode-rune"
+#   OPENCODE_RUNE_WINDOW_TITLE                           default "Larry Learn"
+#   OPENCODE_RUNE_BUNDLE_ID                              default "dev.larrylearn.app"
 #   OPENCODE_RUNE_URL_SCHEME                             default "opencode-rune"
 #
 # -Cargo runs cargo another way, such as a build throttle ("pwsh tools/cargo.ps1 +1.99.1").
@@ -48,7 +48,7 @@ $triple = @{ x64 = 'x86_64-pc-windows-msvc'; arm64 = 'aarch64-pc-windows-msvc' }
 if ($cross) { $target = Join-Path $target $triple }
 $bin = Join-Path $target ($(if ($Profile -eq 'release') { 'release' } else { 'debug' }))
 $flags = @(if ($Profile -eq 'release') { '--release' }) + @(if ($cross) { '--target', $triple })
-$stem = "OpenCode-Rune-$version-windows-$Arch"
+$stem = "Larry-Learn-$version-windows-$Arch"
 New-Item -ItemType Directory -Force $Out | Out-Null
 $Out = (Resolve-Path $Out).Path
 
@@ -102,7 +102,7 @@ if ($Payload) {
     }
     if (-not $cross) {
         $reported = (& $exe --version | Out-String).Trim()
-        if ($reported -ne "opencode-rune $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'opencode-rune $version ($channel)'" }
+        if ($reported -ne "larry-learn $version ($channel)") { throw "opencode-desktop --version reported '$reported', expected 'larry-learn $version ($channel)'" }
     }
     if ($env:OPENCODE_RUNE_BUNDLE_CLI -ne '0') {
         $js = if (Get-Command bun -ErrorAction SilentlyContinue) { 'bun' } elseif (Get-Command node -ErrorAction SilentlyContinue) { 'node' } else { throw 'Need bun or node on PATH to fetch bundled opencode-cli.' }

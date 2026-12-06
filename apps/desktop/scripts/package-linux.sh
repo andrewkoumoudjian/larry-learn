@@ -94,10 +94,11 @@ cat > "$root/usr/$desktop" <<EOF
 [Desktop Entry]
 Type=Application
 Name=Larry Learn
+Comment=A Socratic tutor for programming
 Exec=larry-learn %u
 Icon=dev.larrylearn.app
 StartupWMClass=dev.larrylearn.app
-Categories=Development;
+Categories=Education;Development;
 Terminal=false
 MimeType=x-scheme-handler/$scheme;
 EOF

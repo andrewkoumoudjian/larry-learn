@@ -1,20 +1,20 @@
 #!/bin/sh
-# Checks a signed OpenCode (Rune).app: its Info.plist, --version output, Developer ID signature,
+# Checks a signed Larry Learn.app: its Info.plist, --version output, Developer ID signature,
 # signing team, hardened runtime, and entitlements.
-#   apps/desktop/scripts/validate-app.sh "<OpenCode (Rune).app>" <version> <channel>
+#   apps/desktop/scripts/validate-app.sh "<Larry Learn.app>" <version> <channel>
 set -eu
 
 [ "$#" -eq 3 ] || { echo "Usage: $0 <App.app> <version> <channel>" >&2; exit 1; }
 bundle=$1
 version=$2
 channel=$3
-expected_name=${OPENCODE_RUNE_APP_NAME:-OpenCode (Rune)}
-expected_id=${OPENCODE_RUNE_BUNDLE_ID:-anomaly.opencode-rune}
+expected_name=${OPENCODE_RUNE_APP_NAME:-Larry Learn}
+expected_id=${OPENCODE_RUNE_BUNDLE_ID:-dev.larrylearn.app}
 team_id=${SEER_TEAM_ID:?Set SEER_TEAM_ID to the Apple Developer signing team}
 plist="$bundle/Contents/Info.plist"
 
 fail() {
-  echo "OpenCode (Rune).app validation failed: $*" >&2
+  echo "Larry Learn.app validation failed: $*" >&2
   exit 1
 }
 
@@ -31,7 +31,7 @@ plist_value() {
 plist_value NSMicrophoneUsageDescription > /dev/null || fail "no microphone usage description"
 [ -x "$bundle/Contents/MacOS/opencode-desktop" ] || fail "packaged executable is missing"
 [ "$(lipo -archs "$bundle/Contents/MacOS/opencode-desktop")" = "$(uname -m)" ] || fail "packaged executable does not match the native verify runner"
-[ "$("$bundle/Contents/MacOS/opencode-desktop" --version)" = "opencode-rune $version ($channel)" ] || fail "opencode-desktop --version is not $version ($channel)"
+[ "$("$bundle/Contents/MacOS/opencode-desktop" --version)" = "larry-learn $version ($channel)" ] || fail "opencode-desktop --version is not larry-learn $version ($channel)"
 
 codesign --verify --deep --strict --verbose=2 "$bundle"
 # Every library of the bundle: the hardened runtime loads one only with the app's own team's signature.
@@ -56,7 +56,7 @@ printf '%s\n' "$signature" | grep -Eq 'flags=.*runtime' || fail "not signed with
 entitlements=$(codesign -d --entitlements - "$bundle" 2>/dev/null)
 printf '%s\n' "$entitlements" | grep -Fq 'com.apple.security.device.audio-input' || fail "microphone entitlement is missing"
 if printf '%s\n' "$entitlements" | grep -Fq 'com.apple.security.app-sandbox'; then
-  fail "OpenCode (Rune) must not be sandboxed"
+  fail "Larry Learn must not be sandboxed"
 fi
 
 echo "$bundle"

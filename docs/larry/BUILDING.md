@@ -304,6 +304,10 @@ whatever URLs a learner clicks.
 | `features/updater/src/linux.rs` | `PACKAGE = "larry-learn"`, `PACKAGED_EXE = "/usr/bin/larry-learn"` |
 | `crates/opencode-i18n/locales/official/en.json`, `…/rune/en.json` | 62 user-visible values say Larry Learn; **keys are untouched** (42 official + 20 rune) |
 | `apps/desktop/assets/icon/build.py`, `assets/icon/*`, `assets/icon.ico`, `assets/icon.icns`, `apps/web/pwa/icons/*` | every app icon regenerated from `docs/larry/brand/larry-icon-source.png` (§9) |
+| `apps/desktop/scripts/build-app.sh` | `Larry Learn.app`, `CFBundleName`/`CFBundleDisplayName` = Larry Learn, `CFBundleIdentifier` = `dev.larrylearn.app`, the five TCC usage strings and the copyright, `LSApplicationCategoryType = public.app-category.education`, and **the `--version` assertion now expects `larry-learn <version> (<channel>)`** (both places it checks) |
+| `apps/desktop/scripts/{bundle,dev,validate-app,smoke-app}.sh` | the dev bundle (`Larry Learn.app`, id `dev.larrylearn.app.dev`), the dev build stamp path, the signed-bundle validator's expected name/id and its `--version` assertion, and the smoke test's copy |
+| `apps/installer/scripts/package.ps1` | `Larry-Learn-<version>-windows-<arch>{,.zip,.tar.zst,-setup.exe}` stems, `OPENCODE_RUNE_WINDOW_TITLE`/`BUNDLE_ID` doc defaults, and the `--version` assertion (`larry-learn …`) |
+| `apps/web/index.html`, `apps/web/pwa/manifest.webmanifest` | the PWA's `name`/`short_name`, the page title and `apple-mobile-web-app-title` are Larry Learn |
 
 Deliberately **not** renamed yet (they are crate names, module paths or another product's identity):
 
@@ -397,4 +401,23 @@ crates/opencode-kit/src/client/http.rs:92
 
 Neither is in this task's paths; re-run `scripts/guardrails.sh` once those workers land their
 changes.
+
+---
+
+## 11. Release identity (what the pipeline reads out of `apps/**`)
+
+`docs/larry/RELEASING.md` owns the pipeline; these are the names its `env:` block and its scripts
+get from this side. `.github/**` and `scripts/release/**` are the pipeline's, not this worker's.
+
+| Name | Value | Where it lives |
+| --- | --- | --- |
+| `APP_BIN`, `WIN_EXE`, `WIN_DLL` | `opencode-desktop`, `opencode-desktop.exe`, `opencode-desktop.dll` — **unchanged** | `apps/desktop/Cargo.toml`'s bin, `apps/desktop-thin`, `apps/desktop-library`, `crates/win-install::EXE` |
+| `BIN_NAME` (Linux install) | `larry-learn` → `/usr/bin/larry-learn` | `apps/desktop/scripts/package-linux.sh` |
+| `APP_NAME` | `Larry Learn` → `Larry Learn.app` | `build-app.sh` default, `package-linux.sh` desktop entry, `package.ps1` |
+| `BUNDLE_ID`, `DESKTOP_ID` | `dev.larrylearn.app` (dev bundle `dev.larrylearn.app.dev`) | `build-app.sh`, `bundle.sh`, `validate-app.sh`, the `.desktop` file name and its `Icon`/`StartupWMClass` |
+| `OPENCODE_RUNE_URL_SCHEME`, `URL_SCHEME` | set by the workflow (`larry-learn`); the scripts' fallback stays `opencode-rune*` | the env var reaches all three platforms: `win_install::Product::from_build` (Windows registration and toasts), `CFBundleURLSchemes`, and the `.desktop`'s `MimeType=x-scheme-handler/…` |
+| `--version` | `larry-learn <version> (<channel>)` | `boot.rs`; asserted by `build-app.sh`, `validate-app.sh`, `package.ps1`, and matched by `scripts/release/package-linux-tarball.sh`'s `*" $version ($channel)"` |
+
+Renaming the binaries later means changing `[[bin]]` in `apps/desktop/Cargo.toml`, `apps/desktop-thin`,
+`apps/desktop-library` and `crates/win-install::EXE` together, then the workflow's three names.
 
