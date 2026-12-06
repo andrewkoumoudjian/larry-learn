@@ -26,6 +26,7 @@
 #![forbid(unsafe_code)]
 
 pub mod ask;
+pub mod course;
 pub mod curriculum;
 pub mod date;
 pub mod evidence;
@@ -33,12 +34,14 @@ pub mod fingerprint;
 pub mod graph;
 pub mod lesson;
 pub mod library;
+pub mod memory;
 pub mod objective;
 pub mod paths;
 pub mod phase;
 pub mod plan;
 pub mod problem;
 pub mod session;
+pub mod sitting;
 pub mod skillmap;
 pub mod state;
 pub mod subject;
