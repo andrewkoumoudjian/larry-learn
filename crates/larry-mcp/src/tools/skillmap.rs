@@ -4,7 +4,7 @@
 //! telling through `learn_explain` (SOCRATIC.md §3.3).
 
 use larry_library::evidence::since_last_change;
-use larry_library::{Evidence, EvidenceKind, EvidenceResult, ExplainReason, Refusal, paths};
+use larry_library::{Evidence, ExplainReason, Refusal, paths};
 use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -160,7 +160,6 @@ fn run_init(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         )));
     }
     let today = ctx.today();
-    let session = ctx.session_id().to_owned();
     map.topic = args.topic.clone().unwrap_or_else(|| objective.title().to_owned());
     map.target_level = args.target_level.unwrap_or(objective.target_level()).min(5);
 
@@ -188,26 +187,12 @@ fn run_init(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
                 "learn_skillmap_init: `{id}` names parent `{parent}`, which is not in this call's subskills; list the parent too"
             )));
         }
-        let subskill = map.add_subskill(&id, name, None).map_err(|e| Error::tool("learn_skillmap_init", e))?;
-        if let Some(parent) = &init.parent {
-            subskill.parent = Some(parent.clone());
-        }
-        if level > 0 {
-            subskill.level = level;
-            subskill.last_level_change = Some(larry_library::date::now_rfc3339());
-            let note = init
-                .placement_note
-                .clone()
-                .unwrap_or_else(|| format!("placement: started at level {level}"));
-            subskill
-                .evidence
-                .push(Evidence::new(EvidenceKind::Diagnostic, EvidenceResult::Pass, false)
-                    .with_note(note)
-                    .with_session(session.clone()));
-            // The review day is a projection of the memory model, so let the library derive it from
-            // the placement's own diagnostic record rather than guessing a schedule here.
-            larry_library::memory::refresh(subskill);
-        }
+        map.add_subskill(&id, name, init.parent.as_deref())
+            .map_err(|e| Error::tool("learn_skillmap_init", e))?;
+        // The library owns the rule: a start above 0 is a placement, it records the diagnostic that
+        // backs it, and it is refused once the subskill has graded checks of its own.
+        map.place(&id, level, init.placement_note.as_deref(), Some(ctx.session_id()))
+            .map_err(|e| Error::tool("learn_skillmap_init", e))?;
     }
 
     objective.save_skill_map(&map).map_err(|e| Error::tool("learn_skillmap_init", e))?;
@@ -235,43 +220,31 @@ fn run_update(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     let args = UpdateArgs::parse(arguments)?;
     let objective = ctx.objective(args.objective.as_deref())?;
     let mut map = objective.skill_map().map_err(|e| Error::tool("learn_skillmap_update", e))?;
-    let current = map
-        .subskill(&args.subskill)
-        .map(|subskill| subskill.level)
-        .ok_or_else(|| {
-            Error::new(format!(
-                "learn_skillmap_update: {} — this objective's subskills are: {}",
-                Refusal::UnknownSubskill(args.subskill.clone()),
+    // The library owns the rule: one step up, never lower, and only with evidence that earns it.
+    let change = match map.request_raise(&args.subskill, args.level, Some(ctx.session_id())) {
+        Ok(change) => change,
+        Err(Refusal::UnknownSubskill(refusal)) => {
+            return Err(Error::new(format!(
+                "learn_skillmap_update: {refusal} — this objective's subskills are: {}",
                 map.subskills.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(", ")
-            ))
-        })?;
-    if args.level <= current {
-        return Err(Error::new(format!(
-            "learn_skillmap_update: {}. A raise request never lowers a level: record the failed check with learn_grade (a failed `review` lowers it automatically)",
-            Refusal::NotHigher { from: current, to: args.level }
-        )));
-    }
-    if args.level != current + 1 {
-        return Err(Error::new(format!(
-            "learn_skillmap_update: {}. Earn level {} first, with fresh evidence for that step",
-            Refusal::OneStepAtATime { from: current, to: args.level },
-            current + 1
-        )));
-    }
-    map.raise(&args.subskill, args.level).map_err(|refusal| {
-        Error::new(format!(
-            "learn_skillmap_update: {refusal}. Keep checking with learn_grade — a pass needs a distinct question id and one answered cold (not right after an explanation) — then retry"
-        ))
-    })?;
+            )));
+        }
+        Err(refusal) => {
+            return Err(Error::new(format!(
+                "learn_skillmap_update: {refusal}.{}",
+                refusal_tail(&refusal)
+            )));
+        }
+    };
     objective.save_skill_map(&map).map_err(|e| Error::tool("learn_skillmap_update", e))?;
     let subskill = map.subskill(&args.subskill);
     let today = ctx.today();
     Ok(Reply::json(json!({
         "subskill": args.subskill,
-        "from": current,
-        "to": args.level,
+        "from": change.from,
+        "to": change.to,
         "note": args.note,
-        "level_label": larry_library::level_label(args.level),
+        "level_label": larry_library::level_label(change.to),
         "next_review": subskill.and_then(|s| s.next_review.clone()),
         "passes_since_last_change": subskill.map(count_passes).unwrap_or_default(),
         "skill_map": skill_map_json(&map, &today),
@@ -354,4 +327,15 @@ fn count_passes(subskill: &larry_library::Subskill) -> usize {
         .count()
 }
 
-
+/// What a refused raise tells the model to do about the gap it named.
+fn refusal_tail(refusal: &Refusal) -> String {
+    match refusal {
+        Refusal::NotHigher { .. } => {
+            " A raise request never lowers a level: record the failed check with learn_grade (a failed `review` lowers it automatically)".to_owned()
+        }
+        Refusal::OneStepAtATime { from, .. } => {
+            format!(" Earn level {} first, with fresh evidence for that step", from + 1)
+        }
+        _ => " Keep checking with learn_grade — a pass needs a distinct question id and one answered cold (not right after an explanation) — then retry".to_owned(),
+    }
+}

@@ -116,9 +116,7 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
 
     let seq = map.next_seq();
     objective.save_skill_map(&map).map_err(|e| Error::tool("learn_ask", e))?;
-    // The objective's slug prefixes the id: `ask_seq` is per objective, and the server remembers
-    // questions for `learn_grade` by id across every objective it serves.
-    let question_id = format!("{}-q{seq}", objective.slug());
+    let question_id = Question::id_for(objective.slug(), seq);
     let mut question = Question::new(question_id.clone(), seq, &args.subskill, r#move, kind, args.prompt.trim());
     if !options.is_empty() {
         question = question.with_options(options);
@@ -165,16 +163,8 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         None => recorded,
     };
     if answer.revealed {
-        let summary = revealed_summary(&question);
-        let mut map = objective.skill_map().map_err(|e| Error::tool("learn_ask", e))?;
-        map.record_told(
-            &args.subskill,
-            larry_library::ExplainReason::LearnerRequested,
-            &summary,
-            Some(ctx.session_id()),
-            seq,
-        )
-        .map_err(|e| Error::tool("learn_ask", e))?;
+        map.record_reveal(&question, Some(ctx.session_id()))
+            .map_err(|e| Error::tool("learn_ask", e))?;
         objective.save_skill_map(&map).map_err(|e| Error::tool("learn_ask", e))?;
     }
 
@@ -259,23 +249,4 @@ fn validate_commitments(
         }
         AskKind::Confidence => Ok(()),
     }
-}
-
-fn revealed_summary(question: &Question) -> String {
-    let answer = question
-        .reference_answer
-        .clone()
-        .or_else(|| {
-            (!question.correct.is_empty()).then(|| {
-                question
-                    .options
-                    .iter()
-                    .filter(|option| question.correct.contains(&option.id))
-                    .map(|option| option.text.clone())
-                    .collect::<Vec<_>>()
-                    .join("; ")
-            })
-        })
-        .unwrap_or_else(|| "the answer was given".to_owned());
-    format!("just tell me: {answer}")
 }

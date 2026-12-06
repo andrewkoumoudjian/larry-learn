@@ -223,6 +223,37 @@ pub struct Question {
 }
 
 impl Question {
+    /// The id of the question posed as number `seq` of `objective_slug`: `<objective>-q<seq>`.
+    ///
+    /// `seq` is per objective ([`crate::SkillMap::next_seq`]), while a server remembers posed
+    /// questions by id across every objective it serves, so the slug is part of the id. Every caller
+    /// forms the id here, so the format is one thing rather than one per tool.
+    pub fn id_for(objective_slug: &str, seq: u64) -> String {
+        format!("{objective_slug}-q{seq}")
+    }
+
+    /// What the learner was told when they pressed *Just tell me*: the answer this question had
+    /// committed before it was posed.
+    ///
+    /// It is the note the reveal is recorded with (SOCRATIC.md §3.4), so it reads as a telling in the
+    /// evidence trail and in the save-state block: the free-text model answer, else the text of the
+    /// correct choices, else only that an answer was given.
+    pub fn revealed_summary(&self) -> String {
+        self.reference_answer
+            .clone()
+            .or_else(|| {
+                (!self.correct.is_empty()).then(|| {
+                    self.options
+                        .iter()
+                        .filter(|option| self.correct.contains(&option.id))
+                        .map(|option| option.text.clone())
+                        .collect::<Vec<_>>()
+                        .join("; ")
+                })
+            })
+            .unwrap_or_else(|| "the answer was given".to_owned())
+    }
+
     /// A question with the fields every caller must supply.
     pub fn new(
         question_id: impl Into<String>,

@@ -344,6 +344,74 @@ impl SkillMap {
         Ok(LevelChange { from, to })
     }
 
+    /// Place a subskill at the level the placement diagnostic showed, recording that diagnostic as
+    /// the evidence behind it (SOCRATIC.md §1.6, §3.3).
+    ///
+    /// **This is the only way a starting level above 0 is set.** A level that no question earned is
+    /// a number the tutor answers to nobody, so a start above 0 carries a `diagnostic` entry: `note`
+    /// says what the diagnostic showed and `session` where it was asked, and the entry is recorded
+    /// with the level.
+    ///
+    /// The door closes as soon as the subskill has one graded check that is not a placement
+    /// diagnostic ([`evidence::placement_open`]). From then on its level is earned, and only
+    /// [`SkillMap::record_grade`] (a failed review) or [`SkillMap::request_raise`] may move it. Until
+    /// then the level is still a start rather than a result, so a later diagnostic may correct it up
+    /// or down, and a level carried in from a save-state block can be placed again.
+    ///
+    /// Level 0 records nothing: it is where every subskill starts, and a diagnostic `fail` there
+    /// would count as a miss in a row and open the elenchus gate before the first real question.
+    pub fn place(
+        &mut self,
+        subskill_id: &str,
+        level: u8,
+        note: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<Placement> {
+        if level > 5 {
+            return Err(Error::Invalid(format!("level {level} is outside 0-5")));
+        }
+        let subskill = self
+            .subskill_mut(subskill_id)
+            .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
+        if !evidence::placement_open(subskill) {
+            return Err(Error::Invalid(format!(
+                "'{subskill_id}' has graded checks, so its level is earned now and cannot be placed again: earn the next level with request_raise, or record the failed check with record_grade"
+            )));
+        }
+        if level == 0 {
+            subskill.level = 0;
+            self.updated = date::now_rfc3339();
+            return Ok(Placement {
+                level,
+                evidence: None,
+            });
+        }
+        let today = date::today();
+        let mut entry = Evidence::new(
+            evidence::EvidenceKind::Diagnostic,
+            EvidenceResult::Pass,
+            false,
+        )
+        .with_note(
+            note.map(str::to_owned)
+                .unwrap_or_else(|| format!("placement: started at level {level}")),
+        );
+        entry.session = session.map(str::to_owned);
+        subskill.level = level;
+        subskill.last_level_change = Some(entry.at.clone());
+        subskill.evidence.push(entry.clone());
+        memory::refresh(subskill);
+        if subskill.next_review.is_none() {
+            subskill.last_reviewed = Some(today.clone());
+            subskill.next_review = evidence::next_review_date(level, &today);
+        }
+        self.updated = date::now_rfc3339();
+        Ok(Placement {
+            level,
+            evidence: Some(entry),
+        })
+    }
+
     /// Raise a subskill to `to`, if the evidence earns it (see [`evidence::can_raise`]).
     ///
     /// A raise is a level event, not a memory event: the memory model is untouched (no new evidence
@@ -365,6 +433,40 @@ impl SkillMap {
         }
         self.updated = date::now_rfc3339();
         Ok(())
+    }
+
+    /// Request ONE level of raise for a subskill: exactly the level above the current one, earned by
+    /// the evidence (SOCRATIC.md §3.2–§3.3).
+    ///
+    /// This is the whole of the raise rule, so every caller shares it. `to` must be `current + 1`:
+    /// the current level is [`Refusal::NotHigher`] (asking again is not a raise) and anything else is
+    /// [`Refusal::OneStepAtATime`]. A raise therefore never lowers a level, and lowering is not
+    /// representable here at all — a level goes down only inside [`SkillMap::record_grade`], where a
+    /// failed review costs the level it failed to prove. What is left is [`evidence::can_raise`],
+    /// whose refusal names the pass or check still missing.
+    ///
+    /// `_session` names the sitting that asked. A raise writes no evidence — a `told`-like entry for
+    /// it would anchor the spacing rule and make the next pass look prompted — so there is nowhere to
+    /// stamp it; it stays in the signature because every level event is asked for from a sitting, and
+    /// a caller must not be able to drop the sitting from the call.
+    pub fn request_raise(
+        &mut self,
+        subskill_id: &str,
+        to: u8,
+        _session: Option<&str>,
+    ) -> std::result::Result<LevelChange, Refusal> {
+        let from = self
+            .subskill(subskill_id)
+            .ok_or_else(|| Refusal::UnknownSubskill(subskill_id.to_owned()))?
+            .level;
+        if to <= from {
+            return Err(Refusal::NotHigher { from, to });
+        }
+        if to != from + 1 {
+            return Err(Refusal::OneStepAtATime { from, to });
+        }
+        self.raise(subskill_id, to)?;
+        Ok(LevelChange { from, to })
     }
 
     /// Record the evidence for one graded question, and apply the review rule.
@@ -447,6 +549,23 @@ impl SkillMap {
         Ok(entry)
     }
 
+    /// Record *Just tell me*: the learner asked to be told the answer to `question` instead of
+    /// answering it (SOCRATIC.md §3.4).
+    ///
+    /// The record is a `told` entry at the question's own `seq`, tagged `revealed` and carrying what
+    /// was told, so the spacing rule counts the telling from where the question stood and no later
+    /// pass is mistaken for unprompted recall (§3.2). It is not graded and moves no level.
+    pub fn record_reveal(&mut self, question: &Question, session: Option<&str>) -> Result<Evidence> {
+        let summary = format!("just tell me: {}", question.revealed_summary());
+        self.record_told(
+            &question.subskill,
+            ExplainReason::LearnerRequested,
+            &summary,
+            session,
+            question.seq,
+        )
+    }
+
     /// Consecutive misses on a subskill, counting back from the newest entry.
     ///
     /// A telling or an imported entry is neither a miss nor a pass, so it is skipped; a pass ends
@@ -510,6 +629,16 @@ impl SkillMap {
         out.push_str("4 can do independently · 5 can teach it / handle edge cases\n");
         out
     }
+}
+
+/// What a placement did: the level the subskill now starts at, and the diagnostic entry recorded for
+/// it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Placement {
+    /// The level the subskill now starts at, 0-5.
+    pub level: u8,
+    /// The diagnostic entry behind a start above 0; absent for level 0, which records nothing.
+    pub evidence: Option<Evidence>,
 }
 
 /// What one graded question did to the map: the evidence as recorded, the level move, the memory it

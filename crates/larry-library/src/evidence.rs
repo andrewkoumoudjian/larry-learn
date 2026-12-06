@@ -407,6 +407,22 @@ impl fmt::Display for Refusal {
 
 impl std::error::Error for Refusal {}
 
+/// Whether `subskill`'s level is still a *start* rather than a result: nothing but placement
+/// diagnostics (and the non-graded `told`/imported entries) is recorded, so a diagnostic may still
+/// place it.
+///
+/// This is the door [`crate::SkillMap::place`] opens, and the rule that closes it. One graded check
+/// that is not a placement diagnostic makes the level earned, and from then on only a raise earned
+/// through [`can_raise`] or a failed review inside [`crate::SkillMap::record_grade`] moves it: a
+/// number that a question earned must not be overwritable by a later placement, or the strictness of
+/// §3.2 would mean nothing.
+pub fn placement_open(subskill: &Subskill) -> bool {
+    !subskill
+        .evidence
+        .iter()
+        .any(|entry| entry.kind.is_graded() && entry.kind != EvidenceKind::Diagnostic)
+}
+
 /// Whether `subskill` may be raised to `to`, checked against SOCRATIC.md §3.2.
 ///
 /// Only evidence recorded *after* the subskill's last level change counts, so a raise never reuses
