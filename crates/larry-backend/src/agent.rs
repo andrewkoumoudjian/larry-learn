@@ -33,6 +33,7 @@ use crate::pending::{Ask, Pending};
 use crate::read::{Reader, SessionStore, View};
 use crate::translate::Translator;
 use crate::write::Link;
+pub use crate::write::Reopen;
 
 /// The `larry` MCP server, launched as a subprocess: stdio is the only transport every agent
 /// supports (§7: Vibe's MCP is stdio only), so Larry always offers it that way.
@@ -78,6 +79,12 @@ pub(crate) struct Lane {
     pub(crate) link: Arc<Mutex<Link>>,
     /// This connection's turn numbers, one per prompt sent.
     pub(crate) turn: Arc<AtomicU64>,
+    /// Whether the agent can replay a session with `session/load` (`initialize`'s
+    /// `agentCapabilities.loadSession`, §7): the difference between reopening and reseeding.
+    pub(crate) can_load: bool,
+    /// The recap a fresh ACP session is seeded with, until the app's next prompt carries it
+    /// (§3.5 "preamble replay", [`crate::write::Reopen::Seeded`]).
+    pub(crate) recap: Arc<Mutex<Option<String>>>,
 }
 
 /// One agent connection.
@@ -123,8 +130,10 @@ impl AcpAgent {
         let mut state = State::Idle;
         drop(machine::step(&mut state, Event::Spawn));
         drop(machine::step(&mut state, Event::Spawned));
+        let can_load;
         match client.initialize() {
             Ok(outcome) => {
+                can_load = outcome.can_load_session();
                 if let Some(info) = &outcome.agent_info {
                     view.set_agent(&info.name, &info.version);
                 }
@@ -150,6 +159,8 @@ impl AcpAgent {
             mcp: config.mcp.map(stdio_server).into_iter().collect(),
             link: Arc::new(Mutex::new(Link::default())),
             turn: Arc::new(AtomicU64::new(0)),
+            can_load,
+            recap: Arc::new(Mutex::new(None)),
         };
         let reader = Reader::new(Arc::clone(&store), Arc::clone(&view), Arc::clone(&pending));
 
@@ -173,6 +184,18 @@ impl AcpAgent {
     /// Every event, appended to the store as it went (WP-C's side of "store events, fold on read").
     pub fn store(&self) -> Arc<dyn SessionStore> {
         Arc::clone(&self.lane.store)
+    }
+
+    /// Brings the app's session `session` back onto this connection (§3.5 "preamble replay"):
+    /// `session/load` when the agent advertises it, else a fresh `session/new` seeded from the
+    /// store's recap. See [`Reopen`].
+    ///
+    /// # Errors
+    ///
+    /// A [`WireError`] when the connection cannot open a session now (a turn is running, the agent
+    /// failed or is gone) or the agent refuses both calls.
+    pub fn reopen(&self, session: &str) -> Result<Reopen, WireError> {
+        self.lane.reopen(session)
     }
 
     /// Stops the agent: the process ends, and no event follows.
@@ -232,6 +255,15 @@ impl Lane {
         self.translator.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// WP-C's on-disk store, when this connection was given one: only it knows the agent's ACP id
+    /// for a session and the recap a fresh agent session is seeded with
+    /// (`Store::acp_session`, `Store::replay_preamble`). A store without those hooks reopens
+    /// without a recap, which is what the in-memory one does.
+    pub(crate) fn disk(&self) -> Option<&crate::store::Store> {
+        let store: &dyn std::any::Any = self.store.as_ref();
+        store.downcast_ref::<crate::store::Store>()
+    }
+
     /// The connection's phase, for a caller that must know whether a turn may start.
     pub(crate) fn state(&self) -> MutexGuard<'_, State> {
         self.machine.lock().unwrap_or_else(PoisonError::into_inner)
@@ -245,10 +277,19 @@ impl Lane {
         for message in &batch {
             if let Incoming::Event { ty, data } = message {
                 let session = data["sessionID"].as_str().unwrap_or_default();
-                self.store.append(session, ty, data);
+                self.record(session, ty, data);
             }
         }
         self.fan().send(&batch);
+    }
+
+    /// Appends one event to the store, unless the agent is replaying a `session/load` for that
+    /// session: those lines are already on disk, and a second copy would fold into the transcript
+    /// twice (§3.5).
+    pub(crate) fn record(&self, session: &str, ty: &str, data: &Value) {
+        if !self.translator().replaying_app(session) {
+            self.store.append(session, ty, data);
+        }
     }
 
     /// The app's writes, one after another, on their own thread: a write may block on a slow agent
@@ -315,7 +356,7 @@ impl Pump {
                     let app = self.lane.translator().app_session(&request.session_id);
                     match self.lane.pending.request(&app, request_id.clone(), &request) {
                         Ask::Person(data) => {
-                            self.lane.store.append(&app, "permission.asked", &data);
+                            self.lane.record(&app, "permission.asked", &data);
                             batch.push(Incoming::Event { ty: "permission.asked".to_owned(), data });
                         }
                         Ask::Auto(outcome) => {

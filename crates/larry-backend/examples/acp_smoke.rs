@@ -1,5 +1,7 @@
 //! A live ACP smoke run through the backend: spawn `opencode acp` in a scratch subject directory,
-//! send one prompt, and print the translated `(ty, data)` stream the app would apply.
+//! send one prompt, print the translated `(ty, data)` stream the app would apply, then reopen the
+//! same session on a second connection (an app relaunch) and print which reopen path the agent
+//! took.
 //!
 //! ```text
 //! cargo run -p larry-backend --example acp_smoke -- [provider] [cwd] [model]
@@ -10,8 +12,9 @@
 //! value as `acpValue`; this resolves one back to it).
 //!
 //! This is a smoke run, not a test (AGENTS.md): it asserts nothing, it prints what the translator
-//! made. The store is a [`SessionStore`] that keeps its lines in memory, because the point is the
-//! event stream, not what survives a restart.
+//! made. Phase 1 runs against WP-C's on-disk [`Store`](larry_backend::store::Store), so the agent's
+//! ACP session id is recorded for the reopen; the last phase uses an in-memory store, which has no
+//! id to record and therefore takes the "seed a fresh session with the recap" path.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -19,15 +22,20 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use larry_acp::ClientInfo;
-use larry_backend::agent::{AcpAgent, Config};
+use larry_backend::agent::{AcpAgent, Config, Reopen};
+use larry_backend::machine::State;
 use larry_backend::read::SessionStore;
+use larry_backend::store::{Header, Store};
 use opencode_kit::client::{Backend, Incoming, Write};
 use opencode_kit::prompt::Prompt;
-use serde_json::Value;
 use rune::Waker;
+use serde_json::Value;
 
-/// How long the whole run may take: a cold, plugin-heavy agent takes tens of seconds to answer.
+/// How long one phase may take: a cold, plugin-heavy agent takes tens of seconds to answer.
 const RUN_DEADLINE: Duration = Duration::from_secs(240);
+
+/// How long a reopened connection is watched for the replay it is asked to suppress.
+const REPLAY_WINDOW: Duration = Duration::from_secs(3);
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).filter(|arg| !arg.starts_with("--")).collect();
@@ -51,25 +59,36 @@ fn run(provider: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
     let directory = std::path::Path::new(cwd)
         .canonicalize()
         .map_err(|error| format!("cannot resolve {cwd}: {error}"))?;
+    let library = directory.clone();
 
     println!("provider  {provider}");
     println!("directory {}", directory.display());
+    println!("library   {}", library.display());
 
-    let store = Arc::new(Memory::default());
-    let agent = AcpAgent::open(Config {
-        provider: provider.to_owned(),
-        directory: directory.clone(),
-        store: Arc::clone(&store) as Arc<dyn SessionStore>,
-        mcp: None,
-        client: ClientInfo::new("larry-learn", "0.1.0"),
-    })
-    .map_err(|error| format!("cannot open the agent: {error}"))?;
+    // Phase 1: a turn on a real store, so the agent's ACP session id is written down.
+    let store = Arc::new(Store::open(&library));
+    let session = store.create(
+        &directory,
+        Header {
+            session_id: String::new(),
+            cwd: directory.display().to_string(),
+            agent: "learn".to_owned(),
+            model: model.unwrap_or_default().to_owned(),
+            provider: provider.to_owned(),
+            created: 0,
+            title: "acp smoke".to_owned(),
+            acp_session_id: None,
+            parent: None,
+            subject: None,
+            mode: Some("learn".to_owned()),
+        },
+    );
+    println!("session   {session}");
+
+    let agent = open(provider, &directory, Arc::clone(&store) as Arc<dyn SessionStore>)?;
     println!("state     {:?}", agent.state().label());
-
-    let wake: Waker = Arc::new(|| {});
-    let inbox = agent.subscribe(wake);
+    let inbox = agent.subscribe(wake());
     let writes = agent.writes();
-    let session = format!("ses_smoke_{}", std::process::id());
     writes
         .send(Write::StartAs {
             session: session.clone(),
@@ -82,42 +101,100 @@ fn run(provider: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
             },
         })
         .map_err(|error| format!("the write lane closed: {error}"))?;
-
-    let deadline = Instant::now() + RUN_DEADLINE;
-    let mut last_state = agent.state();
-    while Instant::now() < deadline {
-        let Ok(message) = inbox.recv_timeout(Duration::from_millis(500)) else {
-            if is_terminal(&last_state) {
-                break;
-            }
-            last_state = agent.state();
-            continue;
-        };
-        match message {
-            Incoming::Event { ty, data } => print_event(&ty, &data),
-            Incoming::Status(note) => println!("status    {note}"),
-            Incoming::Failed(error) => println!("failed    {error}"),
-            Incoming::SendFailed { session, id, error } => println!("send-failed {session} {id}: {error}"),
-            other => println!("incoming  {}", kind_of(&other)),
-        }
-        last_state = agent.state();
-        if is_terminal(&last_state) {
-            break;
-        }
-    }
-
-    println!();
+    let events = listen(&agent, &inbox, RUN_DEADLINE, true);
+    println!("events    {events}");
     println!("state     {:?}", agent.state().label());
-    println!("stored    {} events", store.events.lock().map(|events| events.len()).unwrap_or(0));
+    println!("acp id    {:?}", store.acp_session(&session));
+
+    // The reads this connection answers: the pickers learn the agent's own modes, models and
+    // commands from the session it opened, so they are asked while that session is open.
+    println!();
     println!("reads:");
-    for path in ["/api/session", "/api/agent", "/api/model", "/api/provider", "/api/command", "/api/info", "/api/vcs/status"] {
+    for path in [BOOT_LIST, "/api/agent", "/api/model", "/api/provider", "/api/command", "/api/info", "/api/vcs/status"] {
         match agent.read(path) {
-            Ok(value) => println!("  {path:<18} {}", trim(&value, 160)),
+            Ok(value) => println!("  {path:<18} {}", trim(&value, 200)),
             Err(error) => println!("  {path:<18} {error}"),
         }
     }
+    println!();
+    println!("store     after one turn");
+    show(&store, &session);
     agent.shutdown();
+
+    // Phase 2: a relaunch. The store remembers the agent's session, so the agent replays it.
+    println!();
+    println!("reopen    a fresh connection, same store");
+    let second = open(provider, &directory, Arc::clone(&store) as Arc<dyn SessionStore>)?;
+    let inbox = second.subscribe(wake());
+    let path = second.reopen(&session).map_err(|error| format!("reopen failed: {error}"))?;
+    println!("path      {path:?}");
+    let replayed = listen(&second, &inbox, REPLAY_WINDOW, false);
+    println!("replay    {replayed} events shown (the store already has them)");
+    println!("state     {:?}", second.state().label());
+    println!();
+    println!("store     after the reopened session replayed");
+    show(&store, &session);
+    second.shutdown();
+
+    // Phase 3: no store of the agent's id, so the session is seeded from the recap instead.
+    println!();
+    println!("reopen    an in-memory store, which knows no ACP session");
+    let memory = Arc::new(Memory::default());
+    let third = open(provider, &directory, Arc::clone(&memory) as Arc<dyn SessionStore>)?;
+    let path = third.reopen(&session).map_err(|error| format!("reopen failed: {error}"))?;
+    println!("path      {path:?}");
+    println!("state     {:?}", third.state().label());
+    println!("seeded    {}", matches!(path, Reopen::Seeded));
+    third.shutdown();
+
     Ok(())
+}
+
+fn open(provider: &str, directory: &std::path::Path, store: Arc<dyn SessionStore>) -> Result<AcpAgent, String> {
+    AcpAgent::open(Config {
+        provider: provider.to_owned(),
+        directory: directory.to_path_buf(),
+        store,
+        mcp: None,
+        client: ClientInfo::new("larry-learn", "0.1.0"),
+    })
+    .map_err(|error| format!("cannot open the agent: {error}"))
+}
+
+fn wake() -> Waker {
+    Arc::new(|| {})
+}
+
+/// Prints what the agent says, and returns how many `Incoming::Event`s it made.
+///
+/// `until_idle` runs the phase to the end of its turn (a prompt was sent); otherwise it watches
+/// for `window` and stops.
+fn listen(agent: &AcpAgent, inbox: &std::sync::mpsc::Receiver<Incoming>, window: Duration, until_idle: bool) -> usize {
+    let deadline = Instant::now() + window;
+    let mut events = 0;
+    let mut turn = false;
+    while Instant::now() < deadline {
+        if let Ok(message) = inbox.recv_timeout(Duration::from_millis(500)) {
+            match message {
+                Incoming::Event { ty, data } => {
+                    events += 1;
+                    print_event(&ty, &data);
+                }
+                Incoming::Status(note) => println!("status    {note}"),
+                Incoming::Failed(error) => println!("failed    {error}"),
+                Incoming::SendFailed { session, id, error } => println!("send-failed {session} {id}: {error}"),
+                other => println!("incoming  {}", kind_of(&other)),
+            }
+        }
+        let state = agent.state();
+        if matches!(state, State::Prompting { .. }) {
+            turn = true;
+        }
+        if is_terminal(&state) || (until_idle && turn && matches!(state, State::Ready { .. })) {
+            break;
+        }
+    }
+    events
 }
 
 /// `provider:id[:variant]` as the `ModelRef` a prompt carries.
@@ -142,8 +219,39 @@ fn print_event(ty: &str, data: &Value) {
     println!("event     {ty:<28} {detail}");
 }
 
-fn is_terminal(state: &larry_backend::machine::State) -> bool {
-    matches!(state, larry_backend::machine::State::Failed { .. } | larry_backend::machine::State::Closed)
+/// The app's boot read: top-level, live sessions, newest first.
+const BOOT_LIST: &str = "/api/session?parentID=null&archived=false&order=desc&limit=500";
+
+/// What the store answers for one session: the top-level list the sidebar shows, the messages the
+/// timeline folds, and how many event lines the file holds (the duplicate check after a replay).
+fn show(store: &Store, session: &str) {
+    let list = store.list_query("parentID=null&archived=false&order=desc&limit=500");
+    let rows = list["data"].as_array().cloned().unwrap_or_default();
+    let ids: Vec<String> = rows.iter().map(|row| row["id"].as_str().unwrap_or_default().to_owned()).collect();
+    println!("  list      {} top-level: {}", rows.len(), ids.join(", "));
+    let page = store.page_query(session, "limit=50&order=asc");
+    let messages = page["data"].as_array().cloned().unwrap_or_default();
+    println!("  messages  {}", messages.len());
+    for message in &messages {
+        println!("            {}", one_line(message));
+    }
+    println!("  lines     {} events in the file", store.transcript(session).len());
+}
+
+/// One folded message on one line: its kind and its text.
+fn one_line(message: &Value) -> String {
+    let kind = message["type"].as_str().unwrap_or("?");
+    let texts: Vec<&str> = message["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|part| part["text"].as_str())
+        .collect();
+    format!("{kind:<10} {}", texts.join(" ").replace('\n', " "))
+}
+
+fn is_terminal(state: &State) -> bool {
+    matches!(state, State::Failed { .. } | State::Closed)
 }
 
 fn kind_of(message: &Incoming) -> String {
@@ -165,7 +273,7 @@ fn trim(value: &Value, width: usize) -> String {
     format!("{cut}…")
 }
 
-/// The store this run needs: every event kept in memory, so the run can print what was stored.
+/// The store the seeded phase needs: every event kept in memory, no ACP id to reopen.
 #[derive(Default)]
 struct Memory {
     events: Mutex<Vec<(String, String, Value)>>,

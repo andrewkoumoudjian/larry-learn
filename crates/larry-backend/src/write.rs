@@ -11,11 +11,13 @@
 //! [`WireKind::Unsupported`](opencode_kit::wire_error::WireKind::Unsupported).
 
 use std::sync::atomic::Ordering;
+use std::sync::{MutexGuard, PoisonError};
 
 use larry_acp::schema::{
     ContentBlock, ResourceLink, SessionConfigOptionValue, SessionConfigValueId, SessionId,
     StopReason, TextContent,
 };
+use larry_acp::SessionMeta;
 use opencode_kit::client::{Incoming, Write};
 use opencode_kit::prompt::Prompt;
 use opencode_kit::wire_error::{WireError, WireKind};
@@ -29,6 +31,21 @@ use crate::machine::{self, Event, State};
 pub(crate) struct Link {
     pub(crate) app: Option<String>,
     pub(crate) acp: Option<String>,
+}
+
+/// How a reopened session was brought back (`docs/larry/BACKEND_SEAM.md` §3.5 "preamble replay").
+///
+/// The agent decides: `session/load` when it advertises `loadSession`, else a fresh `session/new`
+/// whose first prompt carries the store's recap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Reopen {
+    /// The connection already had this session open: nothing was asked of the agent.
+    Open,
+    /// `session/load`: the agent still has the transcript (its replay is suppressed, the store
+    /// already holds those events).
+    Loaded,
+    /// `session/new`: a fresh agent session, seeded from the store's recap on the next prompt.
+    Seeded,
 }
 
 impl crate::agent::Lane {
@@ -165,6 +182,7 @@ impl crate::agent::Lane {
     /// [`Self::prompt`], where `app` is the session id the app chose and `directory` the subject
     /// folder to open it in.
     fn prompt_as(&self, app: &str, directory: &str, prompt: &Prompt, id: Option<&str>, batch: &mut Vec<Incoming>) {
+        let prompt = &self.with_preamble(prompt);
         let session = match self.open_session(app, directory, batch) {
             Some(session) => session,
             None => return,
@@ -275,6 +293,9 @@ impl crate::agent::Lane {
                 let acp = meta.session_id.0.to_string();
                 self.bind(app, &acp);
                 self.translator().bind(&acp, app);
+                if let Some(disk) = self.disk() {
+                    disk.record_acp_session(app, &acp);
+                }
                 let effects = {
                     let mut state = self.state();
                     machine::step(&mut state, Event::SessionOpened { session: app.to_owned() })
@@ -292,6 +313,114 @@ impl crate::agent::Lane {
             }
         }
     }
+
+    /// Brings the app's session `app` back onto this connection (§3.5 "preamble replay").
+    ///
+    /// `session/load` replays what the agent still remembers when it advertises `loadSession`
+    /// (opencode does, §7); its replay is suppressed, because the store already holds those
+    /// events. Otherwise a fresh `session/new` is opened and seeded with the store's recap, which
+    /// rides the app's next prompt as a preamble — the agent sees it once, at the head of its
+    /// first prompt, and the app's transcript is written once, by the store.
+    ///
+    /// # Errors
+    ///
+    /// A [`WireError`] when the connection is not in a state that may open a session (a turn
+    /// running, a failed or closed agent), or when the agent refuses both calls.
+    pub(crate) fn reopen(&self, app: &str) -> Result<Reopen, WireError> {
+        if self.acp_session(app).is_some() {
+            return Ok(Reopen::Open);
+        }
+        let phase = self.state().clone();
+        let refuse = |detail: &str| WireError::new("POST", "/api/session/reopen", WireKind::Other(detail.to_owned()));
+        match &phase {
+            State::Initializing => {}
+            State::Idle | State::Spawning => return Err(refuse("the agent is not initialized yet")),
+            State::Ready { .. } | State::Prompting { .. } => {
+                return Err(refuse("the agent drives one session at a time; close the open one first"));
+            }
+            State::Failed { reason } => return Err(refuse(reason)),
+            State::Closed => return Err(refuse("the agent is gone")),
+        }
+        let mut batch = Vec::new();
+        let known = self.disk().and_then(|disk| disk.acp_session(app));
+        if self.can_load
+            && let Some(acp) = known
+        {
+            {
+                // Named before the call: the agent replays while `session/load` is still in
+                // flight, and those updates must be filed under the app's own session id.
+                let mut translator = self.translator();
+                translator.replaying(&acp, true);
+                translator.bind(&acp, app);
+            }
+            let loaded = self.client.load_session(SessionId::new(acp.clone()), self.directory.clone(), self.mcp.clone());
+            match loaded {
+                Ok(meta) => {
+                    self.ready(app, &acp, &meta, &mut batch);
+                    self.deliver(batch);
+                    return Ok(Reopen::Loaded);
+                }
+                Err(error) => {
+                    self.translator().replaying(&acp, false);
+                    batch.push(Incoming::Status(format!("the agent could not replay this session ({error}); starting a fresh one")));
+                }
+            }
+        }
+        let opened = self.client.new_session(self.directory.clone(), self.mcp.clone());
+        let meta = match opened {
+            Ok(meta) => meta,
+            Err(error) => return Err(refuse(&error.to_string())),
+        };
+        let acp = meta.session_id.0.to_string();
+        self.ready(app, &acp, &meta, &mut batch);
+        if let Some(disk) = self.disk() {
+            let recap = disk.replay_preamble(app);
+            if !recap.trim().is_empty() {
+                *self.preamble() = Some(recap);
+                batch.push(Incoming::Status("the agent starts fresh; its first prompt carries the session's recap".to_owned()));
+            }
+        }
+        self.deliver(batch);
+        Ok(Reopen::Seeded)
+    }
+
+    /// Puts the connection in `Ready` for `app`, bound to the agent's session `acp`.
+    fn ready(&self, app: &str, acp: &str, meta: &SessionMeta, batch: &mut Vec<Incoming>) {
+        if let Some(modes) = &meta.modes {
+            self.view.set_modes(modes);
+        }
+        if let Some(options) = &meta.config_options {
+            self.view.set_config_options(options);
+        }
+        self.bind(app, acp);
+        self.translator().bind(acp, app);
+        if let Some(disk) = self.disk() {
+            disk.record_acp_session(app, acp);
+        }
+        let effects = {
+            let mut state = self.state();
+            machine::step(&mut state, Event::SessionOpened { session: app.to_owned() })
+        };
+        for effect in effects {
+            if let machine::Effect::Announce { note } = effect {
+                batch.push(Incoming::Status(note));
+            }
+        }
+    }
+
+    /// `prompt` with the reopened session's recap in front of it, the recap taken once (§3.5).
+    fn with_preamble(&self, prompt: &Prompt) -> Prompt {
+        match self.preamble().take() {
+            Some(recap) => Prompt { text: format!("{recap}\n\n{}", prompt.text), ..prompt.clone() },
+            None => prompt.clone(),
+        }
+    }
+
+    /// The recap a [`Reopen::Seeded`] left for the next prompt.
+    fn preamble(&self) -> MutexGuard<'_, Option<String>> {
+        self.recap.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
 
     /// Switches the session's model to `model` before a prompt runs, when the agent lists it.
     ///

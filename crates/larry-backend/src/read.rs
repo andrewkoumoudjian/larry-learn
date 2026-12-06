@@ -28,7 +28,11 @@ use crate::pending::Pending;
 /// `{ id, title, parentID?, location: { directory }, time: { created, updated, idle?, archived? },
 /// model?, agent?, cost? }`, and a message is `{ id, type: "user" | "assistant" | …, time,
 /// content: [parts] }`.
-pub trait SessionStore: Send + Sync {
+///
+/// `Any` is the supertrait so a reopened session can reach WP-C's on-disk store
+/// (`crate::store::Store`, whose `acp_session` and `replay_preamble` a trait object cannot name)
+/// by downcasting; a store without those hooks still reopens, it just has nothing to replay.
+pub trait SessionStore: Send + Sync + std::any::Any {
     /// `GET /api/session`: every session of this subject, newest `time.updated` first.
     fn list(&self) -> Vec<Value>;
 
@@ -442,9 +446,12 @@ impl Reader {
     }
 
     /// `/api/session`'s rows, filtered the way the app asks (`parentID`, `archived`, `search`).
+    ///
+    /// `parentID=null` is the app's boot read for top-level sessions, and OpenCode spells "no
+    /// parent" as a missing key or a JSON `null` — both match, so the sidebar is not empty.
     fn sessions(&self, query: &str) -> Vec<Value> {
         let params = params(query);
-        let parent = params.get("parentID").map(String::as_str);
+        let parent = params.get("parentID").map(String::as_str).filter(|parent| !parent.is_empty());
         let archived = match params.get("archived").map(String::as_str) {
             Some("true") => Some(true),
             Some("false") => Some(false),
@@ -455,6 +462,7 @@ impl Reader {
             .list()
             .into_iter()
             .filter(|row| match parent {
+                Some("null") => row["parentID"].is_null(),
                 Some(parent) => row["parentID"].as_str() == Some(parent),
                 None => true,
             })
