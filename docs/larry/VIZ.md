@@ -2,6 +2,11 @@
 
 Decided 2026-12-06. Supersedes the open question in research/CODEMODE.md §7 and §10.4.
 
+**No new engine or crate.** Larry adds three things to the existing PsychoScript stack: the drawing nodes (§2),
+`opencode_plugin_runtime::inline` (a no-services sandbox profile, a budget and a headless `check` for a script that
+arrives in a reply instead of a plugin folder), and the timeline part that hosts it (§3). All three are generic,
+so any agent reply can carry one.
+
 The tutor's visuals are **small PsychoScript programs that run in the app**, on the same sandboxed VM, `@rune/ui` bridge and
 `opencode-plugin-spec` node contract that the app's plugins use. They are not HTML, a web view or images. They inherit the
 theme, the palette, accessibility, reduced motion and the sandbox for free, and they stay live: a slider changes the plot.
