@@ -1,6 +1,6 @@
 //! Print each mode's composed preamble size — bytes and estimated tokens — before against after
-//! the sittings, memory, code-mode, sources, examiner, placement and course update, then the
-//! examiner brief.
+//! the live-visual guidance, then the examiner brief and the size of the on-demand `larry-viz`
+//! skill the guidance points at.
 //!
 //!   nice -n 19 env CARGO_TARGET_DIR=target/larry-pedagogy \
 //!     cargo run -j 2 -p larry-pedagogy --example print_preambles
@@ -16,18 +16,21 @@ use std::process::ExitCode;
 
 use larry_pedagogy::{
     ActiveObjective, Mode, PREAMBLE_TOKEN_BUDGET, SessionContext, SubjectInfo, SubagentKind,
-    agents_md, estimate_tokens, session_preamble, subagent_brief,
+    VIZ_SKILL_NAME, agents_md, estimate_tokens, session_preamble, subagent_brief, viz_skill,
 };
 
-/// The composed preamble as it stood before the update: mode id, byte length, ~tokens.
+/// The composed preamble as it stood before the visual guidance went into `learn.md` and
+/// `practice.md`: mode id, byte length, ~tokens. The rest of the preamble was already at its
+/// ceiling, which is why the visuals arrive as two paragraphs here and the API as a skill loaded when
+/// the tutor first writes one.
 const BEFORE: [(&str, usize, usize); 7] = [
-    ("learn", 22_785, 5_668),
-    ("review", 22_156, 5_512),
-    ("practice", 23_136, 5_756),
-    ("diagnose", 22_293, 5_546),
-    ("assess", 21_340, 5_309),
-    ("design_curriculum", 22_489, 5_595),
-    ("ask", 22_017, 5_478),
+    ("learn", 24_958, 6_199),
+    ("review", 24_169, 6_006),
+    ("practice", 25_289, 6_286),
+    ("diagnose", 24_468, 6_080),
+    ("assess", 23_384, 5_811),
+    ("design_curriculum", 24_662, 6_130),
+    ("ask", 23_355, 5_805),
 ];
 
 /// The growth one preamble is allowed against [`BEFORE`] before the report says so.
@@ -89,6 +92,13 @@ fn main() -> ExitCode {
         agents.len(),
         estimate_tokens(&agents),
         agents.matches("{{").count()
+    );
+
+    let skill = viz_skill();
+    println!(
+        "\n{VIZ_SKILL_NAME} skill (loaded on demand, never in a preamble): {} bytes, ~{} tokens",
+        skill.len(),
+        estimate_tokens(&skill)
     );
 
     if over.is_empty() {

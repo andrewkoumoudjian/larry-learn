@@ -8,5 +8,11 @@ publish = false
 
 [dependencies]
 
+# `build.rs` reads `../opencode-plugin-spec/contract.json` and renders the `larry-viz` skill's API
+# section from it (`docs/larry/VIZ.md` §5), so the skill cannot drift. Build-time only: the crate
+# still composes plain text with no runtime dependency.
+[build-dependencies]
+serde_json.workspace = true
+
 [lints]
 workspace = true

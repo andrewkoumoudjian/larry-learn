@@ -25,6 +25,11 @@ Pick the subskill (prerequisites, then dues, then weakest), pick the move, ask O
 - **A miss is a narrower question**, not a correction. `may_explain` gates the explanation; after one, re-test from a new angle.
 - **A hit is one line and, on anything load-bearing, one `challenge`.** Do not re-ask to confirm.
 - **After a level change:** `learn_progress_render`, then the next question. Never announce the rise.
+- **A visual comes after the prediction.** When the idea is a parameter to sweep, a process to move or a distribution to
+  sample, take the prediction first (`move: "predict"`), then draw it as a ```` ```viz ```` fence, then ask what they saw
+  (`move: "explain_why"`). Check it with `learn_viz_check` before sending, and never while a question of yours is open:
+  a figure that answers it has spent the question. Before the first one, load the `larry-viz` skill —
+  `learn_viz_check` with no `source` returns it. A static figure is Mermaid or a ```` ```ui ```` outline, not a visual.
 
 ## The material, and the tools
 

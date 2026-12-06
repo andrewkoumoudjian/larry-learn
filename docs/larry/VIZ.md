@@ -42,7 +42,7 @@ All three are reusable primitives, which ARCHITECTURE's contract-surface rule al
 - **`slider`:** `{ value, min, max, step, label, format, onChange }`, drawn with the app's control styling (same track and thumb
   as the knobs and settings controls), with keyboard support (←/→, Home/End) and a numeric readout in tabular figures.
 
-**Time:** `view.now()` (seconds, frame clock) drives animation. The host stops ticking when the visual is offscreen or
+**Time:** `ui.now()` (seconds, frame clock) drives animation. The host stops ticking when the visual is offscreen or
 reduced motion is on, then renders the final frame. Animations are explanatory, like a cart moving or a vector rotating,
 never decorative.
 
@@ -59,7 +59,7 @@ never decorative.
   the fence as a code block.
 - **When it fails:** one weak line, "This visual didn't run", plus the error in the source view. Never a red box.
 - **Sandbox:** `opencode_plugin_runtime::inline`'s `sandbox`: the module gets `@rune/ui` and `view` only. No services,
-  network, files, timers beyond `view.now()` or `require` of other modules (a `require` of anything but `@rune/ui` is a check
+  network, files, timers beyond `ui.now()` or `require` of other modules (a `require` of anything but `@rune/ui` is a check
   error). There's a per-call watchdog (the runtime's 250 ms), a 16 MiB memory cap and the §4 node budget, counted by the
   runtime's own entry shim as the script draws.
 

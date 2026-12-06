@@ -21,6 +21,7 @@ The defining condition: the idea you are exercising must be **inactive** when th
 - **The exercise bank first.** When the subject has one, pose its textbook exercises: the statement as the book states it, the target still unnamed, and the bank's committed solution as the answer key rather than one you re-derive. A problem of your own still gets solved and broken first.
 - **Never announce the target.** The statement is a situation, not a lesson title. If the applicable idea is unmistakable, that is a deliberate low-rung recall demand, not an accident.
 - **Solve it, and try to break it, before you pose it.** No route may skip the target, and the solution may need nothing beyond the material. A wrong model solution grades them against a lie.
+- **A visual carries the situation, never the solution.** Where the setup is a parameter to sweep or a process to watch, a ```` ```viz ```` fence can show it — checked with `learn_viz_check`, and never holding what the committed solution says.
 
 ## While they work
 

@@ -31,6 +31,18 @@ pub const COMMANDS: &str = include_str!("../prompts/commands.md");
 /// The `AGENTS.md` template for a subject directory, with `{{placeholders}}` for [`agents_md`].
 const AGENTS_MD_TEMPLATE: &str = include_str!("../prompts/agents_md.md");
 
+/// The hand-written half of the `larry-viz` skill (`docs/larry/VIZ.md` §1, §5), with `{{viz_contract}}`
+/// for [`viz_skill`].
+const VIZ_SKILL_TEMPLATE: &str = include_str!("../prompts/viz_skill.md");
+
+/// The other half: the `viz` nodes and their props, rendered from
+/// `crates/opencode-plugin-spec/contract.json` by `build.rs`, so the skill cannot document a prop the
+/// host does not decode.
+const VIZ_CONTRACT: &str = include_str!(concat!(env!("OUT_DIR"), "/viz_contract.md"));
+
+/// The `larry-viz` skill's name, as a skill directory and its frontmatter spell it.
+pub const VIZ_SKILL_NAME: &str = "larry-viz";
+
 /// The rough ceiling for one composed preamble, in estimated tokens (see [`estimate_tokens`]).
 ///
 /// Raised from 6,000 when sittings, the memory model, code mode, sources, the examiner, placement
@@ -397,6 +409,20 @@ pub fn agents_md(subject: &SubjectInfo) -> String {
             ("objective_path", &objective_path),
         ],
     )
+}
+
+/// The `larry-viz` skill: the agent's guide to writing a live visual (`docs/larry/VIZ.md` §1, §5).
+///
+/// Two halves, so neither can drift: [`VIZ_SKILL_TEMPLATE`] is the hand-written doctrine — the module
+/// shape, `ui.now()`, tone words, the budget, predict → observe → explain, the three exemplars — and
+/// [`VIZ_CONTRACT`] is rendered from `opencode-plugin-spec`'s `contract.json` at build time, so the nodes
+/// and props it lists are the ones the host decodes.
+///
+/// The preamble does not carry this text: `Mode::Learn` and `Mode::Practice` point at it in a few
+/// sentences, and the agent loads the whole thing on demand (`learn_viz_check` with no `source` returns
+/// it), which is how it stays inside [`PREAMBLE_TOKEN_BUDGET`]. `--viz-skill` prints it.
+pub fn viz_skill() -> String {
+    fill(VIZ_SKILL_TEMPLATE, &[("viz_contract", VIZ_CONTRACT.trim_end())])
 }
 
 /// `Title (slug)` as far as the parts exist: used for both the context header and the objective

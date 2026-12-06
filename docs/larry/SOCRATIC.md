@@ -113,6 +113,12 @@ A `fail` on `review` lowers the level by 1 and logs a misconception if one was e
   transitions.
 - `learn_state_export` / `learn_state_import`: the Socratic **save-state block** (topic, map with levels, misconceptions,
   covered ground), so a learner can carry state to any chatbot and back.
+- `learn_viz_check { source, save_as?, open_question_id?, guard? }` gates a live visual (VIZ.md §1, §5): it compiles the
+  visual's module headless in both themes, enforces the budget, and does not let the visual answer a question that is still
+  open — it is given the open `learn_ask` id and the examiner's guard text, and reports a leak when the source quotes the
+  committed answer, the rubric or a correct option. Called with no `source` it returns the `larry-viz` skill: the API costs
+  the preamble nothing and is loaded when the tutor first needs it. `save_as` keeps the module as
+  `<subject>/artifacts/viz/<name>.js`, and only once it passes.
 
 ### 3.4 UI
 
@@ -140,6 +146,9 @@ A `fail` on `review` lowers the level by 1 and logs a misconception if one was e
   chosen move → stop → `learn_grade` → wrong: a narrower question (`may_explain` gates `learn_explain`) → right: sometimes
   a `challenge` → re-render on any level change.
 - New material: predict → draw it out → `learn_explain(underivable)` only for what cannot be derived → check.
+- A live visual only after the prediction: predict → the visual (a `viz` fence) → "explain what you saw". Never while a
+  question of the tutor's is open, and never for a static figure (Mermaid or a `ui` outline is the right size). VIZ.md
+  §1, §5.
 - Strictness: vague ≠ correct, never credit unexpressed insight, no flattery, levels only via tools.
 - Diagnostic first (Diagnose phase), the learner may override the start, unannounced spaced review, the mastery criterion
   and the final assessment.
