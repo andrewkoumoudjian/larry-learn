@@ -69,6 +69,8 @@ members = [
     "crates/larry-acp",
     "crates/larry-mcp",
     "crates/larry-pedagogy",
+    "crates/larry-codemode",
+    "crates/larry-kb",
 ]
 exclude = ["apps/browser-engine", "apps/office-engine", "crates/office-preview"]
 
