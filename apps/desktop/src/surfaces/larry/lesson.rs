@@ -19,7 +19,10 @@
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
-use larry_lesson::{LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView};
+use larry_lesson::{
+    CurriculumEvent, CurriculumState, LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, SourcesEvent,
+    SourcesState, Tab,
+};
 use opencode_kernel::Slot;
 use session_view::composer::ComposerHost as _;
 use opencode_ui::palette::Pal;
@@ -31,6 +34,10 @@ use crate::App;
 pub struct Surface {
     /// The panel's machine (`features/larry-lesson`).
     pub panel: LessonPanelState,
+    /// The Curriculum tab's machine: the whole course, every objective's plan.
+    pub curriculum: CurriculumState,
+    /// The Sources tab's machine: the learner's materials and their outlines.
+    pub sources: SourcesState,
     /// The subject directory the data was read from, and its fingerprint.
     source: RefCell<Option<(PathBuf, u64)>>,
     /// The frame clock of the last read, so the panel's files are read once a second.
@@ -46,7 +53,7 @@ pub struct Surface {
 
 impl Default for Surface {
     fn default() -> Self {
-        Self { panel: LessonPanelState::Empty, source: RefCell::new(None), checked: Cell::new(0.0), opened: RefCell::new(None), pane: Cell::new((392.0, 0.0)), steer: Cell::new(None) }
+        Self { panel: LessonPanelState::Empty, curriculum: CurriculumState::default(), sources: SourcesState::default(), source: RefCell::new(None), checked: Cell::new(0.0), opened: RefCell::new(None), pane: Cell::new((392.0, 0.0)), steer: Cell::new(None) }
     }
 }
 
@@ -102,18 +109,43 @@ impl LessonHost for App {
         self.kernel.slots.untracked(&SURFACE).steer.set(Some(steer));
         self.kernel.slots.touch(&SURFACE);
     }
+
+    fn curriculum(&self) -> &CurriculumState {
+        &self.kernel.slots.get(&SURFACE).curriculum
+    }
+
+    fn curriculum_mut(&mut self) -> &mut CurriculumState {
+        &mut self.kernel.slots.get_mut(&SURFACE).curriculum
+    }
+
+    fn sources_tab(&self) -> &SourcesState {
+        &self.kernel.slots.get(&SURFACE).sources
+    }
+
+    fn sources_tab_mut(&mut self) -> &mut SourcesState {
+        &mut self.kernel.slots.get_mut(&SURFACE).sources
+    }
+
+    fn open_source(&mut self, target: larry_core::SourceTarget) {
+        super::open_source(self, target);
+    }
 }
 
 /// The panel's one tab, as the strip lists it: first in the side pane, and the one a session with
 /// nothing else open shows.
 pub(crate) fn tabs() -> Vec<crate::panels::PanelTabDesc> {
-    vec![crate::panels::PanelTabDesc::new(TAB, TITLE).first()]
+    // Lesson, then the whole course, then the materials it came from (`larry_lesson::Tab`).
+    vec![
+        crate::panels::PanelTabDesc::new(TAB, TITLE).first(),
+        crate::panels::PanelTabDesc::new(Tab::Curriculum.id(), Tab::Curriculum.title()),
+        crate::panels::PanelTabDesc::new(Tab::Sources.id(), Tab::Sources.title()),
+    ]
 }
 
 /// The panel itself, drawn for the strip's active tab at the pane's size.
 pub(crate) fn view(s: &App, p: &Pal, ctx: &crate::panels::PanelViewCtx<'_>) -> rune::El {
     s.kernel.slots.untracked(&SURFACE).pane.set((ctx.pane_size.0, ctx.pane_size.1));
-    larry_lesson::panel(s, p)
+    larry_lesson::panel_for(s, p, Tab::from_id(ctx.tab.id.as_str()))
 }
 
 /// The once-a-second read of the session's subject, and the steer the learner queued.
@@ -132,7 +164,9 @@ pub(crate) fn poll(s: &mut App) {
     // for a shot. A live run reads the session's own directory below.
     if !primed && super::shown_subject().as_deref() == Some(subject_slug(&directory).as_str()) {
         prime(s, &directory);
-        show(s);
+        if let Some(id) = s.active_session_id().map(str::to_owned) {
+            open_tabs(s, &id, &shown_tab());
+        }
     }
     if checked > 0.0 && clock - checked < POLL_SECS {
         return;
@@ -151,7 +185,18 @@ pub(crate) fn poll(s: &mut App) {
     let data = load(&directory);
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
+    load_course(s, &directory);
     s.kernel.slots.touch(&SURFACE);
+}
+
+/// The Curriculum and Sources tabs' reads, on the same fingerprint as the lesson's: a few small
+/// files, so they are read where the lesson's are. The index's outlines come from
+/// `sources/index.md` until the knowledge base is handed in (`LessonHost::knowledge`).
+fn load_course(s: &mut App, directory: &std::path::Path) {
+    let curriculum = larry_lesson::curriculum::load(directory, None, &larry_core::date::today());
+    larry_lesson::dispatch_curriculum(s, CurriculumEvent::DataChanged { data: curriculum });
+    let sources = larry_lesson::sources::load(directory, None);
+    larry_lesson::dispatch_sources(s, SourcesEvent::DataChanged { data: Some(sources) });
 }
 
 /// The subject and objective the routed session runs in, read once: `subject.json`'s
@@ -172,6 +217,11 @@ fn objective(directory: &std::path::Path) -> Option<larry_core::Objective> {
 /// A directory's own folder name, for the `--larry-subject` lever.
 fn subject_slug(directory: &std::path::Path) -> String {
     directory.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+/// The routed session's subject directory, for the source links it opens.
+pub(crate) fn subject_directory(s: &App) -> Option<PathBuf> {
+    routed_directory(s)
 }
 
 /// The routed session's directory: where its subject lives.
@@ -196,7 +246,25 @@ fn open_once(s: &mut App, directory: &std::path::Path) {
         return;
     }
     s.kernel.slots.get_mut(&SURFACE).opened.replace(Some(session.clone()));
-    s.open_side_tab_for_session(&session, &crate::panels::panel_key(PLUGIN, TAB), Some(crate::panels::SessionPane::Side), false, true);
+    open_tabs(s, &session, &shown_tab());
+}
+
+/// Puts all three tabs in the side pane's strip, in their order, and shows `active`: the panel is
+/// one provider, so the course and its materials sit beside the lesson rather than behind `+`.
+fn open_tabs(s: &mut App, session: &str, active: &str) {
+    let pane = Some(crate::panels::SessionPane::Side);
+    for (i, tab) in [Tab::Lesson, Tab::Curriculum, Tab::Sources].into_iter().enumerate() {
+        s.open_side_tab_for_session(session, &crate::panels::panel_key(PLUGIN, tab.id()), pane, false, i == 0);
+    }
+    if active != Tab::Sources.id() {
+        s.open_side_tab_for_session(session, &crate::panels::panel_key(PLUGIN, active), pane, false, active == TAB);
+    }
+}
+
+/// The tab the panel opens on: `--larry-tab curriculum|sources`, the lever that puts the other
+/// tabs on screen for a shot; the lesson otherwise.
+fn shown_tab() -> String {
+    crate::arg("--larry-tab").map_or_else(|| TAB.to_owned(), |id| Tab::from_id(&id).id().to_owned())
 }
 
 /// The queued steer into the composer, so the learner can send it as their next prompt.
@@ -217,6 +285,7 @@ pub(crate) fn prime(s: &mut App, directory: &std::path::Path) {
     let data = load(directory);
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
+    load_course(s, directory);
 }
 
 /// Shows the panel in the routed session's side pane, as a press on its strip tab does: the dock's
@@ -224,5 +293,5 @@ pub(crate) fn prime(s: &mut App, directory: &std::path::Path) {
 pub(crate) fn show(s: &mut App) {
     let Some(id) = s.active_session_id().map(str::to_owned) else { return };
     s.kernel.slots.get_mut(&SURFACE).opened.replace(Some(id.clone()));
-    s.open_side_tab_for_session(&id, &crate::panels::panel_key(PLUGIN, TAB), Some(crate::panels::SessionPane::Side), false, true);
+    open_tabs(s, &id, TAB);
 }

@@ -146,7 +146,9 @@ impl AcpAgent {
             Ok(outcome) => {
                 can_load = outcome.can_load_session();
                 if let Some(info) = &outcome.agent_info {
-                    view.set_agent(&info.name, &info.version);
+                    // The composer's chip reads `<agent> / <model>` (`Claude Code / Opus 5.5`): the
+                    // agent's own human title, else a known name, else its id.
+                    view.set_agent(&agent_title(info.title.as_deref(), &info.name), &info.version);
                 }
                 drop(machine::step(&mut state, Event::Initialized));
             }
@@ -570,4 +572,28 @@ fn tail(stderr_tail: &str) -> String {
     } else {
         trimmed.lines().last().unwrap_or(trimmed).to_owned()
     }
+}
+
+/// The name a learner knows an agent by: `agentInfo.title` when the agent sends one, else the
+/// product name behind a well-known ACP adapter id, else the id itself.
+fn agent_title(title: Option<&str>, name: &str) -> String {
+    if let Some(title) = title.map(str::trim).filter(|title| !title.is_empty()) {
+        return title.to_owned();
+    }
+    let id = name.to_ascii_lowercase();
+    let known = [
+        ("claude", "Claude Code"),
+        ("codex", "Codex"),
+        ("opencode", "OpenCode"),
+        ("gemini", "Gemini CLI"),
+        ("vibe", "Mistral Vibe"),
+        ("mistral", "Mistral Vibe"),
+        ("goose", "Goose"),
+        ("cursor", "Cursor"),
+        ("copilot", "GitHub Copilot"),
+        ("qwen", "Qwen Code"),
+        ("kimi", "Kimi CLI"),
+        ("amp", "Amp"),
+    ];
+    known.iter().find(|(key, _)| id.contains(key)).map_or_else(|| name.to_owned(), |(_, title)| (*title).to_owned())
 }

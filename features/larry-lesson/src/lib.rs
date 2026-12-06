@@ -35,14 +35,30 @@
 
 #![forbid(unsafe_code)]
 
+pub mod curriculum;
 pub mod host;
+pub mod knowledge;
 pub mod model;
+pub mod sources;
 pub mod state;
 pub mod view;
 
-pub use host::{LessonHost, LessonIntent, ObjectiveView, dispatch, wake_after};
+pub use curriculum::{
+    CourseHeader, CurriculumData, ExamCountdown, ObjectiveEntry, Step, StepState, UnitRow,
+    UnitStatus, load as load_curriculum,
+};
+pub use host::{LessonHost, LessonIntent, ObjectiveView, Tab, dispatch, wake_after};
+pub use knowledge::{
+    AnchorKind, AnchorState, KbAnchor, KbAnchorTarget, KbOutline, KbSource, KnowledgeBase,
+    OutlineNode, OutlineRow, Reference,
+};
 pub use model::{
     LessonData, Misconception, SkillNode, SkillRow, TrailEntry, TrailKind, TrailResult,
 };
+pub use sources::{
+    FileKind, SourceEntry, SourcesData, load as load_sources,
+};
 pub use state::{Effects, FxKind, LessonEvent, LessonPanelState, LevelFx, Popover, Ready, step};
-pub use view::{panel, skillmap};
+pub use view::curriculum::{CurriculumEvent, CurriculumState, dispatch as dispatch_curriculum};
+pub use view::sources::{SourcesEvent, SourcesState, dispatch as dispatch_sources};
+pub use view::{panel, panel_for, skillmap};

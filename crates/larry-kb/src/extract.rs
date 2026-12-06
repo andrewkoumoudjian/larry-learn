@@ -116,7 +116,7 @@ impl PdfExtract {
 }
 
 /// Flatten a PDF outline into `(level, title, page)`.
-fn outline_of(doc: &lopdf::Document) -> Vec<OutlineEntry> {
+pub(crate) fn outline_of(doc: &lopdf::Document) -> Vec<OutlineEntry> {
     let Ok(toc) = doc.get_toc() else {
         return Vec::new();
     };

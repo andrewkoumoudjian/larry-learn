@@ -4434,6 +4434,7 @@ dependencies = [
  "image",
  "js-sys",
  "larry-backend",
+ "larry-kb",
  "larry-library",
  "larry-mcp",
  "larry-pedagogy",
@@ -4453,6 +4454,7 @@ dependencies = [
  "opencode-feature-larry-ask",
  "opencode-feature-larry-lesson",
  "opencode-feature-larry-library",
+ "opencode-feature-larry-sources",
  "opencode-feature-mcp",
  "opencode-feature-mentions",
  "opencode-feature-narrow",
@@ -4710,6 +4712,17 @@ dependencies = [
 [[package]]
 name = "opencode-feature-larry-library"
 version = "0.0.1"
+dependencies = [
+ "larry-library",
+ "opencode-ui",
+ "rune",
+ "rune-kit",
+ "rune-theme-opencode",
+]
+
+[[package]]
+name = "opencode-feature-larry-sources"
+version = "0.1.0"
 dependencies = [
  "larry-library",
  "opencode-ui",

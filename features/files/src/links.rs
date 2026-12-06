@@ -9,6 +9,7 @@
 //! | An HTML file in the session's folder, on the app's own server with the browser on and the window wide | A page in the browser pane (`fileOrPage`, [`FilesHost::opens_as_page`]) |
 //! | A file outside the session's folder | Revealed in the file manager on a local fixed drive (never executed; UNC/device paths refused before touching disk) |
 //! | `skill://<id>/<file>`, a skill's virtual file | The file's tab, read through the server, at `:12` or `:12-20` |
+//! | `larry-src:<source>#page=278`, a place in the subject's textbook | The source viewer, through the host ([`FilesHost::open_source_link`]); a host with no tutor behind it does nothing |
 //! | `lnx:/home/kit/a.md`, `win:C:\a.png`, a machine's file (`opencode_kit::machine_path`) | The file's tab, read through the server's machine route, at `#L12`, `:12` or `:12-20` |
 //! | A file that isn't there | A toast naming it |
 //! | A bare word (`link`, `Makefile`) that isn't a file there | A toast saying it points nowhere (a bare word that is a file opens it) |
@@ -39,6 +40,20 @@ pub enum Link {
     /// A file on one of the server's machines, `<machine>:<absolute path>`
     /// (`opencode_kit::machine_path`, canonical): read through the server's machine route.
     Machine { path: String, lines: Option<(u32, u32)> },
+    /// A place in a subject's textbook, `larry-src:<source>#chunk=…&page=278&sec=3.6` (the tutor's
+    /// own scheme, `larry_library::SourceTarget`): the host opens it in the source viewer. Only the
+    /// scheme is recognised here — what the link names belongs to the tutor, which this crate does
+    /// not depend on.
+    Source(String),
+}
+
+/// The scheme a source link uses, as this crate sees it: Larry's (`larry-library`'s
+/// `source_link::SCHEME`), restated so the files feature needs no dependency on the tutor.
+pub const SOURCE_SCHEME: &str = "larry-src:";
+
+/// Whether `href` is a source link, before it is parsed.
+pub fn is_source_link(href: &str) -> bool {
+    href.trim_start().get(..SOURCE_SCHEME.len()).is_some_and(|head| head.eq_ignore_ascii_case(SOURCE_SCHEME))
 }
 
 /// Classifies `href` from a document in folder `base` (relative to `directory`, the session's
@@ -66,6 +81,10 @@ pub fn classify(href: &str, base: &str, directory: &str, home: &str) -> Link {
         let raw = href.split_once('#').map_or(href, |(path, _)| path);
         let (raw, lines) = split_line_suffix(raw);
         return Link::Skill { path: format!("skill://{}", collapse(&format!("{skill}/{}", decode(raw)))), lines };
+    }
+    // A place in the textbook, before a machine path: `larry-src` reads as a machine's name.
+    if is_source_link(href) {
+        return Link::Source(href.to_owned());
     }
     // `lnx:/home/kit/a.md:12` reads as a scheme, so a machine's file is told apart first.
     if !file_url && let Some(link) = machine(href, base) {
@@ -249,6 +268,34 @@ fn decode(s: &str) -> String {
     String::from_utf8(out).unwrap_or_else(|_| s.to_owned())
 }
 
+/// A source link's tip: where in the book it points, in words a learner reads — `Calculus Vol 1 ·
+/// §3.6 · p. 278` — never the raw `larry-src:` URL. The source's file name without its extension,
+/// then the section it names, then the page.
+pub fn source_tip(link: &str) -> String {
+    let rest = link.trim().get(SOURCE_SCHEME.len()..).unwrap_or_default();
+    let rest = rest.strip_prefix("//").unwrap_or(rest);
+    let (source, fragment) = rest.split_once('#').unwrap_or((rest, ""));
+    let source = decode(source.trim_end_matches('/'));
+    let name = source.rsplit('/').next().unwrap_or_default().to_owned();
+    let stem = match name.rsplit_once('.') {
+        Some((stem, ext)) if !stem.is_empty() && ext.chars().all(|c| c.is_alphanumeric()) => stem.to_owned(),
+        _ => name.clone(),
+    };
+    let mut out = if stem.is_empty() { "the textbook".to_owned() } else { stem };
+    for pair in fragment.split('&').filter(|pair| !pair.is_empty()) {
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let value = decode(value);
+        match key {
+            "sec" if !value.trim().is_empty() => {
+                out.push_str(&format!(" · §{}", value.trim().trim_start_matches('§')));
+            }
+            "page" if !value.trim().is_empty() => out.push_str(&format!(" · p. {}", value.trim())),
+            _ => {}
+        }
+    }
+    out
+}
+
 /// A heading's GitHub-style anchor: lowercase, spaces to `-`, punctuation dropped.
 pub fn slug(text: &str) -> String {
     text.trim()
@@ -333,6 +380,9 @@ pub fn click_reply_link(host: &mut dyn FilesHost, href: &str, click: ReplyFileCl
     match classified {
         Link::Web(_) => open_web(host, None, href, false, tx),
         Link::Heading(_) => {}
+        // A new session's page has no side panel, but the tutor's sources are the app's, not the
+        // session's: the host decides (its default does nothing).
+        Link::Source(link) => host.open_source_link(&link, tx),
         Link::Inside { path, .. } if !is_file_uri => {
             let Some(root) = draft_phys else {
                 host.toast_say(opencode_i18n::t!("rune.files.link.outside").to_owned(), path);
@@ -391,7 +441,7 @@ fn reveal_reply_file(host: &mut dyn FilesHost, sid: &str, href: &str) -> bool {
             reveal_outside_file(host, &path);
             true
         }
-        Link::Web(_) | Link::Heading(_) | Link::Skill { .. } | Link::Machine { .. } => false,
+        Link::Web(_) | Link::Heading(_) | Link::Skill { .. } | Link::Machine { .. } | Link::Source(_) => false,
     }
 }
 
@@ -463,6 +513,10 @@ pub fn open_link(host: &mut dyn FilesHost, sid: &str, from: Option<&str>, href: 
         // the viewer, a raw `file://` URL too.
         Link::Outside { path } => open_outside_file(host, sid, &path, tx),
         Link::Skill { path, lines } | Link::Machine { path, lines } => open_file_link(host, sid, &path, lines, None, tx),
+        // The tutor's own scheme, in a reply or in a file rendered in the viewer: the host opens
+        // it (`surfaces/larry/sources.rs` in the app), which is what makes a cited `§3.6, p. 278`
+        // in an answer a way into the book.
+        Link::Source(link) => host.open_source_link(&link, tx),
     }
 }
 

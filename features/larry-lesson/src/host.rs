@@ -5,7 +5,12 @@
 //! [`dispatch`], which hands the resulting [`LessonIntent`]s back to the host. That keeps a view
 //! a pure function of the state it draws (Tier 2 feature rules, ARCHITECTURE.md).
 
+use larry_library::SourceTarget;
+
+use crate::knowledge::KnowledgeBase;
 use crate::state::{Effects, LessonEvent, LessonPanelState, step};
+use crate::view::curriculum::CurriculumState;
+use crate::view::sources::SourcesState;
 
 /// What the panel asks the host to do. The host owns the session, the question dock and the
 /// library writers, so the panel only names the action.
@@ -29,6 +34,48 @@ impl LessonIntent {
             | Self::FocusSubskill { subskill }
             | Self::OpenEvidence { subskill } => Some(subskill),
             Self::StartFinalAssessment => None,
+        }
+    }
+}
+
+/// The panel's tabs, in the strip's order: the lesson itself, then the whole course, then the
+/// materials it all came from.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Tab {
+    /// The skill map and the plan of the objective beside the timeline.
+    #[default]
+    Lesson,
+    /// The whole course: its header, every unit, every objective, the curriculum and progress.
+    Curriculum,
+    /// Everything the learner provided, and what the index made of it.
+    Sources,
+}
+
+impl Tab {
+    /// The tab a strip id names: `lesson`, `curriculum`, `sources`; anything else is the lesson.
+    pub fn from_id(id: &str) -> Self {
+        match id {
+            "curriculum" => Self::Curriculum,
+            "sources" => Self::Sources,
+            _ => Self::Lesson,
+        }
+    }
+
+    /// The tab's id, as the provider's `PanelTabDesc` list writes it.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Lesson => "lesson",
+            Self::Curriculum => "curriculum",
+            Self::Sources => "sources",
+        }
+    }
+
+    /// The tab's title in the strip.
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::Lesson => "Lesson",
+            Self::Curriculum => "Curriculum",
+            Self::Sources => "Sources",
         }
     }
 }
@@ -59,6 +106,28 @@ pub trait LessonHost {
     /// Take an intent. The panel calls this from [`dispatch`]; a host that keeps a queue pushes
     /// it there and runs it after the frame.
     fn request(&mut self, intent: LessonIntent);
+    /// The Curriculum tab's state: what is shown, and which objectives are open.
+    fn curriculum(&self) -> &CurriculumState;
+    /// The Curriculum tab's state, for stepping.
+    fn curriculum_mut(&mut self) -> &mut CurriculumState;
+    /// The Sources tab's state: what is shown, and which outlines are open.
+    fn sources_tab(&self) -> &SourcesState;
+    /// The Sources tab's state, for stepping.
+    fn sources_tab_mut(&mut self) -> &mut SourcesState;
+    /// The subject's knowledge base as the host last read it: `None` until it has read one.
+    ///
+    /// The index is native-only (`crates/larry-kb`), so the host opens it read-only off the frame
+    /// thread and caches the read by the subject's fingerprint; the panel only reads what it is
+    /// given. A host with no index answers `None` and the tabs lose their chips, not their shape.
+    fn knowledge(&self) -> Option<&KnowledgeBase> {
+        None
+    }
+    /// Open a place in a source: `crates/larry-library/src/source_link.rs`'s target, in the source
+    /// viewer (`surfaces/larry/sources.rs::open_source` in the app).
+    fn open_source(&mut self, _target: SourceTarget) {}
+    /// *Add material*: the shell opens a file picker and runs the ingest
+    /// (`crates/larry-mcp/src/source.rs`'s `start`). The panel asks; it never touches a file.
+    fn add_material(&mut self) {}
 }
 
 /// Step the host's panel for `event`, then run the intents the step produced.

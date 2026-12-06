@@ -1,6 +1,7 @@
 //! What hovering a link in Markdown shows: where it goes, shortened. Web links show their host
-//! and path, files their path in the session's folder, and a bare word that isn't a file there
-//! says it points nowhere, as a click would (`links.rs`).
+//! and path, files their path in the session's folder, a place in the subject's textbook the book
+//! and the section it names, and a bare word that isn't a file there says it points nowhere, as a
+//! click would (`links.rs`).
 
 use std::cell::RefCell;
 
@@ -61,6 +62,9 @@ pub fn label(href: &str, base: &str, dir: &str, home: &str, bare: Option<&[Strin
         }
         Link::Outside { path } if path != home => opencode_kit::path::tilde(&path, home),
         Link::Outside { path } => path,
+        // A place in the subject's textbook: the book's name and the section and page it names,
+        // never the raw `larry-src:` URL (`links::source_tip`).
+        Link::Source(link) => crate::links::source_tip(&link),
         Link::Skill { path, lines: Some((a, b)) } | Link::Machine { path, lines: Some((a, b)) } if a == b => format!("{path}:{a}"),
         Link::Skill { path, lines: Some((a, b)) } | Link::Machine { path, lines: Some((a, b)) } => format!("{path}:{a}-{b}"),
         Link::Skill { path, lines: None } | Link::Machine { path, lines: None } => path,

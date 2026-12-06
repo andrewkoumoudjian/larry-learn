@@ -2,6 +2,7 @@
 //! expects) and handler for each tool. The pedagogy lives in these descriptions and in the handlers
 //! that refuse what the doctrine forbids, so it holds under any ACP agent or model.
 
+pub mod annotate;
 pub mod ask;
 pub mod code;
 pub mod context;
@@ -207,6 +208,8 @@ pub const TOOLS: &[Tool] = &[
     viz::TOOL,
     source::SEARCH,
     source::INGEST,
+    annotate::LIST,
+    annotate::POINT,
 ];
 
 /// The schema a tool's `inputSchema` carries, straight from its arguments struct.

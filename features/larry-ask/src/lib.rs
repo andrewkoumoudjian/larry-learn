@@ -57,7 +57,7 @@ pub mod machine;
 pub mod menu;
 mod view;
 
-pub use larry_library::ask::{Answer, AskKind, AskOutcome, ChoiceOption, MAY_EXPLAIN_AFTER, Move, Question, QuestionView};
+pub use larry_library::ask::{Answer, AskKind, AskOutcome, ChoiceOption, MAY_EXPLAIN_AFTER, Move, Question, QuestionView, Reference};
 pub use machine::{Arrival, AssessProgress, Command, Dock, DockEffect, DockEvent, DockIntent, DockState, Draft, Edit, Field, Fields, Picks, Select, UNDO_SECS, Undo, step};
 pub use view::{DOCK_W, dock};
 
@@ -87,6 +87,14 @@ pub trait AskHost: 'static {
     /// Open `menu` from the `…`, over the dock: the host's popup layer draws it and hands the
     /// picked item's id back through [`DockEvent::Command`] ([`menu::command`] reads it).
     fn open_menu(&mut self, menu: opencode_ui::popup::Menu, anchor: &str, tx: &mut rune::Tx);
+
+    /// Follows a `larry-src:` link the learner clicked in a question's reference chips or in its
+    /// prompt: a place in the subject's textbook, opened in the source viewer. Pointing is not
+    /// telling (SOCRATIC.md §1), so a chip is a way into the book, never a hint. The default does
+    /// nothing, so a dock with no source panel behind it leaves the chip inert.
+    fn open_source_link(&mut self, link: &str, tx: &mut rune::Tx) {
+        let _ = (link, tx);
+    }
 
     /// Whether the free-answer and thinking fields spellcheck. On by default, as the composer's is.
     fn spellcheck(&self) -> bool {

@@ -11,7 +11,7 @@ larry-library = { path = "../../crates/larry-library" }
 opencode-ui = { path = "../../crates/opencode-ui" }
 rune.workspace = true
 rune-theme-opencode.workspace = true
-rune-kit.workspace = true
+rune-kit = { workspace = true, features = ["markdown"] }
 
 [lints]
 workspace = true

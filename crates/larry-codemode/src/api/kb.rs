@@ -32,6 +32,7 @@ pub fn search(host: &LarryHost, args: &[HostValue]) -> Result<Value, Refused> {
                 "score": hit.score,
                 "source": hit.source,
                 "locator": hit.locator,
+                "link": hit.link,
                 "subskill": hit.subskill,
             })
         })
@@ -56,6 +57,7 @@ pub fn anchors(host: &LarryHost, args: &[HostValue]) -> Result<Value, Refused> {
                 "title": anchor.title,
                 "snippet": anchor.snippet,
                 "source": anchor.source,
+                "link": anchor.link,
             })
         })
         .collect();

@@ -26,6 +26,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod annotations;
 pub mod ask;
 pub mod course;
 pub mod curriculum;
@@ -54,8 +55,12 @@ pub mod templates;
 
 mod error;
 
+pub use annotations::{
+    Annotation, AnnotationKind, Annotations, Author, InkColor, Stroke,
+};
 pub use ask::{
     Answer, AskKind, AskOutcome, ChoiceOption, MAY_EXPLAIN_AFTER, Move, Question, QuestionView,
+    Reference,
 };
 pub use curriculum::{ConceptRow, Curriculum, CurriculumRow, PlacementRow};
 pub use source_link::SourceTarget;

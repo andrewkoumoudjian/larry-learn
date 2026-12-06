@@ -21,6 +21,11 @@
 pub mod ask;
 pub mod lesson;
 pub mod library;
+pub mod annotate;
+pub mod sources;
+pub mod viewer;
+
+pub(crate) use sources::open_source;
 
 use opencode_kernel::{Feature, KernelBuilder};
 
@@ -85,11 +90,17 @@ impl Feature<App> for LarryFeature {
         builder.register_slot(&library::SURFACE);
         builder.register_slot(&lesson::SURFACE);
         builder.register_slot(&ask::SURFACE);
+        builder.register_slot(&viewer::SURFACE);
+        builder.register_slot(&annotate::SURFACE);
         builder.add_setup("larry.library", |s: &mut App, _waker| library::setup(s));
+        builder.add_setup("larry.viewer", |_s: &mut App, waker| viewer::setup(waker));
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "larry.poll", |s: &mut App, _now, tx| {
                 library::poll(s);
                 lesson::poll(s);
+                sources::drain(s, tx);
+                viewer::poll(s);
+                annotate::poll(s);
                 ask::poll(s, tx)
             })
             .after("panels.poll");

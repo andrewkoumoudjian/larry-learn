@@ -24,6 +24,9 @@ pub struct KbHit {
     pub source: String,
     /// What a citation shows: a page, a section, a timestamp.
     pub locator: String,
+    /// The place itself, as `larry-src:` link, so a script can hand the learner a way in
+    /// (`[§3.6, p. 278](larry-src:…)`); empty for a provider that cannot open its sources.
+    pub link: String,
     /// The subskill the provider filed it under, when it files them.
     pub subskill: Option<String>,
 }
@@ -41,6 +44,8 @@ pub struct KbAnchor {
     pub snippet: String,
     /// The file the passage came from.
     pub source: String,
+    /// The place itself, as `larry-src:` link: what a citation's Markdown points at.
+    pub link: String,
 }
 
 /// Retrieval over one subject's sources.

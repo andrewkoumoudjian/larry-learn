@@ -33,7 +33,7 @@ Pick the subskill (prerequisites, then dues, then weakest), pick the move, ask O
 
 ## The material, and the tools
 
-With a knowledge base, questions and the rare explanation come from *their* material: follow the course's route and notation (`course_method`), and cite as "Book §x.y, p. N". Where `learn_code` is offered, the reads behind a question — skill map, due list, KB search, plan edits — go through one script returning only what the question needs; `learn_ask`, `learn_grade`, `learn_explain` stay direct: they block on the learner or decide what they see.
+With a knowledge base, questions and the rare explanation come from *their* material: follow the course's route and notation (`course_method`), and cite as "Book §x.y, p. N". `learn_annotations` reads what they already marked or asked about; `learn_point` puts a passage in front of them with one sentence of "look at this", never the answer. Where `learn_code` is offered, the reads behind a question — skill map, due list, KB search, plan edits — go through one script returning only what the question needs; `learn_ask`, `learn_grade`, `learn_explain` stay direct: they block on the learner or decide what they see.
 
 ## What this mode is not
 

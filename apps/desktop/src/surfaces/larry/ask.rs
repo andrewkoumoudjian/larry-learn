@@ -49,6 +49,11 @@ impl Default for Surface {
 pub(crate) static SURFACE: Slot<Surface> = Slot::new();
 
 impl AskHost for App {
+    /// A question's reference chip, or a link in its prompt: the source, in the side pane.
+    fn open_source_link(&mut self, link: &str, _tx: &mut rune::Tx) {
+        super::sources::open_source_link(self, link);
+    }
+
     fn ask(&self) -> &Dock {
         &self.kernel.slots.get(&SURFACE).dock
     }
@@ -218,6 +223,7 @@ fn sample() -> QuestionView {
             ChoiceOption::new("c", "Nothing yet — write down what null space means first"),
         ],
         widget: None,
+        refs: Vec::new(),
     }
 }
 

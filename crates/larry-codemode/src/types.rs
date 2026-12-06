@@ -387,6 +387,7 @@ pub fn declare(registry: &mut Registry) {
             Field::new("score", Ty::Num).doc("Relevance, best first."),
             Field::new("source", Ty::Str),
             Field::new("locator", Ty::Str),
+            Field::new("link", Ty::Str).doc("The place itself as a `larry-src:` link: what a citation's Markdown points at, so the learner can open the page."),
             Field::new("subskill", Ty::Str).optional(),
         ],
     ));
@@ -399,6 +400,7 @@ pub fn declare(registry: &mut Registry) {
             Field::new("title", Ty::Str),
             Field::new("snippet", Ty::Str),
             Field::new("source", Ty::Str),
+            Field::new("link", Ty::Str).doc("The place itself as a `larry-src:` link."),
         ],
     ));
 }

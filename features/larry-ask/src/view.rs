@@ -89,7 +89,7 @@ pub fn dock<H: AskHost>(host: &H) -> Option<El> {
         DockState::Idle | DockState::Cancelled { .. } => return None,
     };
     let live = stage == Stage::Asking;
-    let mut content = vec![heading(&p, view, ask.assess)];
+    let mut content = vec![heading::<H>(&p, view, ask.assess, live)];
     content.push(control::<H>(host, &p, view, &draft, live));
     content.extend(extras::<H>(host, &p, view, &draft, live));
     content.extend(note(&p, stage));
@@ -100,29 +100,39 @@ pub fn dock<H: AskHost>(host: &H) -> Option<El> {
 
 /// The question's own part of the body: the task label and how far an assessment has got, then the
 /// prompt — the same 4 pt the official header keeps between its lines (`q-header`).
-fn heading(p: &Pal, view: &QuestionView, assess: Option<AssessProgress>) -> El {
+fn heading<H: AskHost>(p: &Pal, view: &QuestionView, assess: Option<AssessProgress>, live: bool) -> El {
     let label = view.label.clone().map(|label| text(label).key("ask-label").font(UI_SMALL).color(p.muted));
     // An assessment says how far it has got where Classic shows its own counter: a weak line at the
     // head of the body, in Classic's `HEAD`.
     let counter = assess.map(|progress| text(format!("{} of {}", progress.index + 1, progress.total)).key("ask-progress").font(HEAD).color(p.muted));
     let head = (label.is_some() || counter.is_some()).then(|| row().key("ask-head").w_full().gap(12.0).center_y().children(counter).children(label));
-    col().key("q-header").w_full().gap(4.0).children(head).child(prompt(p, &view.prompt, DOCK_W - BODY_X)).children(sketch(p, view))
+    col()
+        .key("q-header")
+        .w_full()
+        .gap(4.0)
+        .children(head)
+        .child(prompt::<H>(p, &view.prompt, DOCK_W - BODY_X))
+        .children(sketch::<H>(p, view))
+        .children(references::<H>(p, view, live))
 }
 
-/// The prompt: the Markdown and math the timeline draws, at the dock's column width.
-fn prompt(p: &Pal, src: &str, width: f32) -> El {
+/// The prompt: the Markdown and math the timeline draws, at the dock's column width. A link in it
+/// goes where a citation sends the learner — the source viewer, through the host — so a question
+/// that names a section can open it.
+fn prompt<H: AskHost>(p: &Pal, src: &str, width: f32) -> El {
     // Markdown and math, in the question's own type: Classic draws a question at 13 on 16 in 530,
     // so a prompt that wraps or carries `**` or `$…$` still reads as the dock's question. Its
     // paragraphs stand apart by one of those lines, which is exactly what Classic's blank line in
     // a description does.
     let style = markdown_style(p, p.text, width).body_font(QUESTION).math_scale(opencode_ui::scroller::device_scale()).paragraph_margin(0.0, 16.0);
     readable(p, Markdown::new(src).style(style).wrap_anywhere(true).build(opencode_ui::palette::kit(p)))
+        .on_link(|h: &mut H, url: &str, tx: &mut Tx| h.open_source_link(url, tx))
 }
 
 /// A question's optional widget, when it is something this dock can draw as written: a string, or
 /// `{"code", "lang"}`. Anything richer is the timeline's (a diagram, an outline), and is skipped
 /// rather than drawn wrong.
-fn sketch(p: &Pal, view: &QuestionView) -> Option<El> {
+fn sketch<H: AskHost>(p: &Pal, view: &QuestionView) -> Option<El> {
     let widget = view.widget.as_ref()?;
     let (code, lang) = match widget {
         Value::String(code) => (code.as_str(), ""),
@@ -132,7 +142,43 @@ fn sketch(p: &Pal, view: &QuestionView) -> Option<El> {
     if code.trim().is_empty() {
         return None;
     }
-    Some(prompt(p, &format!("```{lang}\n{code}\n```"), DOCK_W - BODY_X).key("ask-widget"))
+    Some(prompt::<H>(p, &format!("```{lang}\n{code}\n```"), DOCK_W - BODY_X).key("ask-widget"))
+}
+
+/// Where in the subject's sources the question is about, as quiet chips under the prompt: the
+/// book's section and page on the timeline's own source-chip surface (`session-view`'s
+/// `sources_chip`: 20 tall, round, the hover overlay at rest) in weak ink, the pressed one under the
+/// pointer. A click opens that place in the source viewer through [`AskHost::open_source_link`].
+///
+/// This is the one thing the dock may point at. A reference says *where to read*, which SOCRATIC
+/// §1 allows in any mode; it never says what the page answers, so it is not a cue — a learner who
+/// is stuck reads the book instead of waiting to be told.
+fn references<H: AskHost>(p: &Pal, view: &QuestionView, live: bool) -> Option<El> {
+    if view.refs.is_empty() {
+        return None;
+    }
+    let mut chips = row().key("q-refs").w_full().gap(6.0).center_y();
+    for (i, reference) in view.refs.iter().enumerate() {
+        let chip = row()
+            .key(format!("q-ref-{i}"))
+            .role("button")
+            .label(reference.label.clone())
+            .help(reference.label.clone())
+            .h(20.0)
+            .px(8.0)
+            .center_y()
+            .radius(10.0)
+            .fill(p.hover)
+            .hover(p.pressed)
+            .child(text(reference.label.clone()).font(UI_SMALL).color(p.muted).single_line());
+        let link = reference.link.clone();
+        chips = chips.child(if live {
+            chip.on_press_tx(move |h: &mut H, tx: &mut Tx| h.open_source_link(&link, tx))
+        } else {
+            chip.disabled(true).focusable(false)
+        });
+    }
+    Some(chips)
 }
 
 /// The control the question's kind asks for.

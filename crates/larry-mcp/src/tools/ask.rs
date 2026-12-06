@@ -22,9 +22,13 @@ pub const TOOL: Tool = Tool {
                   confidence) and the `subskill` it tests. Commit the answer BEFORE asking: `correct` \
                   for a choice, `reference_answer` and `rubric` for a free question — the dock hides \
                   them until they answer. One question only, no hints, no example answer, nothing \
-                  after it. Returns the answer, their thinking and confidence, the automatic result \
-                  for a choice, the streak of misses, and `may_explain`: after two misses in a row a \
-                  direct explanation is allowed, and only then. Grade every answer with learn_grade.",
+                  after it. `refs` is optional: when the question is about a place in the book, pass \
+                  `[{ label, link }]` from the `link` learn_source_search returned, and the dock \
+                  shows a quiet chip under the prompt that opens that page. It points at where to \
+                  read, never at the answer. Returns the answer, their thinking and confidence, the \
+                  automatic result for a choice, the streak of misses, and `may_explain`: after two \
+                  misses in a row a direct explanation is allowed, and only then. Grade every answer \
+                  with learn_grade.",
     schema,
     run,
     read_only: false,
@@ -40,6 +44,16 @@ pub struct OptionArg {
     id: String,
     /// The option as the learner reads it: a bare claim, no reasoning.
     text: String,
+}
+
+/// One place in the subject's sources the question points at: what the chip says, and the
+/// `larry-src:` link it opens (the `link` `learn_source_search` returns).
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct RefArg {
+    /// What the chip says: `§3.6 The Chain Rule, p. 278`.
+    label: String,
+    /// The `larry-src:` link it opens.
+    link: String,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -72,6 +86,10 @@ pub struct Args {
     /// An optional learner-facing widget: a code block, a table, a diagram.
     #[serde(default)]
     widget: Option<Value>,
+    /// Where to read about this, when the question is about a place in the book: `[{ label, link }]`
+    /// from a `learn_source_search` hit's own `link`. Optional, and never the answer.
+    #[serde(default)]
+    refs: Vec<RefArg>,
     /// How long to wait for an answer, in seconds (5-3600; default the app's timeout).
     #[serde(default)]
     timeout_seconds: Option<u64>,
@@ -133,6 +151,10 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
     if let Some(widget) = &args.widget {
         question = question.with_widget(widget.clone());
     }
+    let refs = references(&args.refs)?;
+    if !refs.is_empty() {
+        question = question.with_refs(refs);
+    }
 
     ctx.remember(objective.slug(), &question);
     let timeout = args.timeout_seconds.map(|seconds| Duration::from_secs(seconds.clamp(5, 3_600)));
@@ -191,6 +213,45 @@ fn run(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
             "grade this answer with learn_grade (result pass|partial|fail); on a wrong answer ask a narrower question, not the answer"
         },
     })))
+}
+
+/// The places the question points at: at most four, each needing a label and a `larry-src:` link,
+/// so a chip always opens something. A question about a place in the book keeps its prompt to
+/// itself and points with these instead; pointing at text is not telling the answer (SOCRATIC.md
+/// §1), which is why this is allowed on any kind, mid-question.
+fn references(args: &[RefArg]) -> Result<Vec<larry_library::Reference>> {
+    if args.is_empty() {
+        return Ok(Vec::new());
+    }
+    if args.len() > 4 {
+        return Err(Error::new(format!(
+            "learn_ask: at most 4 `refs` (got {}); a question points at one to three places",
+            args.len()
+        )));
+    }
+    let mut out = Vec::with_capacity(args.len());
+    for (i, reference) in args.iter().enumerate() {
+        let label = reference.label.trim();
+        let link = reference.link.trim();
+        if label.is_empty() {
+            return Err(Error::new(format!("learn_ask: `refs[{i}].label` must not be empty")));
+        }
+        if !larry_library::source_link::is_source_link(link) {
+            return Err(Error::new(format!(
+                "learn_ask: `refs[{i}].link` must be a source link — `{}…`, as the `link` learn_source_search \
+                 returned (got `{link}`)",
+                larry_library::source_link::SCHEME
+            )));
+        }
+        if larry_library::SourceTarget::parse(link).is_none() {
+            return Err(Error::new(format!(
+                "learn_ask: `refs[{i}].link` names no source: `{link}` needs a source after `{}`",
+                larry_library::source_link::SCHEME
+            )));
+        }
+        out.push(larry_library::Reference::new(label, link));
+    }
+    Ok(out)
 }
 
 /// The commitments a question cannot be posed without: a choice needs its correct ids, a free

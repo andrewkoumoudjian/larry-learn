@@ -22,9 +22,13 @@ pub const SEARCH: Tool = Tool {
     name: "learn_source_search",
     title: "Search the subject's textbook",
     description: "Search the textbook and lecture notes indexed for this subject and get passages \
-                  back with a citation you can show: `Calculus Volume 1 §3.6, p. 290`. Use it before \
+                  back with a citation you can show: `Calculus Volume 1 §3.6, p. 290`, and the \
+                  `link` that opens that page in the learner's side panel. Use it before \
                   you explain something that a book states better than you would, and to quote the \
-                  book's own wording. A passage that repeats the committed answer to a practice \
+                  book's own wording. Whenever you refer the learner to the text, point with a \
+                  Markdown link and the hit's own `link` — `[§3.6, p. 290](larry-src:…)` — never the \
+                  bare words: citing the source is pointing, not telling (SOCRATIC.md §1). A \
+                  passage that repeats the committed answer to a practice \
                   problem the learner has not concluded comes back `withheld`, with its citation and \
                   no text: that is deliberate, so cite the section and keep asking (SOCRATIC.md \
                   §3.2). `k` is the number of passages (default 5, at most 12).",
@@ -129,6 +133,7 @@ fn run_search(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         let mut row = json!({
             "id": hit.chunk_id,
             "cite": hit.cite,
+            "link": crate::source::location_link(&hit.locator.source, Some(&hit.chunk_id), &hit.locator),
             "locator": locator_json(&hit.locator),
             "score": f64::from(hit.score),
             "title": hit.locator.section.last().cloned().unwrap_or_default(),
@@ -164,7 +169,7 @@ fn run_search(ctx: &Ctx, arguments: &ArgumentsMap) -> Result<Reply> {
         "index": kb.layout().db().display().to_string(),
         "hits": found,
         "withheld": found.iter().filter(|row| row["withheld"] == json!(true)).count(),
-        "next": "quote with the citation (`§3.6, p. 290`) and keep the learner's work theirs",
+        "next": "cite as a Markdown link — `[§3.6, p. 290](larry-src:…)`, the hit's own `link` — so the learner can open the page, and keep their work theirs",
     })))
 }
 

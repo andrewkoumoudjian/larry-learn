@@ -269,6 +269,7 @@ impl KbProvider for KbSource {
                             .unwrap_or_else(|| hit.locator.source.clone()),
                         snippet: hit.preview.clone(),
                         score: f64::from(hit.score),
+                        link: location_link(&hit.locator.source, Some(&hit.chunk_id), &hit.locator),
                         source: hit.locator.source.clone(),
                         locator: hit.cite.clone(),
                         subskill: None,
@@ -288,6 +289,9 @@ impl KbProvider for KbSource {
                             title: anchor.title.clone(),
                             snippet: anchor.snippet.clone(),
                             score: 1.0,
+                            // The anchor carries its own link (built in `anchors`), so the
+                            // hit that stands in for it points at the same place.
+                            link: anchor.link.clone(),
                             source: anchor.source.clone(),
                             locator: anchor.locator.clone(),
                             subskill: Some(anchor.subskill.clone()),
@@ -317,6 +321,7 @@ impl KbProvider for KbSource {
             .map(|anchor| KbAnchor {
                 subskill: target.name.clone(),
                 locator: locator_text(&anchor.locator),
+                link: location_link(&anchor.locator.source, None, &anchor.locator),
                 title: target.name.clone(),
                 snippet: anchor.quote.clone(),
                 source: anchor.locator.source.clone(),
@@ -329,6 +334,7 @@ impl KbProvider for KbSource {
                 .map(|anchor| KbAnchor {
                     subskill: target.name.clone(),
                     locator: locator_text(&anchor.locator),
+                    link: location_link(&anchor.locator.source, None, &anchor.locator),
                     title: target.name.clone(),
                     snippet: anchor.quote.clone(),
                     source: anchor.locator.source.clone(),
@@ -338,6 +344,25 @@ impl KbProvider for KbSource {
         anchors.truncate(k.max(1));
         anchors
     }
+}
+
+/// The link a citation carries, so a place the tutor names is a place the learner can open:
+/// `larry-src:<source>#chunk=…&page=278&sec=…` (`larry_library::SourceTarget`). `chunk` is the
+/// passage's id where the result knows it; `page` is the first PDF page, because that is the page
+/// the viewer turns to.
+pub fn location_link(source: &str, chunk: Option<&str>, locator: &larry_kb::Locator) -> String {
+    larry_library::SourceTarget {
+        source: source.to_owned(),
+        chunk: chunk.map(str::to_owned),
+        page: locator.pdf_pages.first().copied(),
+        section: locator
+            .section
+            .iter()
+            .rev()
+            .find(|part| part.chars().any(char::is_alphabetic))
+            .cloned(),
+    }
+    .to_link()
 }
 
 /// `§3.6 The Chain Rule, p. 290` from a stored locator.

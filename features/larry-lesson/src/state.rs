@@ -233,7 +233,7 @@ impl Effects {
         wake_after: None,
     };
 
-    fn redraw() -> Self {
+    pub(crate) fn redraw() -> Self {
         Self {
             redraw: true,
             ..Self::NONE

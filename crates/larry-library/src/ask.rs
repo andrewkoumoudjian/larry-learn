@@ -185,6 +185,28 @@ impl ChoiceOption {
     }
 }
 
+/// One place in the subject's sources that a question points at: a short label the learner reads
+/// (`§3.6 The Chain Rule, p. 278`) and the `larry-src:` link it opens
+/// ([`crate::SourceTarget::to_link`]).
+///
+/// Pointing is not telling (`SOCRATIC.md` §1: what the tutor refuses to hand over is the answer,
+/// not the place to read it). A reference under a question says *where* to look, so a learner who
+/// is stuck reads the book instead of waiting for the tutor to lecture.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Reference {
+    /// What the chip says.
+    pub label: String,
+    /// The `larry-src:` link it opens.
+    pub link: String,
+}
+
+impl Reference {
+    /// A reference with its label and its link.
+    pub fn new(label: impl Into<String>, link: impl Into<String>) -> Self {
+        Self { label: label.into(), link: link.into() }
+    }
+}
+
 /// One question, with the answer and the rubric committed before the learner sees it.
 ///
 /// The whole struct is the tutor's record and the MCP result's source; the learner only ever gets
@@ -220,6 +242,11 @@ pub struct Question {
     /// An optional learner-facing widget (a code block, a diagram) for the dock to render.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<Value>,
+    /// Where in the subject's sources the learner can read about this, as quiet chips under the
+    /// prompt. Optional, and absent from every question written before it existed, so an old
+    /// `skill-map.json` parses unchanged.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<Reference>,
 }
 
 impl Question {
@@ -275,6 +302,7 @@ impl Question {
             reference_answer: None,
             rubric: None,
             widget: None,
+            refs: Vec::new(),
         }
     }
 
@@ -308,6 +336,12 @@ impl Question {
         self
     }
 
+    /// Attach the places in the sources this question points at.
+    pub fn with_refs(mut self, refs: Vec<Reference>) -> Self {
+        self.refs = refs;
+        self
+    }
+
     /// The learner-safe projection: no subskill, no answer, no rubric, options shuffled.
     pub fn view(&self) -> QuestionView {
         QuestionView {
@@ -318,6 +352,7 @@ impl Question {
             prompt: self.prompt.clone(),
             options: shuffle(&self.question_id, &self.options),
             widget: self.widget.clone(),
+            refs: self.refs.clone(),
         }
     }
 
@@ -360,6 +395,10 @@ pub struct QuestionView {
     /// The optional widget to render beside the question.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub widget: Option<Value>,
+    /// Where to read about it, as quiet chips under the prompt. A place is not the answer: the
+    /// tutor may always say where in the book to look (SOCRATIC.md §1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refs: Vec<Reference>,
 }
 
 /// The learner's answer to one question.

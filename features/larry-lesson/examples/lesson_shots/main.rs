@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use larry_library::{Phase, Plan, SkillMap};
 
 use opencode_feature_larry_lesson::{
-    LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, dispatch,
-    panel, step,
+    CurriculumState, LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState,
+    ObjectiveView, SourcesState, dispatch, panel, step,
 };
 use opencode_ui::palette::{Pal, pal};
 use opencode_ui::panel_chrome;
@@ -48,6 +48,8 @@ enum Proof {
 /// The panel and its host, as the example drives it.
 struct Shot {
     state: LessonPanelState,
+    curriculum: CurriculumState,
+    sources: SourcesState,
     objective: ObjectiveView,
     width: f32,
     dark: bool,
@@ -60,6 +62,8 @@ impl Shot {
     fn new(width: f32, dark: bool) -> Self {
         Self {
             state: LessonPanelState::Empty,
+            curriculum: CurriculumState::default(),
+            sources: SourcesState::default(),
             objective: ObjectiveView {
                 title: TITLE.to_owned(),
                 mode: MODE.to_owned(),
@@ -125,6 +129,22 @@ impl LessonHost for Shot {
 
     fn request(&mut self, intent: LessonIntent) {
         self.intents.push(intent);
+    }
+
+    fn curriculum(&self) -> &CurriculumState {
+        &self.curriculum
+    }
+
+    fn curriculum_mut(&mut self) -> &mut CurriculumState {
+        &mut self.curriculum
+    }
+
+    fn sources_tab(&self) -> &SourcesState {
+        &self.sources
+    }
+
+    fn sources_tab_mut(&mut self) -> &mut SourcesState {
+        &mut self.sources
     }
 }
 

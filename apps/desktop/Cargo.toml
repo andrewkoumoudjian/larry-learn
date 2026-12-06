@@ -64,6 +64,7 @@ larry-core = { path = "../../crates/larry-library", package = "larry-library" }
 larry-ask = { path = "../../features/larry-ask", package = "opencode-feature-larry-ask" }
 larry-lesson = { path = "../../features/larry-lesson", package = "opencode-feature-larry-lesson" }
 larry-library = { path = "../../features/larry-library", package = "opencode-feature-larry-library" }
+larry-sources = { path = "../../features/larry-sources", package = "opencode-feature-larry-sources" }
 opencode-feature-mcp = { path = "../../features/mcp" }
 opencode-feature-mentions = { path = "../../features/mentions" }
 opencode-feature-narrow = { path = "../../features/narrow" }
@@ -127,6 +128,8 @@ larry-backend = { path = "../../crates/larry-backend" }
 larry-mcp = { path = "../../crates/larry-mcp" }
 # The doctrine, the mode preambles and the session preamble (docs/larry/SOCRATIC.md).
 larry-pedagogy = { path = "../../crates/larry-pedagogy" }
+# PDF pages, outlines and a chunk's boxes for the source viewer (PDFium; native only).
+larry-kb = { path = "../../crates/larry-kb" }
 mimalloc = { version = "0.1", default-features = false }
 opencode-feature-dictation = { path = "../../features/dictation" }
 opencode-feature-notifications = { path = "../../features/notifications" }

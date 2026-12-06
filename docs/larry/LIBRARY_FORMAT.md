@@ -494,6 +494,38 @@ save:
 The order is the point: `solution` is written when the problem is set, `outcome` stays `pending`
 until the learner has tried it, and the UI hides `solution` until then.
 
+### 12.1 The posed question (`learn_ask`)
+
+One question the dock asks, as `larry-library`'s `ask::Question` holds it and `learn_ask` writes it.
+It is not a library file — the server keeps it while the learner works — but it is the record a
+question's answer is graded against, so it is written down here beside the problem:
+
+```json
+{
+  "question_id": "basis-q7",
+  "seq": 7,
+  "subskill": "linear-combination",
+  "move": "predict",
+  "kind": "free",
+  "prompt": "Before I show you the dependence test: what would have to be true of the numbers for the
+             second vector to add nothing new?",
+  "reference_answer": "…committed before the learner sees the question…",
+  "rubric": "…what earns a pass…",
+  "refs": [
+    { "label": "§2.1 Vectors, p. 34", "link": "larry-src:linear-algebra-vol1#page=34&sec=2.1" }
+  ]
+}
+```
+
+`question_id`, `seq`, `subskill`, `move`, `kind` and `prompt` are the posed question; `options` (a
+choice), `correct`, `reference_answer`, `rubric` and `widget` are its optional commitments, hidden
+from the learner until they answer. `refs` is optional too, and drawn as quiet chips under the
+prompt: where in the subject's sources to read about this, `label` what the chip says and `link` the
+`larry-src:` link it opens, the same scheme annotations use (§13.1); `learn_source_search` returns
+one with every hit. A place is not the answer — pointing at where to read is allowed in every mode
+(`SOCRATIC.md` §1) — and old records, and every question written before the field existed, parse
+with no refs at all.
+
 ## 13. `sources/`
 
 - `catalog.md` — the materials. Its first markdown table is lifted into rows (`Sources::rows`,
@@ -504,6 +536,73 @@ until the learner has tried it, and the UI hides `solution` until then.
 - `.index/` — a hidden, rebuildable cache (chunk ids, embeddings, anchors). It is not state: delete
   it and it is rebuilt from the sources. The sample ships a `manifest.json` stub that says so.
   `paths::subdirs` and the fingerprint skip hidden entries, so its churn never wakes the UI.
+
+### 13.1 `annotations.jsonl` — what the learner marked, and what the tutor pointed at
+
+One append-only file for the whole subject (§19), not one per source: a source's annotations and a
+cross-source view (everything marked about a subskill) are both one filter away, and a source that
+is re-indexed or renamed loses nothing. A line that will not parse is skipped and counted, so one
+bad write never hides the rest.
+
+```json
+{"id":"an_3f9c1a2b7d40","source":"lay-5e-ch4","target":"larry-src:lay-5e-ch4#page=278","page":278,"rects":[[72.1,204.4,318.9,219.8]],"quote":"A set is a basis when it spans the space and is linearly independent.","prefix":"Definition 4.3.","suffix":"Every basis has the same","kind":"highlight","note":"Why does independence need spanning too?","author":"learner","session":"ses_01j9m4q7b3k2c8xr5d6nvw0t","subskill":"basis-definition","created":"2026-12-05T08:04:11Z"}
+{"id":"an_8b1d0c55e2f7","source":"notes/math221-syllabus.md","target":"larry-src:notes/math221-syllabus.md#sec=Grading","heading":"Grading","lines":[18,19],"quote":"The final is 40% of the grade and covers every unit.","kind":"question","author":"learner","created":"2026-12-05T08:09:40Z"}
+{"id":"an_51c2a9de60b3","source":"lay-5e-ch4","target":"larry-src:lay-5e-ch4#page=203&chunk=ch_0123abcd","page":203,"rects":[[88.0,612.5,402.0,628.0]],"quote":"rank A = dim of the column space","kind":"highlight","note":"Look at what rank counts, then at what a basis of that space has to be.","author":"tutor","subskill":"rank","created":"2026-12-05T08:12:02Z"}
+{"id":"an_3f9c1a2b7d40","deleted":true}
+```
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `id` | yes | `an_` and 12 hex. Stable for the annotation's life: an edit appends a newer record with the same id |
+| `source` | yes | The knowledge base's source id, or a path under `sources/` |
+| `target` | yes | The place, as a `larry-src:` link (`source_link::SourceTarget`) — what the tutor cites and the viewer opens |
+| `page` | PDF only | The 1-based page; `null`/absent for Markdown |
+| `rects` | PDF only | The marked boxes on that page, in PDF points, `[x0, y0, x1, y1]`, top-left origin |
+| `strokes` | ink only | The drawing: one entry per pen stroke (below) |
+| `heading`, `lines` | Markdown only | The heading the quote sits under and its 1-based, inclusive line range |
+| `quote` | yes | The selected text, at most 500 characters |
+| `prefix`, `suffix` | no | At most 32 characters each, for re-anchoring a quote whose page moved under a re-index |
+| `kind` | yes | `highlight` · `note` · `question` · `ink` |
+| `note` | no | The learner's note, or the tutor's words on a point |
+| `author` | yes | `learner` · `tutor` |
+| `session`, `subskill` | no | The session it was made in, and the subskill it is about |
+| `created` | yes | RFC 3339, UTC |
+
+**Policy: append-only and never rewritten.** An edit appends the same `id` again; a delete appends
+`{"id":"an_…","deleted":true}`. `Annotations::read` (`larry-library/src/annotations.rs`) folds the
+lines to the current set — a later record for a known id replaces it in that id's original position,
+a delete removes it — so a `git diff` of the file shows exactly what was marked, questioned and
+taken back, and a merge conflict is line-level. The file is not hidden, so the subject fingerprint
+already notices it (`fingerprint.rs` collects `sources/` four levels deep and skips only dotfiles
+such as the `.index/` cache).
+
+### Ink
+
+A drawing is one record per **stroke group** — the strokes made before the pen paused for 1.2 s, or
+the page changed — so a word written in four strokes is one line, one row in the Notes list and one
+thing to erase. `quote` is empty and `rects` is absent: a drawing is its `strokes`.
+
+```json
+{"id":"an_77c0d1e4a9b2","source":"lay-5e-ch4","target":"larry-src:lay-5e-ch4#page=278","page":278,"kind":"ink","author":"learner","strokes":[{"points":[[0.312,0.421,1.0],[0.316,0.428,0.94],[0.325,0.431,0.81]],"width":0.0035,"color":"accent"},{"points":[[0.402,0.512,1.0],[0.409,0.505,0.88]],"width":0.0035,"color":"accent"}],"subskill":"basis-definition","created":"2026-12-05T08:21:37Z"}
+```
+
+| Stroke field | Meaning |
+| --- | --- |
+| `points` | `[x, y, pressure]`: the position as a fraction of the page box (`0.0..=1.0`, x right, y down, top-left origin) and the pen's pressure there (`0.0..=1.0`; a mouse reports `1.0`) |
+| `width` | The nib, as a fraction of the page's **width**, so a line drawn thin stays thin at every zoom |
+| `color` | `graphite` · `accent` · `red` · `green` — four named inks, mapped to palette tokens by the view, never a stored RGB |
+
+Fractions rather than points are the one place this file departs from `rects`: a stroke has to survive
+the zoom, the window and the render width, and a fraction survives all three while a PDF point would
+have to be converted twice per stroke per frame. The record still names its `page`, so a crop for
+"ask Larry about this drawing" is `ink_bounds(0.04)` of the page — the strokes' box, padded 4%.
+
+Erasing a drawing appends `{id, deleted: true}` like any other: nothing rewrites a stroke.
+
+The tutor points at a passage with `learn_point` (`author: tutor`, `kind: highlight`), and reads
+what the learner marked with `learn_annotations`. A tutor point is a *locator plus what to look at*,
+never the answer (SOCRATIC.md §3.3): the record is in the learner's own sources, so the same rule
+that governs a question governs it.
 
 ## 14. `graph/*.jsonl`
 
@@ -602,6 +701,7 @@ written to PLAN §3.1's shape still parses and still opens.
 | `subject.json.course` | subject | absent → no deadlines, no budget, no per-subject profile; `feasibility` answers `None` |
 | `curriculum/course-method.json` | curriculum | absent → no per-subskill route |
 | `sessions/sittings.jsonl` | sessions | absent → no sitting index |
+| `refs` on a posed question | `learn_ask` | absent → the dock shows no reference chips, exactly as before |
 
 There is no migration step: a v1 library is a v2 library that has not been graded since the upgrade.
 
@@ -612,6 +712,7 @@ There is no migration step: a v1 library is a v2 library that has not been grade
 | `graph/propositions.jsonl`, `graph/chains.jsonl` | **append-only**, deduped on `id`; lines are never rewritten, so a bad line costs one row |
 | `sessions/<id>.jsonl` | **append-only** and store-written (`store/jsonl.rs`): a rename, archive or view is a new line; `larry-library` only reads it |
 | `sessions/sittings.jsonl` | **append-only**, one line per closed sitting |
+| `sources/annotations.jsonl` | **append-only**, folded on read; an edit is the same `id` again, a delete is `{id, deleted: true}` (§13.1) |
 | `skill-map.json` | rewritten whole, atomically, on every graded answer and raise |
 | `objective.json`, `subject.json`, `plan.json`, `problems/*.json` | rewritten atomically |
 | `lessons/<date>-<slug>.md` | written once; editing one by hand is legitimate (it is prose) and `index.md` is regenerated from the files |

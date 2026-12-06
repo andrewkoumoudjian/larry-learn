@@ -82,6 +82,8 @@ pub fn providers(app: &App) -> Vec<PanelRegistration> {
     // two arms below.
     if cfg!(feature = "larry") {
         out.push(PanelRegistration::new(crate::surfaces::larry::lesson::PLUGIN, 0, SessionPane::Side, false));
+        // A source the learner or the tutor opened: one tab per source, beside the lesson.
+        out.push(PanelRegistration::new(crate::surfaces::larry::viewer::PLUGIN, 1, SessionPane::Side, false));
     }
     out.extend(
         rune::Tracked::untracked(&app.plugins)
@@ -196,6 +198,9 @@ fn icon_of(plugin: &str, spec: &PanelSpec) -> &'static rune::Icon {
 pub fn list(app: &App, ctx: &PanelSessionCtx) -> Vec<PanelTabDesc> {
     if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::lesson::PLUGIN {
         return crate::surfaces::larry::lesson::tabs();
+    }
+    if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::viewer::PLUGIN {
+        return crate::surfaces::larry::viewer::tabs(app, ctx.open_ids);
     }
     let Some((i, all)) = panels(app, ctx.plugin) else { return Vec::new() };
     let mut out = Vec::new();
@@ -362,6 +367,9 @@ fn active_resize_axes(app: &App, pane: SessionPane, mobile: bool) -> (bool, bool
 pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
     if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::lesson::PLUGIN {
         return crate::surfaces::larry::lesson::view(app, p, ctx);
+    }
+    if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::viewer::PLUGIN {
+        return crate::surfaces::larry::viewer::view(app, p, ctx);
     }
     let Some((i, spec_id, is_instance, f)) = find_panel_fn(app, ctx.plugin, &ctx.tab.id, "render") else {
         return rune::el();

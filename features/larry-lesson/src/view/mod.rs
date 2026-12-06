@@ -1,14 +1,18 @@
-//! The lesson panel: one scrolling flow, the objective then Skills then Plan.
+//! The panel's three views: the lesson (one scrolling flow, the objective then Skills then Plan),
+//! the curriculum (the whole course), and the sources (every material the learner provided).
 //!
-//! The doctrine keeps the skill map on screen (SOCRATIC.md §3.4), so the panel has no tabs: the
-//! map is the first section of one scroll, the plan the second, and the learner reads down the
-//! same column. Sections are the app's popover group titles (`opencode_ui::popover::HEADER`), the
+//! The lesson tab keeps the skill map on screen (SOCRATIC.md §3.4): the map is the first section
+//! of one scroll, the plan the second, and the learner reads down the same column. The curriculum
+//! and sources tabs are the same column at another zoom — the whole course, then the materials. Sections are the app's popover group titles (`opencode_ui::popover::HEADER`), the
 //! same label the evidence card uses; the scroll is the app's own (`opencode_ui::scroller`).
 
+pub mod curriculum;
 pub mod evidence;
+pub mod markdown;
 pub mod mastery;
 pub mod plan;
 pub mod skillmap;
+pub mod sources;
 
 use opencode_ui::level_meter;
 use opencode_ui::palette::Pal;
@@ -17,7 +21,7 @@ use opencode_ui::scroller::{self, Bar};
 use opencode_ui::style::{UI, UI_MED, UI_SMALL};
 use rune::{El, col, el, row, rule, text};
 
-use crate::host::LessonHost;
+use crate::host::{LessonHost, Tab};
 use crate::state::{LessonPanelState, Ready};
 
 /// The header's inset: the panel strip's own 12 (`features/panels/src/view/strip.rs`).
@@ -27,7 +31,16 @@ pub const ROW_INSET: f32 = 4.0;
 /// Between the Skills section and the Plan section.
 const SECTION_GAP: f32 = 16.0;
 
-/// The whole panel for `host`.
+/// The whole panel for `host`, at `tab`: the strip's three tabs are three views of one pane.
+pub fn panel_for<H: LessonHost + 'static>(host: &H, p: &Pal, tab: Tab) -> El {
+    match tab {
+        Tab::Lesson => panel(host, p),
+        Tab::Curriculum => curriculum::view(host, p),
+        Tab::Sources => sources::view(host, p),
+    }
+}
+
+/// The lesson tab for `host`: the skill map and the plan of the objective beside the timeline.
 pub fn panel<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let mut frame = col()
         .key("lesson-panel")
@@ -131,7 +144,8 @@ fn flow<H: LessonHost + 'static>(host: &H, p: &Pal, ready: &Ready) -> El {
 }
 
 /// A section's title on the app's popover group title, with an optional weak count at its end.
-fn section(p: &Pal, key: &'static str, label: &str, trailing: Option<String>, top: f32) -> El {
+/// The Curriculum and Sources tabs draw their sections with the same title, so there is one.
+pub(crate) fn section(p: &Pal, key: &'static str, label: &str, trailing: Option<String>, top: f32) -> El {
     row()
         .key(key)
         .w_full()

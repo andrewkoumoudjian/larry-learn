@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::annotations::{self, Annotation, Annotations};
 use crate::course::{self, Course, Feasibility};
 use crate::curriculum::{self, Curriculum};
 use crate::date;
@@ -376,6 +377,26 @@ impl Subject {
             header,
             rows,
         })
+    }
+
+    /// The `sources/` directory: the materials, the catalog, the index and the annotations.
+    pub fn sources_dir(&self) -> PathBuf {
+        self.dir.join("sources")
+    }
+
+    /// The learner's and the tutor's annotations of this subject's sources (§13.1).
+    pub fn annotations(&self) -> Result<Annotations> {
+        Annotations::read(&self.sources_dir())
+    }
+
+    /// Append one annotation. An edit is the same call with the same id (§19).
+    pub fn append_annotation(&self, annotation: &Annotation) -> Result<()> {
+        annotations::append(&self.sources_dir(), annotation)
+    }
+
+    /// Append the delete of annotation `id`.
+    pub fn delete_annotation(&self, id: &str) -> Result<()> {
+        annotations::delete(&self.sources_dir(), id)
     }
 
     /// The session files, most recently updated first.

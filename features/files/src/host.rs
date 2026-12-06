@@ -187,6 +187,15 @@ pub trait FilesHost: opencode_kernel::AppEnv + opencode_kernel::AppFeedback {
         let _ = (sid, from_file);
         self.open_external(url, tx);
     }
+    /// Follows a `larry-src:` link clicked in chat or a rendered file: a place in the subject's
+    /// sources, opened in the source viewer. This crate only recognises the scheme
+    /// ([`crate::links::Link::Source`]); what the link names is the host's, because the text and
+    /// the panel are Larry's (`larry-library`'s `SourceTarget`) and `opencode-feature-files` does
+    /// not depend on the tutor. The default does nothing, so a host with no Larry behind it
+    /// leaves the link inert instead of routing it to the browser.
+    fn open_source_link(&mut self, link: &str, tx: &mut Tx) {
+        let _ = (link, tx);
+    }
 
     /// Whether opening files in external local apps is available on this host.
     fn can_open_in(&self) -> bool {

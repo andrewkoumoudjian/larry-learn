@@ -26,6 +26,12 @@ use crate::{App, Source};
 pub(crate) static FILES: Slot<FilesPane> = Slot::new();
 
 impl FilesHost for App {
+    /// A `larry-src:` link (a tutor's citation, a question's reference): the subject's source,
+    /// opened by Larry's source surface on the next poll.
+    fn open_source_link(&mut self, link: &str, _tx: &mut Tx) {
+        crate::surfaces::larry::sources::open_source_link(self, link);
+    }
+
     fn files(&self) -> &FilesPane {
         self.kernel.slots.get(&FILES)
     }
@@ -617,6 +623,9 @@ impl App {
                     agent,
                     tx,
                 );
+            }
+            crate::files::links::Link::Source(link) => {
+                crate::surfaces::larry::sources::open_source_link(self, &link);
             }
             crate::files::links::Link::Heading(_) | crate::files::links::Link::Outside { .. } => {}
         }
