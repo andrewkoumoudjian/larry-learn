@@ -12,7 +12,10 @@
 
 use std::sync::atomic::Ordering;
 
-use larry_acp::schema::{ContentBlock, ResourceLink, SessionId, StopReason, TextContent};
+use larry_acp::schema::{
+    ContentBlock, ResourceLink, SessionConfigOptionValue, SessionConfigValueId, SessionId,
+    StopReason, TextContent,
+};
 use opencode_kit::client::{Incoming, Write};
 use opencode_kit::prompt::Prompt;
 use opencode_kit::wire_error::{WireError, WireKind};
@@ -31,6 +34,15 @@ pub(crate) struct Link {
 impl crate::agent::Lane {
     /// One write, dispatched. The reply is the lane's (there is no caller to answer), so what the
     /// app learns from it arrives as `Incoming`s like everything else.
+    ///
+    /// # A Larry mode is not a provider mode
+    ///
+    /// Picking Learn, Review, Diagnose, … never reaches `session/set_mode`, and nothing here calls
+    /// `AcpClient::set_mode`: `Mode::id` is Larry's alone (§7). The mode rides the **first prompt**
+    /// as the preamble `larry_pedagogy::session_preamble` composes, which the app prepends to the
+    /// text it sends — this lane sends exactly the `Prompt.text` it was handed, and a provider
+    /// mode (`configOptions.mode`: build/plan) stays the agent's own business. That is why
+    /// [`Write`] has no "switch mode" variant to map, and why adding one would be a bug.
     pub(crate) fn dispatch(&self, write: Write) {
         let mut batch = Vec::new();
         match write {
@@ -157,6 +169,11 @@ impl crate::agent::Lane {
             Some(session) => session,
             None => return,
         };
+        // §3.4: a model switch is `session/set_config_option`, and the value must be the agent's
+        // own opaque one — the catalog row's `acpValue`, found back through its `providerID`/`id`.
+        if let Some(model) = &prompt.model {
+            self.switch_model(&session, model, batch);
+        }
         let turn = self.turn.fetch_add(1, Ordering::Relaxed) + 1;
         let effects = {
             let mut state = self.state();
@@ -273,6 +290,24 @@ impl crate::agent::Lane {
                 batch.push(Incoming::Failed(WireError::new("POST", "/api/session", WireKind::Other(error.to_string()))));
                 None
             }
+        }
+    }
+
+    /// Switches the session's model to `model` before a prompt runs, when the agent lists it.
+    ///
+    /// The catalog is the only place the agent's opaque value is known, so a model the agent does
+    /// not list is left alone (and said so) rather than guessed at.
+    fn switch_model(&self, session: &SessionId, model: &opencode_kit::model::ModelRef, batch: &mut Vec<Incoming>) {
+        let Some((config, value)) = self.view.model_value(model) else {
+            batch.push(Incoming::Status(format!(
+                "{} is not in the agent's model list; keeping the session's model",
+                model.display()
+            )));
+            return;
+        };
+        let value = SessionConfigOptionValue::value_id(SessionConfigValueId::new(value));
+        if let Err(error) = self.client.set_config_option(session.clone(), config, value) {
+            batch.push(Incoming::Status(error.to_string()));
         }
     }
 

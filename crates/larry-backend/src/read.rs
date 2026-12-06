@@ -96,16 +96,21 @@ struct CommandRow {
     hint: Option<String>,
 }
 
-/// The modes Larry's own pedagogy offers, for an agent that names none (§7: Larry's Learn/Review/…
-/// modes are Larry's, sent as the preamble, never mapped onto provider modes; this list is only
-/// what the picker shows when the agent says nothing).
-const PEDAGOGICAL_MODES: [(&str, &str); 6] = [
-    ("learn", "Learn"),
-    ("drill", "Drill"),
-    ("practice", "Practice"),
-    ("placement", "Placement"),
-    ("design", "Design"),
-    ("ask", "Ask"),
+/// The modes Larry's own pedagogy offers, for an agent that names none (§7: Larry's modes are
+/// Larry's, sent as the preamble, never mapped onto provider modes; this list is only what the
+/// picker shows when the agent says nothing).
+///
+/// Kept in step with `larry_pedagogy::Mode::ALL` — its ids, labels and one-line descriptions —
+/// without taking the dependency, since a backend that answered only for a pedagogy-linked build
+/// would be a worse backend.
+const PEDAGOGICAL_MODES: [(&str, &str, &str); 7] = [
+    ("learn", "Learn", "Socratic tutoring: one question at a time, telling kept rare."),
+    ("review", "Review", "Spaced, unannounced re-tests; weak subskills drilled to target."),
+    ("practice", "Practice", "Problems where the needed idea is not named first."),
+    ("diagnose", "Diagnose", "Measure only: the short diagnostic, then the map."),
+    ("assess", "Assess", "The final mixed assessment; no feedback until the end."),
+    ("design_curriculum", "Design curriculum", "Draft a curriculum; nothing is active until approved."),
+    ("ask", "Ask", "Plain answers, no tutoring loop."),
 ];
 
 impl View {
@@ -208,13 +213,16 @@ impl View {
     /// `/api/agent`: the mode picker. §7: opencode offers no `modes` — its mode is a
     /// `configOptions` entry — so config options answer first, then `modes`, then Larry's own
     /// list, since the picker must never be empty.
+    ///
+    /// A row's `id` is what the app selects; for Larry's own modes that is `Mode::id`
+    /// (`learn`, `review`, …) and it never reaches `session/set_mode` — the mode rides the first
+    /// prompt as `larry_pedagogy::session_preamble`'s preamble (`write.rs` says so at the seam).
     fn agents(&self) -> Vec<Value> {
         let inner = self.lock();
-        let current_model = inner
-            .options
-            .iter()
-            .find(|option| is_model_category(option))
-            .map(|option| json!({ "id": option.current, "providerID": inner.provider }));
+        let current_model = inner.options.iter().find(|option| is_model_category(option)).map(|option| {
+            let (provider, id, variant) = model_parts(&option.current, &inner.provider);
+            json!({ "id": id, "providerID": provider, "variant": variant })
+        });
         let model = current_model.unwrap_or(Value::Null);
         let row = |id: &str, name: &str, description: &str, model: &Value| {
             json!({ "id": id, "name": name, "description": description, "model": model })
@@ -238,12 +246,17 @@ impl View {
         }
         PEDAGOGICAL_MODES
             .iter()
-            .map(|(id, name)| row(id, name, "", &model))
+            .map(|(id, name, description)| row(id, name, description, &model))
             .collect()
     }
 
     /// `/api/model`: one row per choice of the model-category options (§3.3: a model-category
     /// `select`, else `[]`).
+    ///
+    /// The agent's own config value is opaque, so each row splits it into `providerID`/`id`
+    /// (`opencode/big-pickle` → `opencode` + `big-pickle`, which the pickers' `value_parts` reads
+    /// back, `pickers/worlds.rs:236`) and keeps the value verbatim in `acpValue`, which is exactly
+    /// what `session/set_config_option` must be given.
     fn models(&self) -> Vec<Value> {
         let inner = self.lock();
         let provider = inner.provider.clone();
@@ -253,10 +266,13 @@ impl View {
             .filter(|option| is_model_category(option))
             .flat_map(|option| {
                 let provider = provider.clone();
-                option.choices.iter().map(move |(id, name)| {
+                option.choices.iter().map(move |(value, name)| {
+                    let (provider_id, id, variant) = model_parts(value, &provider);
                     json!({
                         "id": id,
-                        "providerID": provider,
+                        "providerID": provider_id,
+                        "variant": variant,
+                        "acpValue": value,
                         "name": name,
                         "enabled": true,
                         "variants": [],
@@ -266,6 +282,23 @@ impl View {
                 })
             })
             .collect()
+    }
+
+    /// The `(config option id, opaque value)` that runs `model`, for a caller that has to send
+    /// `session/set_config_option` back verbatim: the catalog row's `providerID`/`id` resolve to
+    /// the value the agent gave, and nothing else can.
+    pub fn model_value(&self, model: &opencode_kit::model::ModelRef) -> Option<(String, String)> {
+        let inner = self.lock();
+        let provider = inner.provider.clone();
+        inner.options.iter().filter(|option| is_model_category(option)).find_map(|option| {
+            option.choices.iter().find_map(|(value, _)| {
+                let (row_provider, id, variant) = model_parts(value, &provider);
+                let matches = row_provider == model.provider
+                    && id == model.id
+                    && (model.variant.is_empty() || variant == model.variant);
+                matches.then(|| (option.id.clone(), value.clone()))
+            })
+        })
     }
 
     /// `/api/provider`: this connection's one provider.
@@ -322,6 +355,25 @@ fn is_model_category(option: &OptionRow) -> bool {
         option.category,
         Some(SessionConfigOptionCategory::Model | SessionConfigOptionCategory::ModelConfig)
     ) || option.id.eq_ignore_ascii_case("model")
+}
+
+/// An agent config value as `(provider, id, variant)`: its own `provider/id` or
+/// `provider:id[:variant]` when it names one, else this connection's provider and the value whole.
+/// The pickers split the same way (`pickers/worlds.rs:236`), so a row's key is `provider:id`.
+fn model_parts(value: &str, provider: &str) -> (String, String, String) {
+    let named = |head: &str| !head.is_empty() && !head.contains(char::is_whitespace) && head != value;
+    let parts: Vec<&str> = value.split(':').filter(|part| !part.is_empty()).collect();
+    if (2..=3).contains(&parts.len()) && named(parts[0]) {
+        let variant = parts.get(2).map_or_else(String::new, |part| (*part).to_owned());
+        return (parts[0].to_owned(), parts[1].to_owned(), variant);
+    }
+    if let Some((head, rest)) = value.split_once('/')
+        && named(head)
+        && !rest.is_empty()
+    {
+        return (head.to_owned(), rest.to_owned(), String::new());
+    }
+    (provider.to_owned(), value.to_owned(), String::new())
 }
 
 fn is_mode_category(option: &OptionRow) -> bool {

@@ -78,11 +78,16 @@ impl Pending {
         }
         let id = self.next_id();
         let offers_save = request.options.iter().any(|option| option.kind == PermissionOptionKind::AllowAlways);
+        // The dock draws only the options the agent actually offered, in its own order
+        // (`allow_once`, `reject_once`, …): the same kinds [`Pending::reply`] maps a decision back
+        // onto, so a button the agent never offered is never shown.
+        let offered: Vec<&str> = request.options.iter().map(|option| kind_wire(option.kind)).collect();
         let data = json!({
             "id": id,
             "sessionID": session,
             "action": action,
             "resources": resources,
+            "options": offered,
             // The dock's waiting age, as the event stream stamps it on `permission.asked`.
             "eventCreated": now_ms(),
             "message": request.tool_call.fields.title.clone().unwrap_or_default(),
@@ -195,6 +200,18 @@ impl Pending {
 
     fn lock(&self) -> MutexGuard<'_, Vec<Entry>> {
         self.entries.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+/// A `PermissionOptionKind` as the wire name ACP spells it (`allow_once`, `reject_always`, …),
+/// which is what the dock keys its buttons by.
+fn kind_wire(kind: PermissionOptionKind) -> &'static str {
+    match kind {
+        PermissionOptionKind::AllowOnce => "allow_once",
+        PermissionOptionKind::AllowAlways => "allow_always",
+        PermissionOptionKind::RejectOnce => "reject_once",
+        PermissionOptionKind::RejectAlways => "reject_always",
+        _ => "other",
     }
 }
 
