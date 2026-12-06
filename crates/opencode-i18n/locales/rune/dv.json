@@ -110,7 +110,6 @@
   "rune.settings.newSession.worktree.title": "ވޯކްޓްރީ",
   "rune.settings.project.menu": "ޕްރޮޖެކްޓް",
   "rune.settings.server.copyAddress": "އެޑްރެސް ކޮޕީކުރޭ",
-  "rune.settings.workspaces.active": "އެކްޓިވް",
   "rune.status.openFolderFailed": "ފޯލްޑަރ ނުހުޅުވުނު",
   "rune.stop.failed": "ސެޝަން ހުއްޓާނުލެވުނު",
   "rune.storage.damaged.description": "OpenCode ގެ ސޭވްކުރެވިފައިވާ ހާލަތު ހަލާކުވެފައިވާތީ ކިޔައެއް ނުލެވުނު، އެހެންކަމުން އާ އެއްޗަކުން ފެށިއްޖެ. ކުރިން ހުޅުވާފައިވާ ޓެބްތަކާއި ޑްރާފްޓްތައް ނެތިދާނެ. ހަލާކުވެފައިވާ ފައިލް {{path}} ގައި ރައްކާކުރެވިފައި ވޭ.",
