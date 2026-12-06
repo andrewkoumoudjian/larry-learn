@@ -13,6 +13,7 @@ use rune_knobs::{Group, Knob, Knobs};
 use serde_json::Value;
 use session_view::focus::FocusExt;
 use session_view::palette::{Elevate as _, Pal};
+use session_view::plan_list;
 use session_view::style::{INSTANT, UI};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -398,9 +399,12 @@ fn build_panel_content(host: &dyn TodosHost, p: &Pal, id: &str) -> Option<PanelC
         };
         let fill = ticks.growing.get(&k);
         list = list.child(
-            row().key(format!("todo-{k}")).transition(rune::Transition::none()).w_full().px(6.0).py(4.0).gap(8.0)
-                .child(el().h(ROW.line_height).center().transition(rune::Transition::none()).child(glyph(p, t.status, ticks.now, fill)))
-                .child(words(t, color, wrap, fill)),
+            plan_list::row(
+                format!("todo-{k}"),
+                glyph(p, t.status, ticks.now, fill),
+                words(t, color, wrap, fill),
+            )
+            .transition(rune::Transition::none()),
         );
     }
     Some(PanelContent { list, width: panel_width(&todos), label: label(&todos) })
@@ -478,14 +482,14 @@ fn strikes(words: &str, wrap: f32, color: Option<rune::Color>) -> Vec<(usize, us
 /// through when cancelled.
 fn glyph(p: &Pal, status: Status, now: f64, fill: Option<&Fill>) -> El {
     let (shape, color) = match status {
-        Status::Pending => (&PENDING, p.icon_faint),
-        Status::InProgress => (&IN_PROGRESS, p.warning),
-        Status::Completed => (&PENDING, p.icon_muted),
+        Status::Pending => (&plan_list::PENDING, p.icon_faint),
+        Status::InProgress => (&plan_list::CURRENT, p.warning),
+        Status::Completed => (&plan_list::PENDING, p.icon_muted),
         Status::Cancelled => (&CANCELLED, p.icon_faint),
     };
     let filling = fill.and_then(|f| f.at(now).map(|(swept, r)| (f.from, swept, r)));
     let filling = filling.or((status == Status::Completed).then_some((Status::Completed, 1.0, DISC_R)));
-    let shape = if filling.is_some() { &PENDING } else { shape };
+    let shape = if filling.is_some() { &plan_list::PENDING } else { shape };
     el().key("todo-glyph")
         .size(16.0, 16.0)
         .transition(rune::Transition::none())
@@ -515,13 +519,6 @@ fn disc(from: Status, swept: f32, r: f32, color: rune::Color) -> Shape {
 const DISC_R: f32 = 4.0;
 const KICK: f32 = 3.5;
 const SWEEP_SHARE: f32 = 0.6;
-const RING: &str = r#"<circle cx="8" cy="8" r="6.5" stroke="currentColor"/>"#;
-static PENDING: Icon = Icon { name: "todo-pending", view: 16.0, body: RING };
-static IN_PROGRESS: Icon = Icon {
-    name: "todo-in-progress",
-    view: 16.0,
-    body: r#"<circle cx="8" cy="8" r="6.5" stroke="currentColor"/><path d="M8 4a4 4 0 0 0 0 8V4Z" fill="currentColor"/>"#,
-};
 static CANCELLED: Icon = Icon {
     name: "todo-cancelled",
     view: 16.0,

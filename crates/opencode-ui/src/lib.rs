@@ -18,6 +18,7 @@ pub mod model_paint;
 pub mod odometer;
 pub mod palette;
 pub mod panel_chrome;
+pub mod plan_list;
 pub mod popover;
 pub mod popup;
 pub mod prompt_history;

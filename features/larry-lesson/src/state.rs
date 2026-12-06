@@ -10,37 +10,25 @@
 use crate::host::LessonIntent;
 use crate::model::LessonData;
 
-/// Which of the panel's three views the segmented header selects.
+/// Which of the panel's two views the strip selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub enum Tab {
-    /// The skill map, full size (the panel's home).
+    /// The skill map (the panel's home).
     #[default]
     SkillMap,
-    /// The plan's dependency graph.
+    /// The plan, as the agent todo list writes it.
     Plan,
-    /// Subskills whose spaced review is due.
-    Reviews,
 }
 
 impl Tab {
-    /// The header's labels, in order.
-    pub const ALL: [Tab; 3] = [Tab::SkillMap, Tab::Plan, Tab::Reviews];
+    /// The strip's labels, in order.
+    pub const ALL: [Tab; 2] = [Tab::SkillMap, Tab::Plan];
 
-    /// A segment's word. Short enough for a 240 pt panel.
+    /// A tab's word.
     pub fn label(self) -> &'static str {
         match self {
             Self::SkillMap => "Skill map",
             Self::Plan => "Plan",
-            Self::Reviews => "Reviews",
-        }
-    }
-
-    /// A segment's word in a narrow pane.
-    pub fn short_label(self) -> &'static str {
-        match self {
-            Self::SkillMap => "Map",
-            Self::Plan => "Plan",
-            Self::Reviews => "Due",
         }
     }
 
@@ -49,11 +37,10 @@ impl Tab {
         match self {
             Self::SkillMap => 0,
             Self::Plan => 1,
-            Self::Reviews => 2,
         }
     }
 
-    /// A tab from its index, for the segmented control's callback.
+    /// A tab from its index, for the strip's callback.
     pub fn from_index(index: usize) -> Option<Self> {
         Self::ALL.get(index).copied()
     }
@@ -91,12 +78,12 @@ impl Popover {
     }
 }
 
-/// Which way a level moved, for its animation.
+/// Which way a level moved, for its one animation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FxKind {
-    /// A level was earned: a warm wash, and the newest segment lights.
+    /// A level was earned: the segment at the new level fills.
     Raise,
-    /// A spaced review failed and lowered the level (SOCRATIC.md §3.2): a dry red edge, no bounce.
+    /// A spaced review failed and lowered the level (SOCRATIC.md §3.2): the lost segment empties.
     Drop,
 }
 
@@ -109,9 +96,10 @@ pub struct LevelFx {
     pub at: f64,
 }
 
-/// How long a raise and a drop are drawn, in seconds.
-pub const RAISE_SECS: f64 = 0.9;
-pub const DROP_SECS: f64 = 1.2;
+/// How long a raise and a drop are drawn, in seconds: one short tween, nothing else moves
+/// (docs/larry/DESIGN.md §7).
+pub const RAISE_SECS: f64 = 0.35;
+pub const DROP_SECS: f64 = 0.45;
 
 impl LevelFx {
     /// 0 at the moment of the change, 1 when the animation is over.
@@ -143,20 +131,16 @@ pub struct Ready {
     pub fx: Vec<LevelFx>,
     /// The panel's clock: the last tick or data event, for animation progress.
     pub now: f64,
-    /// When mastery began, so its one restrained entrance plays once.
-    pub mastered_at: Option<f64>,
 }
 
 impl Ready {
     fn new(data: LessonData, now: f64) -> Self {
-        let mastered_at = data.view.mastered.then_some(now);
         Self {
             tab: Tab::SkillMap,
             data,
             popover: Popover::Closed,
             fx: Vec::new(),
             now,
-            mastered_at,
         }
     }
 
@@ -352,18 +336,8 @@ fn data_changed(state: &mut LessonPanelState, data: Option<LessonData>, now: f64
         ),
         None => (Tab::SkillMap, Popover::Closed, Vec::new()),
     };
-    let was_mastered = carried.is_some_and(|ready| ready.data.view.mastered);
-    let master_began = data.view.mastered && !was_mastered;
-    let carried_mastery = carried.and_then(|ready| ready.mastered_at);
     *state = LessonPanelState::Ready(Box::new(Ready {
         tab,
-        mastered_at: if master_began {
-            Some(now)
-        } else if data.view.mastered {
-            carried_mastery.or(Some(now))
-        } else {
-            None
-        },
         popover,
         fx,
         now,

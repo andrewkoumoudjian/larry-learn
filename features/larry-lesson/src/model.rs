@@ -138,12 +138,12 @@ impl TrailEntry {
     /// `imported`.
     pub fn qualifier(&self) -> String {
         if self.kind == TrailKind::Told {
+            // The two ways a telling happens: the learner pulled it out (*Just tell me*), or the
+            // tutor judged it underivable from what they know. Neither is graded (SOCRATIC §3.1).
             return match self.reason {
-                Some(ExplainReason::LearnerRequested) => "just tell me".to_owned(),
-                Some(ExplainReason::AfterAttempts) => "after misses".to_owned(),
-                Some(ExplainReason::Underivable) => "new material".to_owned(),
-                None if self.revealed => "revealed".to_owned(),
-                None => "told".to_owned(),
+                Some(ExplainReason::LearnerRequested) => "revealed".to_owned(),
+                _ if self.revealed => "revealed".to_owned(),
+                _ => "explained".to_owned(),
             };
         }
         match self.result {
@@ -197,11 +197,9 @@ pub struct SkillNode {
     /// The newest first, so the popover reads top-down from what just happened.
     pub trail: Vec<TrailEntry>,
     pub misconceptions: Vec<Misconception>,
-    /// Days past `next_review`: `None` when it is not due, `Some(0)` today, `Some(3)` three days
-    /// overdue.
-    pub due_days: Option<i64>,
-    /// At or above the objective's target level.
-    pub at_target: bool,
+    /// Days from today to `next_review`, signed: `Some(0)` today, `Some(2)` in two days,
+    /// `Some(-3)` three days overdue; `None` when no review is scheduled.
+    pub review_days: Option<i64>,
 }
 
 impl SkillNode {
@@ -210,15 +208,16 @@ impl SkillNode {
         words(self.level)
     }
 
-    /// Open misconceptions stay visible; cleared ones are history.
-    pub fn open_misconceptions(&self) -> usize {
-        self.misconceptions.iter().filter(|m| !m.resolved).count()
+    /// Days overdue when the review has come: `Some(0)` today, `Some(3)` three days late.
+    pub fn due_days(&self) -> Option<i64> {
+        self.review_days.filter(|days| *days <= 0)
     }
 
-    /// Whether the popover has anything to show.
-    pub fn has_trail(&self) -> bool {
-        !self.trail.is_empty() || !self.misconceptions.is_empty()
+    /// Days until a review that has not come yet: `Some(2)` in two days.
+    pub fn review_in(&self) -> Option<i64> {
+        self.review_days.filter(|days| *days > 0)
     }
+
 }
 
 /// A row of the map: a subskill and how deep it sits in the two-level tree.
@@ -226,6 +225,8 @@ impl SkillNode {
 pub struct SkillRow {
     /// 0 for a parent (or a flat map's subskills), 1 for a child.
     pub depth: u8,
+    /// The subskill has children of its own: a group row, which carries no level of its own.
+    pub group: bool,
     pub node: SkillNode,
 }
 
@@ -234,8 +235,6 @@ pub struct SkillRow {
 pub struct MapView {
     pub topic: String,
     pub target_level: u8,
-    /// The mean level as a percentage of level 5 (the library's own arithmetic).
-    pub overall_percent: u32,
     pub rows: Vec<SkillRow>,
     /// The first subskill below the target: the doctrine's `<- current focus`.
     pub focus: Option<String>,
@@ -251,18 +250,22 @@ impl MapView {
         // Parents first, each with its children beneath it, in the map's own order.
         let mut rows: Vec<SkillRow> = Vec::with_capacity(map.subskills.len());
         for subskill in map.subskills.iter().filter(|s| s.parent.is_none()) {
-            rows.push(SkillRow {
-                depth: 0,
-                node: SkillNode::build(subskill, map.target_level, today_days),
-            });
-            for child in map
+            let children: Vec<&Subskill> = map
                 .subskills
                 .iter()
                 .filter(|s| s.parent.as_deref() == Some(subskill.id.as_str()))
-            {
+                .collect();
+            let group = !children.is_empty();
+            rows.push(SkillRow {
+                depth: 0,
+                group,
+                node: SkillNode::build(subskill, today_days),
+            });
+            for child in children {
                 rows.push(SkillRow {
                     depth: 1,
-                    node: SkillNode::build(child, map.target_level, today_days),
+                    group: false,
+                    node: SkillNode::build(child, today_days),
                 });
             }
         }
@@ -274,7 +277,8 @@ impl MapView {
         }) {
             rows.push(SkillRow {
                 depth: 0,
-                node: SkillNode::build(orphan, map.target_level, today_days),
+                group: false,
+                node: SkillNode::build(orphan, today_days),
             });
         }
         let due = map
@@ -282,15 +286,21 @@ impl MapView {
             .into_iter()
             .map(|subskill| subskill.id.clone())
             .collect();
+        // The first subskill below the target that is not a group: a parent carries no work of its
+        // own, so it cannot be where the sitting starts.
         let focus = map
             .subskills
             .iter()
-            .find(|subskill| subskill.level < map.target_level)
+            .filter(|subskill| subskill.level < map.target_level)
+            .find(|subskill| {
+                !map.subskills
+                    .iter()
+                    .any(|child| child.parent.as_deref() == Some(subskill.id.as_str()))
+            })
             .map(|subskill| subskill.id.clone());
         Self {
             topic: map.topic.clone(),
             target_level: map.target_level,
-            overall_percent: map.overall_percent(),
             rows,
             focus,
             due,
@@ -305,7 +315,7 @@ impl MapView {
 }
 
 impl SkillNode {
-    fn build(subskill: &Subskill, target: u8, today_days: Option<i64>) -> Self {
+    fn build(subskill: &Subskill, today_days: Option<i64>) -> Self {
         let mut trail: Vec<TrailEntry> = subskill
             .evidence
             .iter()
@@ -313,13 +323,12 @@ impl SkillNode {
             .map(TrailEntry::from_evidence)
             .collect();
         trail.truncate(TRAIL_SHOWN);
-        let due_days = subskill
+        let review_days = subskill
             .next_review
             .as_deref()
             .and_then(date::parse_ymd)
             .zip(today_days)
-            .map(|(due, today)| today - due)
-            .filter(|days| *days >= 0);
+            .map(|(due, today)| due - today);
         Self {
             id: subskill.id.clone(),
             name: subskill.name.clone(),
@@ -330,8 +339,7 @@ impl SkillNode {
                 .iter()
                 .map(Misconception::from_library)
                 .collect(),
-            due_days,
-            at_target: subskill.level >= target,
+            review_days,
         }
     }
 }
@@ -379,16 +387,6 @@ impl LessonData {
     pub fn with_question_open(mut self, open: bool) -> Self {
         self.question_open = open;
         self
-    }
-
-    /// The panel's name for the objective: the map's topic, else nothing.
-    pub fn topic(&self) -> &str {
-        &self.view.topic
-    }
-
-    /// Subskills due for review, oldest first.
-    pub fn due(&self) -> impl Iterator<Item = &SkillNode> {
-        self.view.due.iter().filter_map(|id| self.node(id))
     }
 
     /// A subskill by id.

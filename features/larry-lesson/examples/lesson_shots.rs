@@ -1,10 +1,11 @@
-//! Headless PNG shots of the lesson panel, over a real `larry-library` sandbox.
 //!
 //! Run with:
 //! `CARGO_TARGET_DIR=…/target/larry-ui cargo run -p opencode-feature-larry-lesson --example lesson_shots --profile dev-fast`
 //!
 //! Every file it writes stays under `target/`: the library sandbox at
-//! `target/larry-lesson-sandbox` and the shots at `target/larry-shots/lesson-*.png`.
+//! `target/larry-lesson-sandbox` and the shots at `target/larry-shots/lesson-*.png`. Two of them
+//! put Larry's surface beside the rune surface it borrows from, at the same size
+//! (docs/larry/DESIGN.md §8).
 
 use std::error::Error;
 use std::path::{Path, PathBuf};
@@ -17,9 +18,12 @@ use opencode_feature_larry_lesson::{
     LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, Tab,
     dispatch, panel, step,
 };
-use opencode_ui::palette::pal;
+use opencode_ui::palette::{Pal, pal};
+use opencode_ui::panel_chrome;
+use opencode_ui::plan_list::{self, Step};
+use opencode_ui::style::UI_SMALL;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
-use rune::{Cx, El, Env, Runtime};
+use rune::{Cx, El, Env, Runtime, col, el, row, text};
 
 /// The day due reviews are measured against: a fixed date, so the shots are the same every run.
 const TODAY: &str = "2026-12-08";
@@ -28,8 +32,17 @@ const TITLE: &str = "Read and write ownership-correct Rust";
 const MODE: &str = "Learn";
 /// Twice-size pixels: the panel is laid out in points, as in the app.
 const SCALE: f32 = 2.0;
-/// A frame at 60 Hz for the springs.
+/// A frame at 60 Hz for the one tween.
 const DT: f64 = 1.0 / 60.0;
+
+/// A shot that proves the panel is a sibling of a rune surface: its neighbour on the right.
+#[derive(Clone, Copy)]
+enum Proof {
+    /// The map beside `panel_chrome`'s file tree.
+    MapTree,
+    /// The plan beside the agent todo list (`opencode_ui::plan_list`).
+    PlanTodos,
+}
 
 /// The panel and its host, as the example drives it.
 struct Shot {
@@ -38,6 +51,7 @@ struct Shot {
     width: f32,
     dark: bool,
     intents: Vec<LessonIntent>,
+    proof: Option<Proof>,
 }
 
 impl Shot {
@@ -51,6 +65,7 @@ impl Shot {
             width,
             dark,
             intents: Vec::new(),
+            proof: None,
         }
     }
 
@@ -72,6 +87,11 @@ impl Shot {
                 subskill: subskill.to_owned(),
             },
         );
+        self
+    }
+
+    fn proving(mut self, proof: Proof) -> Self {
+        self.proof = Some(proof);
         self
     }
 
@@ -103,7 +123,96 @@ impl LessonHost for Shot {
 }
 
 fn view(s: &Shot, _: &mut Cx<Shot>) -> El {
-    panel(s, pal(s.dark))
+    let p = pal(s.dark);
+    match s.proof {
+        None => panel(s, p),
+        Some(proof) => {
+            let (caption_left, caption_right) = match proof {
+                Proof::MapTree => ("Lesson panel", "File tree"),
+                Proof::PlanTodos => ("Lesson plan", "Agent todos"),
+            };
+            let beside = match proof {
+                Proof::MapTree => file_tree(p),
+                Proof::PlanTodos => todos(p),
+            };
+            row()
+                .key("proof")
+                .w_full()
+                .h_full()
+                .fill(p.bg_base)
+                .child(
+                    col()
+                        .w(392.0)
+                        .h_full()
+                        .min_h(0.0)
+                        .child(caption(p, caption_left))
+                        .child(panel(s, p)),
+                )
+                .child(rule_v(p))
+                .child(
+                    col()
+                        .w(392.0)
+                        .h_full()
+                        .min_h(0.0)
+                        .child(caption(p, caption_right))
+                        .child(beside),
+                )
+        }
+    }
+}
+
+/// The borrowed surface's name, for the comparison: a shot's own label, not app chrome.
+fn caption(p: &Pal, label: &str) -> El {
+    text(label.to_owned())
+        .key("proof-caption")
+        .font(UI_SMALL)
+        .color(p.faint)
+        .w_full()
+        .h(28.0)
+        .px(12.0)
+        .pt(14.0)
+}
+
+fn rule_v(p: &Pal) -> El {
+    el().key("proof-rule").w(0.5).h_full().fill(p.border_muted)
+}
+
+/// The file panel's tree, drawn by `panel_chrome::tree_row` itself.
+fn file_tree(p: &Pal) -> El {
+    let mut tree = col().key("proof-tree").w_full().px(8.0).pt(12.0);
+    for (name, depth, open) in [
+        ("Memory model", 0, Some(true)),
+        ("Move semantics", 1, None),
+        ("Drop order", 1, None),
+        ("Borrowing", 1, None),
+        ("Borrow checker", 0, Some(true)),
+        ("Lifetime elision", 1, None),
+        ("Non-lexical lifetimes", 1, None),
+    ] {
+        tree = tree.child(panel_chrome::tree_row(p, name, depth, open, None, false));
+    }
+    tree
+}
+
+/// The agent's todo list, drawn by the same `plan_list` rows the timeline uses.
+fn todos(p: &Pal) -> El {
+    let mut list = col().key("proof-todos").w_full().px(8.0).pt(12.0);
+    for (label, step) in [
+        ("Place the last two subskills", Step::Done),
+        ("Write the drop-order drill", Step::Current),
+        ("Trace elision on the sample", Step::Todo),
+        ("Ask for unprompted recall", Step::Todo),
+    ] {
+        list = list.child(plan_list::row(
+            format!("proof-todo-{label}"),
+            plan_list::mark(p, step),
+            text(label.to_owned())
+                .font(plan_list::LABEL)
+                .color(plan_list::ink(p, step))
+                .w_full(),
+        ));
+    }
+    list
 }
 
 fn main() -> Result<(), Box<dyn Error>> {
@@ -113,34 +222,45 @@ fn main() -> Result<(), Box<dyn Error>> {
         .ok_or("no repository root")?
         .join("target/larry-shots");
     std::fs::create_dir_all(&out)?;
+    // A re-run replaces its own shots; an older run's are not proof of this one.
+    for entry in std::fs::read_dir(&out)? {
+        let entry = entry?;
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if name.starts_with("lesson-") && name.ends_with(".png") {
+            std::fs::remove_file(entry.path())?;
+        }
+    }
     let (map, plan) = sample_library()?;
     let gpu = Gpu::headless();
 
-    // The map tab, both themes, with a focus row, a due badge and open misconceptions.
+    // The map: the focus rail, a due line, a review in two days, and a group's children.
     for dark in [false, true] {
         let shot = Shot::new(392.0, dark).with(data(&map, &plan, Phase::Learning, false));
         snap(
             &gpu,
             shot,
-            (392.0, 386.0),
+            (392.0, 330.0),
             3,
             out.join(shot_name("skillmap", dark)),
         )?;
     }
 
-    // The evidence card, pinned to a row with a fail, a `told` entry and two misconceptions.
-    let shot = Shot::new(392.0, false)
-        .with(data(&map, &plan, Phase::Learning, false))
-        .with_popover("drops");
-    snap(
-        &gpu,
-        shot,
-        (392.0, 560.0),
-        3,
-        out.join("lesson-evidence-light.png"),
-    )?;
+    // The evidence popover on a row with a fail, a `told` entry and two misconceptions.
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark)
+            .with(data(&map, &plan, Phase::Learning, false))
+            .with_popover("drops");
+        snap(
+            &gpu,
+            shot,
+            (392.0, 700.0),
+            3,
+            out.join(shot_name("evidence", dark)),
+        )?;
+    }
 
-    // The plan's DAG, both themes.
+    // The plan as the todo list draws it: dependency order, two `after` lines.
     for dark in [false, true] {
         let shot = Shot::new(392.0, dark)
             .with(data(&map, &plan, Phase::Learning, false))
@@ -148,48 +268,91 @@ fn main() -> Result<(), Box<dyn Error>> {
         snap(
             &gpu,
             shot,
-            (392.0, 700.0),
+            (392.0, 430.0),
             3,
             out.join(shot_name("plan", dark)),
         )?;
     }
 
-    // Reviews due.
-    let shot = Shot::new(392.0, false)
-        .with(data(&map, &plan, Phase::Reviewing, false))
-        .on(Tab::Reviews);
-    snap(
-        &gpu,
-        shot,
-        (392.0, 372.0),
-        3,
-        out.join("lesson-reviews-light.png"),
-    )?;
-
-    // A narrow pane: the plan lists instead of drawing, and the map drops its words column.
-    let shot = Shot::new(236.0, false)
-        .with(data(&map, &plan, Phase::Learning, false))
-        .on(Tab::Plan);
-    snap(&gpu, shot, (236.0, 560.0), 3, out.join("lesson-narrow.png"))?;
+    // The narrowest pane the panel system allows (`SIDE_PANE_MIN_W`): the meter takes its
+    // narrower segments before a name truncates.
+    for dark in [false, true] {
+        let shot = Shot::new(320.0, dark).with(data(&map, &plan, Phase::Learning, false));
+        snap(
+            &gpu,
+            shot,
+            (320.0, 420.0),
+            3,
+            out.join(shot_name("narrow", dark)),
+        )?;
+    }
 
     // No map yet: placement has not run.
-    let shot = Shot::new(392.0, false);
-    snap(&gpu, shot, (392.0, 400.0), 3, out.join("lesson-empty.png"))?;
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark);
+        snap(
+            &gpu,
+            shot,
+            (392.0, 300.0),
+            3,
+            out.join(shot_name("empty", dark)),
+        )?;
+    }
 
-    // Every subskill at target: the restrained mastery state.
+    // Every subskill at target: the mastery state.
     let mastered: SkillMap = at_target(&map);
-    let mut shot = Shot::new(392.0, false).with(data(&mastered, &plan, Phase::Mastered, false));
-    shot.tick(1.0);
-    snap(
-        &gpu,
-        shot,
-        (392.0, 512.0),
-        3,
-        out.join("lesson-mastery.png"),
-    )?;
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark).with(data(&mastered, &plan, Phase::Mastered, false));
+        snap(
+            &gpu,
+            shot,
+            (392.0, 450.0),
+            3,
+            out.join(shot_name("mastery", dark)),
+        )?;
+    }
 
-    // Two frames of a raise: `drops` earning level 4, mid-spring and settling.
+    // Two frames of a raise: `drops` earning level 4, a third through its tween and nearly done.
     raise_frames(&gpu, &map, &plan, &out)?;
+
+    // A question is on screen: no focus rail, no strong name (SOCRATIC.md §3.4).
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark).with(data(&map, &plan, Phase::Learning, true));
+        snap(
+            &gpu,
+            shot,
+            (392.0, 330.0),
+            3,
+            out.join(shot_name("question-open", dark)),
+        )?;
+    }
+
+    // The proof: the map beside the file tree, the plan beside the todo list.
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark)
+            .with(data(&map, &plan, Phase::Learning, false))
+            .proving(Proof::MapTree);
+        snap(
+            &gpu,
+            shot,
+            (800.0, 470.0),
+            3,
+            out.join(shot_name("beside-tree", dark)),
+        )?;
+    }
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark)
+            .with(data(&map, &plan, Phase::Learning, false))
+            .on(Tab::Plan)
+            .proving(Proof::PlanTodos);
+        snap(
+            &gpu,
+            shot,
+            (800.0, 470.0),
+            3,
+            out.join(shot_name("beside-todos", dark)),
+        )?;
+    }
 
     // The intent path: *Focus here* comes back to the host, not into the panel.
     let mut focused = Shot::new(392.0, false).with(data(&map, &plan, Phase::Learning, false));
@@ -200,16 +363,6 @@ fn main() -> Result<(), Box<dyn Error>> {
         },
     );
     println!("intents from Focus here: {:?}", focused.intents);
-
-    // A question is on screen: no focus marker, no row emphasis, no Focus here.
-    let shot = Shot::new(392.0, false).with(data(&map, &plan, Phase::Learning, true));
-    snap(
-        &gpu,
-        shot,
-        (392.0, 386.0),
-        3,
-        out.join("lesson-question-open.png"),
-    )?;
 
     println!("shots in {}", out.display());
     Ok(())
@@ -223,51 +376,59 @@ fn data(map: &SkillMap, plan: &Plan, phase: Phase, question_open: bool) -> Lesso
     LessonData::new(map.clone(), Some(plan.clone()), phase, TODAY).with_question_open(question_open)
 }
 
-/// The raise: one data change with `drops` at 4, snapped 0.12 s in and 0.55 s in.
+/// The raise: one data change with `drops` at 4, snapped 0.09 s in and 0.30 s in.
 fn raise_frames(gpu: &Gpu, map: &SkillMap, plan: &Plan, out: &Path) -> Result<(), Box<dyn Error>> {
     let mut raised = map.clone();
     if let Some(drops) = raised.subskill_mut("drops") {
         drops.level = 4;
         drops.next_review = Some("2026-12-22".to_owned());
     }
-    let mut rt = boot(
-        Shot::new(392.0, false).with(data(map, plan, Phase::Learning, false)),
-        (392.0, 386.0),
-    );
-    dispatch(
-        &mut rt.state,
-        LessonEvent::DataChanged {
-            data: Some(data(&raised, plan, Phase::Learning, false)),
-            now: 0.0,
-        },
-    );
-    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
-    let target = Offscreen::new(&gpu.device, px(392.0), px(386.0));
-    // Frame A catches the wash and the newest segment at its tallest; frame B is nearly settled.
-    let mut left = 0usize;
-    for (index, name) in ["lesson-raise-a.png", "lesson-raise-b.png"]
+    for dark in [false, true] {
+        let mut rt = boot(
+            Shot::new(392.0, dark).with(data(map, plan, Phase::Learning, false)),
+            (392.0, 330.0),
+        );
+        dispatch(
+            &mut rt.state,
+            LessonEvent::DataChanged {
+                data: Some(data(&raised, plan, Phase::Learning, false)),
+                now: 0.0,
+            },
+        );
+        let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+        let target = Offscreen::new(&gpu.device, px(392.0), px(330.0));
+        let mut left = 0usize;
+        for (index, name) in [
+            format!("lesson-raise-a-{}.png", theme(dark)),
+            format!("lesson-raise-b-{}.png", theme(dark)),
+        ]
         .iter()
         .enumerate()
-    {
-        let frames = if index == 0 { 7 } else { 38 };
-        for _ in 0..frames {
-            left += 1;
-            rt.state.tick(left as f64 * DT);
-            // The panel's own clock moved, and Rune cannot know: an outside mutation schedules
-            // the frame a host's poll would have scheduled by returning `true`.
-            rt.invalidate();
-            rt.frame(DT);
+        {
+            let frames = if index == 0 { 7 } else { 18 };
+            for _ in 0..frames {
+                left += 1;
+                rt.state.tick(left as f64 * DT);
+                // The panel's own clock moved, and Rune cannot know: an outside mutation
+                // schedules the frame a host's poll would have scheduled by returning `true`.
+                rt.invalidate();
+                rt.frame(DT);
+            }
+            renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, &mut rt);
+            write_png(
+                &out.join(name),
+                px(392.0),
+                px(330.0),
+                &target.read(&gpu.device),
+            )?;
+            println!("{}", out.join(name).display());
         }
-        renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, &mut rt);
-        write_png(
-            &out.join(name),
-            px(392.0),
-            px(386.0),
-            &target.read(&gpu.device),
-        )?;
-        println!("{}", out.join(name).display());
     }
     Ok(())
+}
+
+fn theme(dark: bool) -> &'static str {
+    if dark { "dark" } else { "light" }
 }
 
 fn px(points: f32) -> u32 {
@@ -408,7 +569,7 @@ fn sample_map() -> SkillMap {
             told(
                 "2026-11-28T17:52:00Z",
                 ExplainReason::AfterAttempts,
-                "explained that the moved-from binding is dead, so its destructor never runs",
+                "the moved-from binding is dead, so its destructor never runs",
             ),
             graded(
                 "2026-12-02T10:30:00Z",
@@ -442,7 +603,7 @@ fn sample_map() -> SkillMap {
                 "taught shared vs mutable borrows back",
             ),
         ],
-        None,
+        Some("2026-12-10"),
     );
     skill(&mut map, "life", "Borrow checker", None, 3, &[], None);
     skill(
@@ -624,6 +785,7 @@ fn at_target(map: &SkillMap) -> SkillMap {
     let mut mastered = map.clone();
     for subskill in &mut mastered.subskills {
         subskill.level = subskill.level.max(4);
+        subskill.next_review = None;
     }
     mastered
 }

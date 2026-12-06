@@ -1,38 +1,40 @@
-//! Larry Learn's **lesson panel**: the skill map, the plan's dependency graph and the spaced
-//! reviews that are due, drawn beside the session timeline in the opencode-rune panel system.
+//! Larry Learn's **lesson panel**: the skill map and the plan, drawn beside the session timeline
+//! in the opencode-rune panel system.
 //!
-//! The panel is the visual counterpart of the socratic doctrine's ASCII map
-//! ([`SkillMap::render_ascii`](larry_library::SkillMap::render_ascii)): one row per subskill with a
-//! five-segment level meter, the level's own words (`0 unaware … 5 can teach it`), the
-//! `<- current focus` marker, and a due badge; a row's evidence trail (kind, pass/partial/fail,
-//! prompted or unprompted recall, the tutor's note, the day) and its still-open misconceptions open
-//! in a card. The header carries the objective, the phase badge, the overall percentage and the
-//! target level, and a segmented control switches between the map, the plan and the reviews.
+//! It is built the way the file panel is (docs/larry/DESIGN.md §1): the map's rows are tree rows,
+//! the panel's tabs are the strip's, the plan's rows are the agent todo list's
+//! (`opencode_ui::plan_list`), and the evidence trail opens on the app's popover surface. One
+//! accent — the current focus — and one ink for every level: the meter says how far a subskill
+//! has come, and a number never repeats it.
+//!
+//! It is the visual counterpart of the socratic doctrine's ASCII map
+//! ([`SkillMap::render_ascii`](larry_library::SkillMap::render_ascii)): the level as five
+//! segments, `<- current focus` as the accent rail, and the level's own words in the meter's
+//! tooltip (`0 unaware … 5 can teach it`).
 //!
 //! # Shape
 //!
 //! * [`state::LessonPanelState`] is the panel's explicit state machine: one enum,
 //!   `step(&mut state, LessonEvent) -> Effects`, no flags. A data change is diffed inside `step`,
-//!   so a level that moved starts exactly one [`state::LevelFx`] (a raise, or a review failure's
-//!   drop) and the view only draws it.
+//!   so a level that moved starts exactly one [`state::LevelFx`] — a segment filling, or the one
+//!   a failed review lost emptying — and the view only draws it.
 //! * [`host::LessonHost`] is the object-safe boundary. Views read through `&dyn LessonHost`; a press
 //!   steps the machine with [`host::dispatch`], and the [`host::LessonIntent`]s it returns
 //!   (`AskForReview`, `FocusSubskill`, `StartFinalAssessment`, `OpenEvidence`) go back to the host.
-//! * [`dag`] lays the plan out in pure Rust (longest-path layers, barycentre ordering, cubic edges)
-//!   and [`view::plan`] draws it fitted to the pane, with a compact list for a narrow panel.
+//! * [`model`] turns `larry-library`'s files into rows: the level words, the due line, the trail,
+//!   the misconceptions.
 //!
 //! # What it never does
 //!
 //! It does not write: `larry-library` owns the files, and `larry-mcp`'s `learn_*` tools write
 //! them. It does not cue an open question either: with [`model::LessonData::question_open`] set,
-//! no row is emphasised and no focus marker shows (docs/larry/SOCRATIC.md §3.4).
+//! no row carries the focus rail and no name takes the strong ink (docs/larry/SOCRATIC.md §3.4).
 //!
-//! Built on `opencode-ui` and `rune-kit` only, in light and dark themes; no cross-feature
+//! Built on `opencode-ui`, `rune-kit` and rune's own theme, in light and dark; no cross-feature
 //! dependency.
 
 #![forbid(unsafe_code)]
 
-pub mod dag;
 pub mod host;
 pub mod model;
 pub mod state;
