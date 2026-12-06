@@ -6,8 +6,9 @@
 use std::path::PathBuf;
 
 use larry_library::{
-    Chain, Evidence, EvidenceKind, LessonRecord, Library, Plan, PlanNode, Problem, ProblemOutcome,
-    Proposition, Result, SkillMap,
+    Answer, AskKind, AskOutcome, Chain, ChoiceOption, Evidence, EvidenceKind, EvidenceResult,
+    ExplainReason, GradeOutcome, LessonRecord, Library, Move, Phase, PhaseEffect, PhaseEvent, Plan,
+    PlanNode, Problem, ProblemOutcome, Proposition, Question, Result, SkillMap, step,
 };
 
 fn main() -> Result<()> {
@@ -35,7 +36,7 @@ fn main() -> Result<()> {
     println!("subjects now: {}", library.subjects()?.len());
 
     section("create objective");
-    let objective = subject.create_objective(
+    let mut objective = subject.create_objective(
         "Move semantics",
         "Read and write code that moves values deliberately, and explain what a move costs.",
         4,
@@ -99,32 +100,8 @@ fn main() -> Result<()> {
         map.subskill("moves").and_then(|s| s.next_review.clone())
     );
 
-    section("refused raise to 5 (needs a teachback and an edge case)");
-    raise_by_evidence(&mut map, "moves", 4)?;
-    let mut with_one = map.clone();
-    with_one.apply_evidence("moves", Evidence::pass(EvidenceKind::Teachback, false))?;
-    match with_one.raise("moves", 5) {
-        Ok(()) => println!("raised to 5 (unexpected)"),
-        Err(refusal) => println!("refused: {refusal}"),
-    }
-    let mut with_edge = map.clone();
-    with_edge.apply_evidence("moves", Evidence::pass(EvidenceKind::Check, false))?;
-    with_edge.apply_evidence(
-        "moves",
-        Evidence::pass(EvidenceKind::Recall, false).edge_case(),
-    )?;
-    println!(
-        "marked as an edge case: {}",
-        with_edge
-            .subskill("moves")
-            .is_some_and(|s| s.evidence.iter().any(Evidence::is_edge_case))
-    );
-    match with_edge.raise("moves", 5) {
-        Ok(()) => println!("raised to 5 (unexpected)"),
-        Err(refusal) => println!("refused: {refusal}"),
-    }
-
     section("a failed review lowers the level");
+    raise_by_evidence(&mut map, "moves", 4)?;
     let before = map.subskill("moves").map_or(0, |s| s.level);
     let change = map.apply_evidence(
         "moves",
@@ -184,7 +161,7 @@ fn main() -> Result<()> {
     raise_by_evidence(&mut map, "borrows", 4)?;
     raise_by_evidence(&mut map, "lifetimes", 1)?;
     objective.save_skill_map(&map)?;
-    let reloaded = objective.skill_map()?;
+    let mut reloaded = objective.skill_map()?;
     println!(
         "reloaded levels: {:?}",
         reloaded
@@ -205,6 +182,304 @@ fn main() -> Result<()> {
             .collect::<Vec<_>>()
     );
     print!("{}", reloaded.render_ascii());
+
+    section("shared question types and the learner-safe view");
+    let question = Question::new(
+        "q_choice_1",
+        map.next_seq(),
+        "moves",
+        Move::FindFlaw,
+        AskKind::Choice,
+        "Which line moves x and leaves it unusable?",
+    )
+    .with_options(vec![
+        ChoiceOption::new("a", "let y = x;"),
+        ChoiceOption::new("b", "let y = &x;"),
+        ChoiceOption::new("c", "let y = x.clone();"),
+        ChoiceOption::new("d", "drop(x);"),
+    ])
+    .with_correct(vec!["a".to_owned()])
+    .with_reference_answer("let y = x; moves, so x is unusable afterwards")
+    .with_rubric("names the move and the moved-from state");
+    let view = question.view();
+    let json = serde_json::to_string(&view).unwrap_or_default();
+    let leaks = ["subskill", "correct", "reference", "rubric"].map(|key| json.contains(key));
+    println!(
+        "label {:?} · kind {} · leaks {leaks:?}",
+        view.label,
+        view.kind.as_str()
+    );
+    let wire: Vec<&str> = question.options.iter().map(|o| o.id.as_str()).collect();
+    let dock: Vec<&str> = view.options.iter().map(|o| o.id.as_str()).collect();
+    let again: Vec<String> = question
+        .view()
+        .options
+        .iter()
+        .map(|o| o.id.clone())
+        .collect();
+    println!("wire {wire:?} · dock {dock:?} · stable: {}", dock == again);
+    let results = ["a", "b", "a b"].map(|ids| {
+        let chosen: Vec<String> = ids.split(' ').map(str::to_owned).collect();
+        let answer = Answer::new(&question.question_id).with_selected(chosen);
+        question.auto_result(&answer).map(EvidenceResult::as_str)
+    });
+    println!("auto_result for a, b, a b: {results:?}");
+    let label = |r#move: Move| r#move.learner_label();
+    println!(
+        "labels: predict {:?} find_flaw {:?} teachback {:?}",
+        label(Move::Predict),
+        label(Move::FindFlaw),
+        label(Move::Teachback)
+    );
+    println!(
+        "        apply {:?} review {:?} recall {:?}",
+        label(Move::Apply),
+        label(Move::Review),
+        label(Move::Recall)
+    );
+    let missed = AskOutcome::new(&question, Answer::new(&question.question_id), None, 2);
+    println!(
+        "outcome: misses {} · may_explain {}",
+        missed.misses_in_a_row, missed.may_explain
+    );
+
+    section("raise refused: the same question twice is one check");
+    let mut rules = SkillMap::new("Move semantics", 4);
+    rules.add_subskill("moves", "Move semantics", None)?;
+    rules.add_subskill("borrows", "Borrowing", None)?;
+    let same = asked(rules.next_seq(), "q_same", "moves", Move::ExplainWhy);
+    rules.record_grade(&same, EvidenceResult::Pass, None, None, Some("ses_1"))?;
+    rules.record_grade(&same, EvidenceResult::Pass, None, None, Some("ses_1"))?;
+    println!(
+        "2 passes, 1 distinct question id -> {}",
+        raise(&mut rules, "moves", 1)
+    );
+
+    section("raise refused: a recall right after a told");
+    let told = rules.next_seq();
+    rules.record_told(
+        "moves",
+        ExplainReason::Underivable,
+        "a move transfers ownership",
+        None,
+        told,
+    )?;
+    graded(
+        &mut rules,
+        "moves",
+        Move::Recall,
+        "q_after_told_1",
+        EvidenceResult::Pass,
+    )?;
+    graded(
+        &mut rules,
+        "moves",
+        Move::ExplainWhy,
+        "q_after_told_2",
+        EvidenceResult::Pass,
+    )?;
+    println!(
+        "2 distinct passes, both <= 2 questions after the telling -> {}",
+        raise(&mut rules, "moves", 1)
+    );
+
+    section("allowed after two other questions");
+    for index in 0..2 {
+        let id = format!("q_spacer_{index}");
+        graded(
+            &mut rules,
+            "borrows",
+            Move::Apply,
+            &id,
+            EvidenceResult::Partial,
+        )?;
+    }
+    let cold = graded(
+        &mut rules,
+        "moves",
+        Move::Recall,
+        "q_cold",
+        EvidenceResult::Pass,
+    )?;
+    println!(
+        "q_cold at seq {:?} · prompted computed {}",
+        cold.evidence.seq, cold.evidence.prompted
+    );
+    println!("{}", raise(&mut rules, "moves", 1));
+
+    section("level 5: a teach-back and a defended challenge");
+    raise_by_evidence(&mut rules, "moves", 4)?;
+    println!("without either: {}", raise(&mut rules, "moves", 5));
+    let teachback = graded(
+        &mut rules,
+        "moves",
+        Move::Teachback,
+        "q_teach",
+        EvidenceResult::Pass,
+    )?;
+    let defended = graded(
+        &mut rules,
+        "moves",
+        Move::Challenge,
+        "q_challenge",
+        EvidenceResult::Pass,
+    )?;
+    println!(
+        "tags {:?} · {:?}",
+        teachback.evidence.tags, defended.evidence.tags
+    );
+    println!(
+        "prompted computed {} · {}",
+        teachback.evidence.prompted, defended.evidence.prompted
+    );
+    println!("with both: {}", raise(&mut rules, "moves", 5));
+    let legacy_edge = Evidence::pass(EvidenceKind::Recall, false).edge_case();
+    println!(
+        "a legacy edge_case entry still counts: {}",
+        legacy_edge.is_edge_case()
+    );
+
+    section("a failed check logs the misconception");
+    let seq = reloaded.next_seq();
+    let drop_check = reloaded.record_grade(
+        &asked(seq, "q_drop", "lifetimes", Move::ExplainWhy),
+        EvidenceResult::Fail,
+        Some("said the borrow outlives the block"),
+        Some("thought a borrow keeps its owner alive"),
+        Some("ses_demo"),
+    )?;
+    let (from, to) = (drop_check.level_change.from, drop_check.level_change.to);
+    let streak = reloaded.misses_in_a_row("lifetimes");
+    println!("level {from} -> {to} · misses in a row {streak}");
+    let logged = reloaded
+        .subskill("lifetimes")
+        .map(|s| s.misconceptions.clone())
+        .unwrap_or_default();
+    println!(
+        "misconceptions: {:?}",
+        logged
+            .iter()
+            .map(|one| (&one.text, one.is_open()))
+            .collect::<Vec<_>>()
+    );
+
+    section("phase: the diagnostic refuses until 3 graded answers");
+    let mut phase = objective.phase();
+    let opens = refusal(&mut phase, PhaseEvent::FinishDiagnostic, &reloaded);
+    println!("starts in {} · refused: {opens}", phase.badge());
+    let mut placed = reloaded.clone();
+    for (index, subskill) in ["moves", "borrows", "lifetimes"].iter().enumerate() {
+        let id = format!("q_diag_{index}");
+        graded(
+            &mut placed,
+            subskill,
+            Move::Diagnostic,
+            &id,
+            EvidenceResult::Partial,
+        )?;
+    }
+    let mut phase = Phase::Diagnosing;
+    let effects = advance(&mut phase, PhaseEvent::FinishDiagnostic, &placed)?;
+    println!("Diagnosing -> {} · {effects:?}", phase.badge());
+
+    section("phase: the assessment refuses while subskills are below target");
+    let run = PhaseEvent::StartAssessment {
+        run_id: "run_1".to_owned(),
+    };
+    println!("refused: {}", refusal(&mut phase, run, &placed));
+
+    section("phase: a failed run lowers every unchecked subskill");
+    let mut closing = placed.clone();
+    raise_by_evidence(&mut closing, "moves", 4)?;
+    raise_by_evidence(&mut closing, "lifetimes", 4)?;
+    let mut phase = Phase::Learning;
+    start(&mut phase, "run_1", &closing)?;
+    let effects = advance(&mut phase, PhaseEvent::FinishAssessment, &closing)?;
+    let failed = effects.iter().find(|effect| {
+        matches!(
+            effect,
+            PhaseEffect::AssessmentFailed {
+                integrative: false,
+                ..
+            }
+        )
+    });
+    println!(
+        "back to {} · lowered {:?} · {failed:?}",
+        phase.badge(),
+        lower(&mut closing, &effects)
+    );
+
+    section("phase: a full run, then mastered, reviewing, paused");
+    let mut passing = closing.clone();
+    raise_by_evidence(&mut passing, "moves", 4)?;
+    raise_by_evidence(&mut passing, "borrows", 4)?;
+    raise_by_evidence(&mut passing, "lifetimes", 4)?;
+    let mut phase = Phase::Learning;
+    start(&mut phase, "run_2", &passing)?;
+    for subskill in ["moves", "borrows", "lifetimes"] {
+        let id = format!("q_assess_{subskill}");
+        graded(
+            &mut passing,
+            subskill,
+            Move::Assessment,
+            &id,
+            EvidenceResult::Pass,
+        )?;
+    }
+    graded(
+        &mut passing,
+        "moves",
+        Move::Integrative,
+        "q_integrative",
+        EvidenceResult::Pass,
+    )?;
+    let effects = advance(&mut phase, PhaseEvent::FinishAssessment, &passing)?;
+    println!("Assessing -> {} · {effects:?}", phase.badge());
+    section("save state: before the run, then export and import");
+    objective.save_skill_map(&placed)?;
+    objective.set_phase(Phase::Learning)?;
+    println!(
+        "a map still short of target:\n{}",
+        objective.export_state()?
+    );
+    objective.save_skill_map(&passing)?;
+    objective.set_phase(phase.clone())?;
+    let block = objective.export_state()?;
+    print!("{block}");
+    let mut reopened = subject.objective(objective.slug())?;
+    let imported = reopened.import_state(&block)?;
+    let levels: Vec<(String, u8)> = imported
+        .map
+        .subskills
+        .iter()
+        .map(|s| (s.id.clone(), s.level))
+        .collect();
+    println!(
+        "imported {:?} · target {} · phase {:?}",
+        imported.topic,
+        imported.target_level,
+        imported.phase.as_ref().map(Phase::badge)
+    );
+    println!(
+        "levels {levels:?} · {} misconceptions",
+        imported.misconceptions
+    );
+    let mut restored = reopened.skill_map()?;
+    let next = restored.subskill("moves").map_or(1, |s| s.level + 1);
+    println!("{}", raise(&mut restored, "moves", next));
+
+    for (event, name) in [
+        (PhaseEvent::ReviewFailed, "review fail"),
+        (PhaseEvent::ReviewsSettled, "settled"),
+    ] {
+        let effects = advance(&mut phase, event, &passing)?;
+        println!("{name} -> {} · {effects:?}", phase.badge());
+    }
+    advance(&mut phase, PhaseEvent::Pause, &passing)?;
+    println!("Paused · previous {:?}", phase.previous().map(Phase::badge));
+    let effects = advance(&mut phase, PhaseEvent::Resume, &passing)?;
+    println!("resumed in {} · {effects:?}", phase.badge());
 
     section("plan");
     let mut plan = Plan::new(vec![
@@ -449,6 +724,68 @@ fn raise_by_evidence(map: &mut SkillMap, id: &str, to: u8) -> Result<()> {
             println!("raise {id} to {} refused: {refusal}", level + 1);
         }
     }
+}
+
+/// A free-recall question with its answer committed before the learner sees it.
+fn asked(seq: u64, question_id: &str, subskill: &str, r#move: Move) -> Question {
+    let prompt = "Explain what happens here, and why.";
+    Question::new(question_id, seq, subskill, r#move, AskKind::Free, prompt)
+        .with_reference_answer("the value is moved; the source is unusable afterwards")
+        .with_rubric("names the move, the moved-from state and the drop point")
+}
+
+/// Take the next question number, then grade it: what `learn_ask` plus `learn_grade` do.
+fn graded(
+    map: &mut SkillMap,
+    subskill: &str,
+    r#move: Move,
+    question_id: &str,
+    result: EvidenceResult,
+) -> Result<GradeOutcome> {
+    let question = asked(map.next_seq(), question_id, subskill, r#move);
+    map.record_grade(&question, result, None, None, Some("ses_demo"))
+}
+
+/// Run a phase event, turning its refusal into the demo's error.
+fn advance(phase: &mut Phase, event: PhaseEvent, map: &SkillMap) -> Result<Vec<PhaseEffect>> {
+    step(phase, event, map).map_err(|refusal| larry_library::Error::Invalid(refusal.to_string()))
+}
+
+/// Run a phase event only to show what it refused with.
+fn refusal(phase: &mut Phase, event: PhaseEvent, map: &SkillMap) -> String {
+    match step(phase, event, map) {
+        Ok(effects) => format!("accepted (unexpected): {effects:?}"),
+        Err(refusal) => refusal.to_string(),
+    }
+}
+
+fn start(phase: &mut Phase, run_id: &str, map: &SkillMap) -> Result<Vec<PhaseEffect>> {
+    let event = PhaseEvent::StartAssessment {
+        run_id: run_id.to_owned(),
+    };
+    advance(phase, event, map)
+}
+
+/// Try a raise and describe what happened: the demo shows refusals, not just successes.
+fn raise(map: &mut SkillMap, subskill: &str, to: u8) -> String {
+    match map.raise(subskill, to) {
+        Ok(()) => format!("raised {subskill} to {to}"),
+        Err(refusal) => format!("refused: {refusal}"),
+    }
+}
+
+/// Apply the lowerings a phase step asked for, and describe them.
+fn lower(map: &mut SkillMap, effects: &[PhaseEffect]) -> Vec<String> {
+    let mut lowered = Vec::new();
+    for effect in effects {
+        if let PhaseEffect::LowerLevel { subskill, from, to } = effect {
+            if let Some(found) = map.subskill_mut(subskill) {
+                found.level = found.level.min(*to);
+            }
+            lowered.push(format!("{subskill} {from}->{to}"));
+        }
+    }
+    lowered
 }
 
 fn section(name: &str) {

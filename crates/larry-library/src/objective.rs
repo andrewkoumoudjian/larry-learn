@@ -11,9 +11,11 @@ use crate::date;
 use crate::error::{Error, Result};
 use crate::lesson::{self, LessonRecord};
 use crate::paths;
+use crate::phase::Phase;
 use crate::plan::Plan;
 use crate::problem::{self, Problem, ProblemOutcome};
 use crate::skillmap::SkillMap;
+use crate::state::{self, ImportedState};
 
 /// Where an objective stands in its subject.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +65,14 @@ pub struct ObjectiveMeta {
     /// The curriculum unit it belongs to, when chosen.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unit: Option<String>,
+    /// Where the objective is in its lifecycle (SOCRATIC.md §3.1). Absent in a file written before
+    /// phases existed; [`Objective::open`] resolves it to `Learning` when the map already has
+    /// evidence, `Diagnosing` otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub phase: Option<Phase>,
+    /// The learner chose "start me at the beginning" and skipped the diagnostic.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub diagnostic_skipped: bool,
 }
 
 fn default_version() -> u32 {
@@ -88,8 +98,17 @@ impl Objective {
     /// Open an existing objective directory.
     pub fn open(dir: impl Into<PathBuf>) -> Result<Self> {
         let dir = dir.into();
-        let meta = paths::read_json_opt::<ObjectiveMeta>(&dir.join("objective.json"))?
+        let mut meta = paths::read_json_opt::<ObjectiveMeta>(&dir.join("objective.json"))?
             .ok_or_else(|| Error::NotFound(format!("objective at {}", dir.display())))?;
+        if meta.phase.is_none() {
+            let has_evidence = paths::read_json_opt::<SkillMap>(&dir.join("skill-map.json"))?
+                .is_some_and(|map| map.has_graded_evidence());
+            meta.phase = Some(if has_evidence {
+                Phase::Learning
+            } else {
+                Phase::Diagnosing
+            });
+        }
         Ok(Self { dir, meta })
     }
 
@@ -124,6 +143,8 @@ impl Objective {
             status: ObjectiveStatus::Active,
             created: date::now_rfc3339(),
             unit: None,
+            phase: Some(Phase::Diagnosing),
+            diagnostic_skipped: false,
         };
         let objective = Self { dir, meta };
         objective.save()?;
@@ -177,6 +198,45 @@ impl Objective {
     pub fn set_status(&mut self, status: ObjectiveStatus) -> Result<()> {
         self.meta.status = status;
         self.save()
+    }
+
+    /// Where the objective is in its lifecycle. [`Objective::open`] has already resolved the
+    /// default for a legacy file.
+    pub fn phase(&self) -> Phase {
+        self.meta.phase.clone().unwrap_or(Phase::Diagnosing)
+    }
+
+    /// Move to `phase` and write `objective.json`.
+    pub fn set_phase(&mut self, phase: Phase) -> Result<()> {
+        self.meta.phase = Some(phase);
+        self.save()
+    }
+
+    /// Whether the learner skipped the diagnostic.
+    pub fn diagnostic_skipped(&self) -> bool {
+        self.meta.diagnostic_skipped
+    }
+
+    /// Record that the learner skipped the diagnostic, and write `objective.json`.
+    pub fn skip_diagnostic(&mut self) -> Result<()> {
+        self.meta.diagnostic_skipped = true;
+        self.save()
+    }
+
+    /// The Socratic save-state block (`LARRY-STATE v1`) for this objective.
+    pub fn export_state(&self) -> Result<String> {
+        state::export_state(self)
+    }
+
+    /// Import a save-state block: the rebuilt map is saved and the phase is resumed when the block
+    /// names one. The evidence behind the levels comes in as `imported`, which never earns a raise.
+    pub fn import_state(&mut self, text: &str) -> Result<ImportedState> {
+        let imported = state::import_state(text)?;
+        self.save_skill_map(&imported.map)?;
+        if let Some(phase) = imported.phase.clone() {
+            self.set_phase(phase)?;
+        }
+        Ok(imported)
     }
 
     /// Set the target level and write `objective.json`.

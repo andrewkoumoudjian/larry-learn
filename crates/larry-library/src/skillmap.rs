@@ -1,13 +1,20 @@
 //! `skill-map.json`: the subskill tree, its levels, and the ASCII map the learner sees.
 //!
-//! Shape and rules come from PLAN.md §3.1; the rendering matches the socratic-tutor doctrine in
-//! `larry-learn-refs/socratic-SKILL.md` (10-cell bars, `n/5`, `* independent`, `<- current focus`).
+//! Shape and rules come from PLAN.md §3.1 and SOCRATIC.md §3.1–§3.2; the rendering matches the
+//! socratic-tutor doctrine in `larry-learn-refs/socratic-SKILL.md` (10-cell bars, `n/5`,
+//! `* independent`, `<- current focus`). Beyond §3.1 the file carries `ask_seq` (the question
+//! counter the spacing rule counts from) and `subskills[].misconceptions`; both are optional, so a
+//! §3.1 file still parses.
 
 use serde::{Deserialize, Serialize};
 
+use crate::ask::{Move, Question};
 use crate::date;
 use crate::error::{Error, Result};
-use crate::evidence::{self, Evidence, LevelChange, Refusal};
+use crate::evidence::{
+    self, CHALLENGE_DEFENDED_TAG, Evidence, EvidenceResult, ExplainReason, INTEGRATIVE_TAG,
+    LevelChange, REVEALED_TAG, Refusal,
+};
 
 /// Level names, indexed by level. The doctrine's own wording.
 pub const LEVEL_LABELS: [&str; 6] = [
@@ -50,6 +57,41 @@ pub struct Subskill {
     /// level change"; the value stays absent in a file that predates it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_level_change: Option<String>,
+    /// Errors the learner actually made, kept so review can attack them (SOCRATIC.md §3.1).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub misconceptions: Vec<Misconception>,
+}
+
+/// One misconception the learner exposed, and when it was dissolved.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Misconception {
+    /// The wrong idea, in the learner's own terms.
+    pub text: String,
+    /// The question that exposed it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exposed_by: Option<String>,
+    /// When it was exposed, RFC 3339.
+    pub at: String,
+    /// When a later check showed it gone, RFC 3339. Absent while it still stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resolved_at: Option<String>,
+}
+
+impl Misconception {
+    /// A misconception exposed now by `exposed_by`.
+    pub fn new(text: impl Into<String>, exposed_by: Option<String>) -> Self {
+        Self {
+            text: text.into(),
+            exposed_by,
+            at: date::now_rfc3339(),
+            resolved_at: None,
+        }
+    }
+
+    /// Whether it still stands.
+    pub fn is_open(&self) -> bool {
+        self.resolved_at.is_none()
+    }
 }
 
 impl Subskill {
@@ -64,6 +106,7 @@ impl Subskill {
             last_reviewed: None,
             next_review: None,
             last_level_change: None,
+            misconceptions: Vec::new(),
         }
     }
 
@@ -93,6 +136,10 @@ pub struct SkillMap {
     /// The subskills, in display order.
     #[serde(default)]
     pub subskills: Vec<Subskill>,
+    /// The last question number handed out, so a question's `seq` is unique per objective
+    /// (SOCRATIC.md §3.1). Missing in a file that predates questions; it starts at 0.
+    #[serde(default)]
+    pub ask_seq: u64,
     /// Last write, RFC 3339.
     #[serde(default = "date::now_rfc3339")]
     pub updated: String,
@@ -114,8 +161,24 @@ impl SkillMap {
             topic: topic.into(),
             target_level: target_level.min(5),
             subskills: Vec::new(),
+            ask_seq: 0,
             updated: date::now_rfc3339(),
         }
+    }
+
+    /// The next question number for this objective; every `learn_ask` takes one.
+    pub fn next_seq(&mut self) -> u64 {
+        self.ask_seq = self.ask_seq.saturating_add(1);
+        self.updated = date::now_rfc3339();
+        self.ask_seq
+    }
+
+    /// Whether anything has been graded here. A legacy objective with evidence opens in
+    /// `Learning`, not `Diagnosing`.
+    pub fn has_graded_evidence(&self) -> bool {
+        self.subskills
+            .iter()
+            .any(|subskill| subskill.evidence.iter().any(|entry| entry.result.is_some()))
     }
 
     /// A subskill by id.
@@ -205,7 +268,7 @@ impl SkillMap {
             .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
         let from = subskill.level;
         let lowers = entry.kind == evidence::EvidenceKind::Review
-            && entry.result == evidence::EvidenceResult::Fail;
+            && entry.result == Some(evidence::EvidenceResult::Fail);
         if lowers {
             subskill.level = subskill.level.saturating_sub(1);
             subskill.last_level_change = Some(entry.at.clone());
@@ -232,6 +295,99 @@ impl SkillMap {
         subskill.next_review = evidence::next_review_date(to, &today);
         self.updated = date::now_rfc3339();
         Ok(())
+    }
+
+    /// Record the evidence for one graded question, and apply the review rule.
+    ///
+    /// The move chooses the evidence kind; `prompted` is computed by [`evidence::is_spaced`], never
+    /// taken from the caller; a challenge that survived the push is tagged `challenge_defended` and
+    /// the assessment's integrative problem `integrative`. A failed `review` lowers the level by one,
+    /// and an exposed misconception is logged (SOCRATIC.md §3.1–§3.2).
+    pub fn record_grade(
+        &mut self,
+        question: &Question,
+        result: EvidenceResult,
+        note: Option<&str>,
+        misconception: Option<&str>,
+        session: Option<&str>,
+    ) -> Result<GradeOutcome> {
+        let subskill = self
+            .subskill(&question.subskill)
+            .ok_or_else(|| Error::NotFound(format!("subskill '{}'", question.subskill)))?;
+        let mut entry = Evidence::new(question.r#move.evidence_kind(), result, false)
+            .with_question(&question.question_id, question.seq, question.r#move);
+        if let Some(note) = note {
+            entry.note = Some(note.to_owned());
+        }
+        entry.session = session.map(str::to_owned);
+        if question.r#move == Move::Integrative {
+            entry.tags.push(INTEGRATIVE_TAG.to_owned());
+        }
+        if question.r#move == Move::Challenge && result == EvidenceResult::Pass {
+            entry.tags.push(CHALLENGE_DEFENDED_TAG.to_owned());
+        }
+        let spaced = entry.seq.is_some() && evidence::is_spaced(subskill, &entry);
+        entry.prompted = !spaced;
+        let level_change = self.apply_evidence(&question.subskill, entry.clone())?;
+        if let Some(text) = misconception {
+            let subskill = self
+                .subskill_mut(&question.subskill)
+                .ok_or_else(|| Error::NotFound(format!("subskill '{}'", question.subskill)))?;
+            subskill
+                .misconceptions
+                .push(Misconception::new(text, Some(question.question_id.clone())));
+        }
+        let map_ascii = self.render_ascii();
+        Ok(GradeOutcome {
+            evidence: entry,
+            level_change,
+            map_ascii,
+        })
+    }
+
+    /// Record that the tutor told the learner this, or that the learner pressed *Just tell me*.
+    ///
+    /// A telling is not graded and changes no level; it is the anchor the spacing rule counts from.
+    /// `seq` comes from [`SkillMap::next_seq`], so it takes a place in the question stream.
+    pub fn record_told(
+        &mut self,
+        subskill_id: &str,
+        reason: ExplainReason,
+        summary: &str,
+        session: Option<&str>,
+        seq: u64,
+    ) -> Result<Evidence> {
+        let mut entry = Evidence::told(reason, summary);
+        entry.seq = (seq > 0).then_some(seq);
+        entry.session = session.map(str::to_owned);
+        if reason == ExplainReason::LearnerRequested {
+            entry.tags.push(REVEALED_TAG.to_owned());
+        }
+        let subskill = self
+            .subskill_mut(subskill_id)
+            .ok_or_else(|| Error::NotFound(format!("subskill '{subskill_id}'")))?;
+        subskill.evidence.push(entry.clone());
+        self.updated = date::now_rfc3339();
+        Ok(entry)
+    }
+
+    /// Consecutive misses on a subskill, counting back from the newest entry.
+    ///
+    /// A telling or an imported entry is neither a miss nor a pass, so it is skipped; a pass ends
+    /// the run. `may_explain` opens at two (`larry_mcp::learn_explain` enforces it).
+    pub fn misses_in_a_row(&self, subskill_id: &str) -> u32 {
+        let Some(subskill) = self.subskill(subskill_id) else {
+            return 0;
+        };
+        let mut misses = 0;
+        for entry in subskill.evidence.iter().rev() {
+            match entry.result {
+                Some(EvidenceResult::Pass) => break,
+                Some(EvidenceResult::Partial | EvidenceResult::Fail) => misses += 1,
+                None => {}
+            }
+        }
+        misses
     }
 
     /// The map in the socratic doctrine's ASCII form.
@@ -277,6 +433,25 @@ impl SkillMap {
         out.push_str("0 unaware · 1 heard of it · 2 can follow along · 3 can do with help\n");
         out.push_str("4 can do independently · 5 can teach it / handle edge cases\n");
         out
+    }
+}
+
+/// What one graded question did to the map: the evidence as recorded, the level move, and the
+/// re-rendered ASCII map for the tool result and the UI.
+#[derive(Debug, Clone, PartialEq)]
+pub struct GradeOutcome {
+    /// The entry, with its computed `prompted`, its `seq` and its move.
+    pub evidence: Evidence,
+    /// Level before and after the entry.
+    pub level_change: LevelChange,
+    /// The map, re-rendered after the entry.
+    pub map_ascii: String,
+}
+
+impl GradeOutcome {
+    /// Whether the level moved (a review fail is the only automatic move).
+    pub fn changed(&self) -> bool {
+        self.level_change.changed()
     }
 }
 

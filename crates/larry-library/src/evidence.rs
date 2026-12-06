@@ -1,13 +1,19 @@
 //! Evidence entries, the strict level rules from the socratic doctrine, and spaced-review intervals.
 //!
-//! The rules are money here: a level is earned by performance, never granted. `can_raise` implements
-//! PLAN.md §3.1 exactly, and is shared by the `learn_skillmap_update` MCP tool, the UI, and the demo,
-//! so the doctrine holds under any model.
+//! The rules are money here: a level is earned by performance, never granted. [`can_raise`]
+//! implements SOCRATIC.md §3.2 exactly — two independent checks with distinct question ids, at
+//! least one of them spaced from the last telling, a teach-back and an adversarial check at level 5
+//! — and is shared by the `learn_skillmap_update` MCP tool, the UI and the demo, so the doctrine
+//! holds under any model.
+//!
+//! `prompted` is **computed** ([`is_spaced`]), never claimed: the legacy `prompted` field stays for
+//! files written before questions had ids, and is ignored as soon as the entry carries a `seq`.
 
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ask::Move;
 use crate::date;
 use crate::skillmap::Subskill;
 
@@ -29,6 +35,13 @@ pub enum EvidenceKind {
     Assessment,
     /// The learner explains the subskill back well enough to be trusted with it.
     Teachback,
+    /// The final assessment's integrative problem, which spans the subskills.
+    Integrative,
+    /// The tutor asserted or explained this subskill, or the learner pressed *Just tell me*. Not
+    /// graded, and the anchor for the spacing rule.
+    Told,
+    /// Carried in from a save-state block. Never counts toward a raise.
+    Imported,
 }
 
 impl EvidenceKind {
@@ -42,7 +55,15 @@ impl EvidenceKind {
             Self::Practice => "practice",
             Self::Assessment => "assessment",
             Self::Teachback => "teachback",
+            Self::Integrative => "integrative",
+            Self::Told => "told",
+            Self::Imported => "imported",
         }
+    }
+
+    /// Whether an entry of this kind can be a graded check at all.
+    pub fn is_graded(self) -> bool {
+        !matches!(self, Self::Told | Self::Imported)
     }
 }
 
@@ -69,8 +90,40 @@ impl EvidenceResult {
     }
 }
 
+/// Why the tutor explained directly. `learn_explain` must send one (SOCRATIC.md §3.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ExplainReason {
+    /// Genuinely new material the learner could not derive.
+    Underivable,
+    /// After two misses in a row; refused before that.
+    AfterAttempts,
+    /// The learner pressed *Just tell me*.
+    LearnerRequested,
+}
+
+impl ExplainReason {
+    /// The wire name.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Underivable => "underivable",
+            Self::AfterAttempts => "after_attempts",
+            Self::LearnerRequested => "learner_requested",
+        }
+    }
+}
+
 /// The tag that marks an edge-case check, required for level 5 alongside a teach-back pass.
 pub const EDGE_CASE_TAG: &str = "edge_case";
+
+/// The tag that marks a pass which survived a devil's-advocate push. Also satisfies level 5.
+pub const CHALLENGE_DEFENDED_TAG: &str = "challenge_defended";
+
+/// The tag that marks the final assessment's integrative problem.
+pub const INTEGRATIVE_TAG: &str = "integrative";
+
+/// The tag that marks a question the learner asked to be told. Never spaced.
+pub const REVEALED_TAG: &str = "revealed";
 
 /// One recorded attempt against a subskill.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -79,9 +132,12 @@ pub struct Evidence {
     pub at: String,
     /// What kind of check it was.
     pub kind: EvidenceKind,
-    /// How it went.
-    pub result: EvidenceResult,
-    /// Whether the question was asked because the learner raised it, or answered cold.
+    /// How it went. Absent for a `told` entry and for imported evidence: a telling is not graded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result: Option<EvidenceResult>,
+    /// Whether the question was asked because the learner raised it, or answered cold. Kept for
+    /// files that predate [`is_spaced`]; the level rules compute spacing instead once `seq` is set.
+    #[serde(default)]
     pub prompted: bool,
     /// A short note on the answer, in the tutor's words.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -89,10 +145,23 @@ pub struct Evidence {
     /// The ACP session it came from, when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<String>,
-    /// Extra marks on the entry. `["edge_case"]` marks an adversarial edge-case check, which
-    /// `raise(.., 5)` requires; the field is an addition to PLAN.md §3.1 (see the crate docs).
+    /// Extra marks on the entry: `edge_case`, `challenge_defended`, `integrative`, `revealed`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tags: Vec<String>,
+    /// The question this graded (SOCRATIC.md §3.1). Two passes only earn a level when their ids
+    /// differ.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub question_id: Option<String>,
+    /// The question's position in the objective's stream, from `skill_map.ask_seq`. Defines "two
+    /// questions after the last telling".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seq: Option<u64>,
+    /// The Socratic move the question made.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub r#move: Option<Move>,
+    /// Why the tutor explained directly, on a `told` entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<ExplainReason>,
 }
 
 impl Evidence {
@@ -101,11 +170,15 @@ impl Evidence {
         Self {
             at: date::now_rfc3339(),
             kind,
-            result,
+            result: Some(result),
             prompted,
             note: None,
             session: None,
             tags: Vec::new(),
+            question_id: None,
+            seq: None,
+            r#move: None,
+            reason: None,
         }
     }
 
@@ -117,6 +190,40 @@ impl Evidence {
     /// A fail, for the common case.
     pub fn fail(kind: EvidenceKind) -> Self {
         Self::new(kind, EvidenceResult::Fail, false)
+    }
+
+    /// A telling: an assertion, an explanation, or *Just tell me*. Not graded.
+    pub fn told(reason: ExplainReason, summary: impl Into<String>) -> Self {
+        Self {
+            at: date::now_rfc3339(),
+            kind: EvidenceKind::Told,
+            result: None,
+            prompted: true,
+            note: Some(summary.into()),
+            session: None,
+            tags: Vec::new(),
+            question_id: None,
+            seq: None,
+            r#move: None,
+            reason: Some(reason),
+        }
+    }
+
+    /// Evidence carried in from a save-state block. Never counts toward a raise.
+    pub fn imported(note: impl Into<String>) -> Self {
+        Self {
+            at: date::now_rfc3339(),
+            kind: EvidenceKind::Imported,
+            result: None,
+            prompted: true,
+            note: Some(note.into()),
+            session: None,
+            tags: Vec::new(),
+            question_id: None,
+            seq: None,
+            r#move: None,
+            reason: None,
+        }
     }
 
     /// Attach the tutor's note.
@@ -131,6 +238,14 @@ impl Evidence {
         self
     }
 
+    /// Attach the question it grades: the id, its place in the stream and its move.
+    pub fn with_question(mut self, question_id: impl Into<String>, seq: u64, r#move: Move) -> Self {
+        self.question_id = Some(question_id.into());
+        self.seq = (seq > 0).then_some(seq);
+        self.r#move = Some(r#move);
+        self
+    }
+
     /// Add a tag; `edge_case` marks an adversarial check.
     pub fn with_tag(mut self, tag: impl Into<String>) -> Self {
         self.tags.push(tag.into());
@@ -142,9 +257,39 @@ impl Evidence {
         self.with_tag(EDGE_CASE_TAG)
     }
 
+    /// Mark this entry as the learner asking to be told.
+    pub fn revealed(self) -> Self {
+        self.with_tag(REVEALED_TAG)
+    }
+
     /// Whether this entry is marked as an edge-case check.
     pub fn is_edge_case(&self) -> bool {
-        self.tags.iter().any(|tag| tag == EDGE_CASE_TAG)
+        self.has_tag(EDGE_CASE_TAG)
+    }
+
+    /// Whether this entry survived a devil's-advocate push.
+    pub fn is_challenge_defended(&self) -> bool {
+        self.has_tag(CHALLENGE_DEFENDED_TAG)
+    }
+
+    /// Whether this entry is the assessment's integrative problem.
+    pub fn is_integrative(&self) -> bool {
+        self.has_tag(INTEGRATIVE_TAG) || self.kind == EvidenceKind::Integrative
+    }
+
+    /// Whether this entry came from *Just tell me*.
+    pub fn is_revealed(&self) -> bool {
+        self.has_tag(REVEALED_TAG)
+    }
+
+    /// Whether the entry carries `tag`.
+    pub fn has_tag(&self, tag: &str) -> bool {
+        self.tags.iter().any(|mark| mark == tag)
+    }
+
+    /// Whether this entry is a graded pass the level rules can count.
+    pub fn is_countable_pass(&self) -> bool {
+        self.kind.is_graded() && self.result == Some(EvidenceResult::Pass)
     }
 
     /// The entry's instant in Unix seconds, or `None` when `at` is not a timestamp.
@@ -201,11 +346,21 @@ pub enum Refusal {
         /// Passes recorded after the last level change.
         have: usize,
     },
-    /// No unprompted recall among those passes.
+    /// Two passes, but they came from the same question; a level needs two independent checks.
+    NeedDistinctChecks {
+        /// Distinct question ids among the passes.
+        have: usize,
+    },
+    /// No pass far enough from the last telling. `prompted` is computed, not claimed.
+    NeedSpacedRecall {
+        /// The sequence number of the last telling on this subskill.
+        last_told_seq: u64,
+    },
+    /// No unprompted recall among the passes, in a file too old to place the telling.
     NeedUnprompted,
     /// Level 5 without a teach-back pass.
     NeedTeachback,
-    /// Level 5 without an edge-case pass.
+    /// Level 5 without an edge-case or devil's-advocate pass.
     NeedEdgeCase,
 }
 
@@ -226,29 +381,33 @@ impl fmt::Display for Refusal {
                 f,
                 "needs 2 passes since the last level change, has {have}; keep checking before raising"
             ),
-            Self::NeedUnprompted => {
-                write!(
-                    f,
-                    "needs at least one unprompted pass (prompted: false) since the last level change"
-                )
-            }
+            Self::NeedDistinctChecks { have } => write!(
+                f,
+                "needs 2 different questions since the last level change, has {have}; asking the same question twice is one check, not two"
+            ),
+            Self::NeedSpacedRecall { last_told_seq } => write!(
+                f,
+                "the last pass was still too close to being told (question {last_told_seq} told it): re-test it cold, at least two questions later"
+            ),
+            Self::NeedUnprompted => write!(
+                f,
+                "needs at least one unprompted pass (answered cold, not explained first) since the last level change"
+            ),
             Self::NeedTeachback => write!(
                 f,
                 "level 5 needs a teachback pass to be trusted to teach it"
             ),
-            Self::NeedEdgeCase => {
-                write!(
-                    f,
-                    "level 5 needs an edge-case pass (evidence tagged \"{EDGE_CASE_TAG}\")"
-                )
-            }
+            Self::NeedEdgeCase => write!(
+                f,
+                "level 5 needs an edge-case pass (tag \"{EDGE_CASE_TAG}\") or a defended challenge (tag \"{CHALLENGE_DEFENDED_TAG}\")"
+            ),
         }
     }
 }
 
 impl std::error::Error for Refusal {}
 
-/// Whether `subskill` may be raised to `to`, checked against PLAN.md §3.1.
+/// Whether `subskill` may be raised to `to`, checked against SOCRATIC.md §3.2.
 ///
 /// Only evidence recorded *after* the subskill's last level change counts, so a raise never reuses
 /// the passes that earned the previous level.
@@ -270,15 +429,21 @@ pub fn can_raise(subskill: &Subskill, to: u8) -> Result<(), Refusal> {
     }
     let after = since_last_change(subskill);
     let passes: Vec<&Evidence> = after
-        .iter()
-        .copied()
-        .filter(|entry| entry.result == EvidenceResult::Pass)
+        .into_iter()
+        .filter(|entry| entry.is_countable_pass())
         .collect();
     if passes.len() < 2 {
         return Err(Refusal::NeedTwoPasses { have: passes.len() });
     }
-    if !passes.iter().any(|entry| !entry.prompted) {
-        return Err(Refusal::NeedUnprompted);
+    let distinct = distinct_checks(&passes);
+    if distinct < 2 {
+        return Err(Refusal::NeedDistinctChecks { have: distinct });
+    }
+    if !passes.iter().any(|pass| is_spaced(subskill, pass)) {
+        return Err(match last_told_seq(subskill) {
+            Some(last_told_seq) => Refusal::NeedSpacedRecall { last_told_seq },
+            None => Refusal::NeedUnprompted,
+        });
     }
     if to == 5 {
         if !passes
@@ -287,11 +452,73 @@ pub fn can_raise(subskill: &Subskill, to: u8) -> Result<(), Refusal> {
         {
             return Err(Refusal::NeedTeachback);
         }
-        if !passes.iter().any(|entry| entry.is_edge_case()) {
+        if !passes
+            .iter()
+            .any(|entry| entry.is_edge_case() || entry.is_challenge_defended())
+        {
             return Err(Refusal::NeedEdgeCase);
         }
     }
     Ok(())
+}
+
+/// Whether `pass` was answered far enough from the last telling to count as unprompted.
+///
+/// Prompted is **computed here, never claimed by the model** (SOCRATIC.md §3.2): a pass is spaced
+/// iff it is not a *Just tell me*, no `told` entry on this subskill sits within the two questions
+/// before it, and a pass in a later session than the last telling always counts. A file written
+/// before questions had ids falls back to its own `prompted` flag.
+pub fn is_spaced(subskill: &Subskill, pass: &Evidence) -> bool {
+    if pass.is_revealed() {
+        return false;
+    }
+    let Some(pass_seq) = pass.seq else {
+        return !pass.prompted;
+    };
+    let Some((told_seq, told)) = last_told(subskill) else {
+        return true;
+    };
+    if told
+        .session
+        .as_deref()
+        .is_some_and(|told| pass.session.as_deref().is_some_and(|pass| pass != told))
+    {
+        return true;
+    }
+    pass_seq >= told_seq.saturating_add(3)
+}
+
+/// The `seq` of the last telling on this subskill, when the file records question positions.
+pub fn last_told_seq(subskill: &Subskill) -> Option<u64> {
+    last_told(subskill).map(|(seq, _)| seq)
+}
+
+/// The last `told` entry on the subskill, with its question position.
+fn last_told(subskill: &Subskill) -> Option<(u64, &Evidence)> {
+    subskill
+        .evidence
+        .iter()
+        .filter(|entry| entry.kind == EvidenceKind::Told)
+        .filter_map(|entry| entry.seq.map(|seq| (seq, entry)))
+        .max_by_key(|(seq, _)| *seq)
+}
+
+/// How many independent checks the passes are: distinct question ids, plus one per entry that
+/// predates question ids (each of those was its own check).
+fn distinct_checks(passes: &[&Evidence]) -> usize {
+    let mut seen: Vec<&str> = Vec::new();
+    let mut distinct = 0;
+    for pass in passes {
+        match pass.question_id.as_deref() {
+            Some(id) if seen.contains(&id) => {}
+            Some(id) => {
+                seen.push(id);
+                distinct += 1;
+            }
+            None => distinct += 1,
+        }
+    }
+    distinct
 }
 
 /// The evidence recorded after the subskill's last level change.
