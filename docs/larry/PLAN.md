@@ -57,7 +57,14 @@ Read-only reference checkouts live at `/home/drewclaw/larry-learn-refs/` (`learn
 * opencode-rune conventions still apply: no automated tests, ≤800-line files, explicit state machines
   (AGENTS.md), and verification by building and rendering headless.
 
-## 2. Pedagogy (one doctrine, three sources)
+## 2. Pedagogy: the Larry method is Socratic by construction
+
+**Binding spec: [`SOCRATIC.md`](SOCRATIC.md).** Larry is a Socratic tutor. Questions are the instrument and telling is
+the exception, enforced in the tools and data, not only in prompts. LearnHarness (predict-before-teach,
+reasoning-step granularity, the thinking field, plan DAG, knowledge graph) and codex-learn (persistent curriculum,
+learner profile, lesson records, explanation only for underivable material) serve that method. Modes: Learn (default) ·
+Review · Practice · Diagnose · Assess · Design curriculum · Ask (the guard). The table below is the phase overview;
+where it differs from SOCRATIC.md, SOCRATIC.md wins.
 
 | Phase | Source | What happens | Persisted to |
 | --- | --- | --- | --- |
