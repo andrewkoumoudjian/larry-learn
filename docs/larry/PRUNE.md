@@ -364,6 +364,14 @@ fix, because the *concept* is a coding-agent one.
 
 ### 5.2 `rune/en.json` — deletions, by group (the surface is gone, so the copy goes)
 
+> **Deferred (2026-12-06, worker PA).** Only 4 of these keys could go: `rune.review.scope`,
+> `rune.settings.workspaces.active`, `rune.automations.output.prompted` and
+> `rune.automations.output.subagent`. The other 239 are still named by code that half B keeps
+> compiled (registrations are wrapped in `if !cfg!(feature = "larry")`, never deleted), and
+> `Key::named` is a `const fn` that panics on an unknown key, so deleting their copy breaks the build.
+> They go with their modules if a later pass deletes those. `rune.web.*` stays: `apps/web/index.html`
+> reads it at runtime.
+
 The file is sorted by key, so each group is a set of lines, not a block. Counts and line numbers
 below were read from the working tree; `python`/`node` over the file by prefix is the reliable way to
 delete them.
