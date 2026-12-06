@@ -15,7 +15,7 @@ use serde_json::Value;
 use session_view::palette::Pal;
 
 use crate::suggestions::machine::Popover;
-use crate::suggestions::popover::{PopoverRow, PopoverSpec, boundary, data_list, popup, suggest_search};
+use crate::suggestions::popover::{PopoverRow, PopoverSpec, boundary, popup, suggest_search};
 use crate::suggestions::{Suggest, SuggestionsHost};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -275,13 +275,31 @@ pub trait SlashHost {
     }
 }
 
-/// `/api/command`'s `{ data: [{ name, description }] }`, or the fixture's list.
+/// `/api/command`'s `{ data: [{ name, description }] }`, an ACP `available_commands_update`
+/// (`{ availableCommands: [{ name, description, input: { hint } }] }`, the backend's answer to a
+/// stateful agent's `/api/command`, `docs/larry/BACKEND_SEAM.md` §3.4), or the fixture's list.
+///
+/// An agent that names no description still says what its command takes (`input.hint`), so that
+/// is the row's line rather than an empty one.
 pub fn commands(v: &Value) -> Vec<Command> {
-    data_list(v)
+    let list = v
+        .get("data")
+        .or_else(|| v.get("availableCommands"))
+        .or_else(|| v.get("update").and_then(|update| update.get("availableCommands")))
+        .unwrap_or(v);
+    list.as_array()
+        .into_iter()
+        .flatten()
         .filter_map(|c| {
+            let name = c["name"].as_str()?.trim().trim_start_matches('/');
+            if name.is_empty() {
+                return None;
+            }
+            let hint = c["input"]["hint"].as_str().or_else(|| c["input"].as_str()).unwrap_or("");
+            let description = c["description"].as_str().unwrap_or("");
             Some(Command {
-                name: c["name"].as_str()?.to_owned(),
-                description: c["description"].as_str().unwrap_or("").to_owned(),
+                name: name.to_owned(),
+                description: if description.is_empty() { hint.to_owned() } else { description.to_owned() },
             })
         })
         .collect()

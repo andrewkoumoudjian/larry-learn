@@ -700,7 +700,9 @@ fn request(host: &mut dyn ConnectHost, generation: Attempt, list: PickerList, di
 
 /// Classifies whether a failed catalog read should be retried
 /// (`isRetryableCatalogError`, `packages/app/src/providers/catalog/retry.ts:11-31`, `opencode#68102`):
-/// retries timeouts, transport failures, 429, and 5xx faults; stops on 4xx or malformed responses.
+/// retries timeouts, transport failures, 429, and 5xx faults; stops on 4xx or malformed responses,
+/// and on a path the backend does not answer at all — an ACP agent has no `/api/integration` or
+/// `/api/config`, and asking again changes nothing (`docs/larry/BACKEND_SEAM.md` §3.3).
 fn is_retryable_catalog_error(err: &opencode_kit::wire_error::WireError) -> bool {
     use opencode_kit::wire_error::WireKind;
     match &err.kind {
@@ -710,7 +712,8 @@ fn is_retryable_catalog_error(err: &opencode_kit::wire_error::WireError) -> bool
         | WireKind::NotOpenCode { .. }
         | WireKind::Shape(_)
         | WireKind::TooLarge { .. }
-        | WireKind::PartialOutput { .. } => false,
+        | WireKind::PartialOutput { .. }
+        | WireKind::Unsupported => false,
     }
 }
 
@@ -724,6 +727,10 @@ pub(crate) fn execute(
     let path = list.path(dir.as_deref());
     let (value, client_error) = match server.get(&path) {
         Ok(v) => (Some(v), false),
+        // A list this backend does not answer is empty, not broken: an ACP agent names its models
+        // and modes in its `configOptions`, and the lists it has no answer for are hidden surfaces
+        // (§3.3). An empty answer is cached like any other, so it is never asked for again.
+        Err(e) if matches!(e.kind, opencode_kit::wire_error::WireKind::Unsupported) => (Some(Value::Array(Vec::new())), false),
         Err(e) => (None, !is_retryable_catalog_error(&e)),
     };
     ConnectReply::PickerRead { generation, list, dir, read, value, client_error }

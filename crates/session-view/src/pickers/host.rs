@@ -151,7 +151,7 @@ pub trait PickerHost: ComposerHost {
             // Omit the client fallback before `/api/agent` lands so the server applies its
             // configured `default_agent` instead of pinning `build`
             // (`packages/app/src/providers/models/agent.ts:5-7`).
-            let agent = (!picked.agent.is_empty() && (has_override || !pk.catalog.agents.is_empty())).then(|| picked.agent.clone());
+            let agent = (!picked.agent.is_empty() && (has_override || pk.catalog.agent_named())).then(|| picked.agent.clone());
             let model = (!picked.model.id.is_empty()).then(|| picked.model.clone());
             return (agent, model);
         }
@@ -160,7 +160,7 @@ pub trait PickerHost: ComposerHost {
         let running_model = running.as_ref().map(|i| &i.model).filter(|m| !m.id.is_empty());
         let agent = match running_agent {
             Some(cur) => (picked.agent != cur && !picked.agent.is_empty()).then(|| picked.agent.clone()),
-            None => (!picked.agent.is_empty() && (has_override || !pk.catalog.agents.is_empty())).then(|| picked.agent.clone()),
+            None => (!picked.agent.is_empty() && (has_override || pk.catalog.agent_named())).then(|| picked.agent.clone()),
         };
         let model_matches = running_model.is_some_and(|cur| super::same_model(cur, &picked.model));
         let lag = pk.last_switched.get(&scope).is_some_and(|last| !super::same_model(last, &picked.model));
@@ -175,7 +175,7 @@ pub trait PickerHost: ComposerHost {
         let pk = self.pickers();
         match kind {
             Kind::Model => model_items(pk),
-            Kind::Agent => pk.catalog.agents.iter().map(|a| Item::new(a.clone(), capitalize(a))).collect(),
+            Kind::Agent => pk.catalog.agent_items(),
             Kind::Effort => {
                 let variants = pk.catalog.models.iter().find(|m| m.id == selection.model.id && m.provider == selection.model.provider);
                 std::iter::once(Item::new("default", opencode_i18n::t!("common.default")))

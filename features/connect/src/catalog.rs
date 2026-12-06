@@ -10,6 +10,7 @@ use opencode_kit::client::Server;
 use opencode_kit::integration::{Integration, location_query};
 use opencode_kit::path::{same as same_path, trim as trim_path};
 use opencode_kit::servers::ServerKey;
+use opencode_kit::wire_error::{WireError, WireKind};
 use rune::Tx;
 use serde_json::Value;
 
@@ -225,14 +226,34 @@ pub(crate) fn sync_catalogs_with(host: &mut dyn ConnectHost, dir: Option<String>
 /// Executes the off-thread reads for one catalog sync against `server`.
 /// All four endpoints scope to `dir` via `?location[directory]=…`
 /// (`packages/client/src/solid/data.ts:1067`, `packages/protocol/src/groups/model.ts`).
+///
+/// A path the backend does not answer at all is answered empty rather than left out
+/// (`docs/larry/BACKEND_SEAM.md` §3.3): an ACP agent has no `/api/integration`, so the sync still
+/// completes, its answer is cached like any other, and `/api/provider` is read once per sync
+/// instead of once per picker — which is what keeps it cheap (§4 WP-D risk 1).
 pub(crate) fn fetch_read(server: &Server, dir: Option<&str>) -> CatalogRead {
     let q = location_query(dir);
     CatalogRead {
-        integrations: server.integrations(dir).ok(),
-        providers: server.get(&format!("/api/provider{q}")).ok(),
-        models: server.get(&format!("/api/model{q}")).ok(),
-        agents: server.get(&format!("/api/agent{q}")).ok(),
+        // Read through `get` rather than `Server::integrations`, which flattens the typed error
+        // this has to tell apart from a real failure.
+        integrations: answered(server.get(&format!("/api/integration{q}"))).map(|v| opencode_kit::integration::parse_integrations(&v)),
+        providers: answered(server.get(&format!("/api/provider{q}"))),
+        models: answered(server.get(&format!("/api/model{q}"))),
+        agents: answered(server.get(&format!("/api/agent{q}"))),
     }
+}
+
+/// A catalog read's answer: the payload, or an empty list for a path this backend never answers.
+fn answered(read: Result<Value, WireError>) -> Option<Value> {
+    match read {
+        Ok(value) => Some(value),
+        Err(e) if unsupported(&e) => Some(Value::Array(Vec::new())),
+        Err(_) => None,
+    }
+}
+
+fn unsupported(err: &WireError) -> bool {
+    matches!(err.kind, WireKind::Unsupported)
 }
 
 /// Applies one completed [`CatalogRead`] to the host's catalogs and pickers, returning whether

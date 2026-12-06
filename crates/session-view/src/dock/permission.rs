@@ -2,11 +2,12 @@
 //! open page's session (or a subagent under it) waits on a permission, the composer's surface
 //! morphs into it the way it does for a question: a warning and "Permission required", what the
 //! tool does when Desktop names it (else the tool's own name, `shell` for a command), the
-//! request's message, the tool's arguments when it sends them, the patterns it asks for, then
-//! Deny, Allow always and Allow once. Several wait one at a time in FIFO order; once shown, a
-//! request stays pinned until resolved, cancelled, or switched away from (with a queue counter
-//! when more than one waits and an origin label when a subagent asks). With auto-accept on it
-//! never shows unless the request is marked `required`.
+//! request's message, the tool's arguments when it sends them, the patterns it asks for, then the
+//! answers its agent offered — Deny, Allow always and Allow once for the OpenCode HTTP world,
+//! and only the ones an ACP agent named (§3.4). Several wait one at a time in FIFO order; once
+//! shown, a request stays pinned until resolved, cancelled, or switched away from (with a queue
+//! counter when more than one waits and an origin label when a subagent asks). With auto-accept on
+//! it never shows unless the request is marked `required`.
 //!
 //! A press claims the request: its buttons go off until the server takes the reply, then the dock
 //! goes and the next queued request (or the composer with its draft) takes its place
@@ -110,6 +111,83 @@ pub fn description(action: &str) -> Option<&'static str> {
 
 /// The key of the permission's card, which takes focus when the request arrives.
 pub const PERMISSION_FOCUS: &str = "permission-card";
+
+/// An answer the dock offers: the three `decide` sends, in the order it draws them
+/// (`session-permission-dock.tsx:44-56`: Deny, Allow always, Allow once).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Decision {
+    Reject,
+    Always,
+    Once,
+}
+
+impl Decision {
+    /// Every decision, in the dock's own order.
+    pub const ALL: [Decision; 3] = [Decision::Reject, Decision::Always, Decision::Once];
+
+    /// What answering sends, which is what `dock_reply_permission` takes (`"once"`, `"always"`,
+    /// `"reject"`, the vocabulary the backend maps back onto the option the agent offered,
+    /// `crates/larry-backend/src/pending.rs` `reply`).
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Reject => "reject",
+            Self::Always => "always",
+            Self::Once => "once",
+        }
+    }
+
+    /// ACP's `PermissionOptionKind` as this dock's decision: its two allows are Allow once and
+    /// Allow always, and both rejects are Deny (`docs/larry/BACKEND_SEAM.md` §3.4). `None` for a
+    /// kind the dock has no button for.
+    pub fn of_acp(kind: &str) -> Option<Decision> {
+        match kind {
+            "allow_once" => Some(Self::Once),
+            "allow_always" => Some(Self::Always),
+            "reject_once" | "reject_always" => Some(Self::Reject),
+            _ => None,
+        }
+    }
+
+    fn key_name(self) -> &'static str {
+        match self {
+            Self::Reject => "perm-deny",
+            Self::Always => "perm-always",
+            Self::Once => "perm-once",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Self::Reject => opencode_i18n::t!("ui.permission.deny"),
+            Self::Always => opencode_i18n::t!("ui.permission.allowAlways"),
+            Self::Once => opencode_i18n::t!("ui.permission.allowOnce"),
+        }
+    }
+
+    fn variant(self) -> Variant {
+        match self {
+            Self::Reject => Variant::Ghost,
+            Self::Always => Variant::Neutral,
+            Self::Once => Variant::Submit,
+        }
+    }
+}
+
+/// The answers this request's footer draws: only what its agent actually offered, so a request
+/// with two options gets two buttons.
+///
+/// An ACP agent names its options and may offer a different set than the three the dock has always
+/// drawn (§3.4, "Permission"). A request from the OpenCode HTTP world names none, and keeps the
+/// dock's three — with Allow always hidden when there is nothing to save
+/// (`session-permission-dock.tsx:55`, `opencode#67687`).
+fn answers<S: DockHost>(s: &S, id: &str, can_save: bool) -> Vec<Decision> {
+    let offered: Vec<Decision> = s.dock_permission_offers(id).iter().filter_map(|kind| Decision::of_acp(kind.as_str())).collect();
+    if offered.is_empty() {
+        return Decision::ALL.into_iter().filter(|d| can_save || *d != Decision::Always).collect();
+    }
+    // The dock's own order, whatever order the agent listed them in.
+    Decision::ALL.into_iter().filter(|d| offered.contains(d)).collect()
+}
 
 /// Pending permissions eligible for the active page, in FIFO arrival order. A subagent's page
 /// shows its own and its descendants'.
@@ -327,10 +405,10 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         // Keyed by request: the next one's words fade in over the last's instead of swapping.
         .child(col().key(format!("permission-{id}")).w_full().pl(INDENT).gap(4.0).transition(fade()).child(what).children(message).children(input).children(patterns));
     let live = !s.dock_busy(&id);
-    let answer = |key: &str, label: &str, variant: Variant, decision: &'static str| {
+    let answer = |decision: Decision| {
         let id = id.clone();
-        let b = button(p, key, label, variant, None, live).h(28.0).px(12.0);
-        if live { b.on_press_tx(move |s: &mut S, tx: &mut Tx| decide(s, &id, decision, tx)) } else { b }
+        let b = button(p, decision.key_name(), decision.label(), decision.variant(), None, live).h(28.0).px(12.0);
+        if live { b.on_press_tx(move |s: &mut S, tx: &mut Tx| decide(s, &id, decision.key(), tx)) } else { b }
     };
     let footer = row()
         .key("permission-footer")
@@ -342,10 +420,7 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
             row()
                 .key("permission-actions")
                 .gap(8.0)
-                .child(answer("perm-deny", opencode_i18n::t!("ui.permission.deny"), Variant::Ghost, "reject"))
-                // `session-permission-dock.tsx:55` (`opencode#67687`): hide Allow always when `save` is empty.
-                .children(can_save.then(|| answer("perm-always", opencode_i18n::t!("ui.permission.allowAlways"), Variant::Neutral, "always")))
-                .child(answer("perm-once", opencode_i18n::t!("ui.permission.allowOnce"), Variant::Submit, "once")),
+                .children(answers(s, &id, can_save).into_iter().map(answer)),
         );
     // Its own card (`dock-prompt[data-kind="permission"]`): mask the tray edge behind the card
     // with an opaque `bg-base` 0.5 pt ring underneath `--v2-elevation-raised` (`composer/mod.rs:473`),

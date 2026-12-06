@@ -25,6 +25,7 @@ pub mod prefs;
 pub mod speed;
 pub use opencode_search::model_search as search;
 pub mod view;
+mod worlds;
 pub mod workspace;
 
 use std::collections::{HashMap, HashSet};
@@ -32,7 +33,7 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 pub use opencode_kit::model::{AttachmentInput, Model};
-use opencode_kit::model::ModelRef;
+use opencode_kit::model::{ModelRef, capitalize};
 use rune::{TextEdit, Tracked};
 use serde_json::Value;
 
@@ -49,6 +50,22 @@ pub use workspace::{CONSOLE_INTEGRATION, WorkspaceAccount, WorkspaceHeaderInfo, 
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind { Agent, Model, Effort, Speed, Project }
+
+/// Where the agent picker's rows came from (`/api/agent`, `docs/larry/BACKEND_SEAM.md` §3.3, §7).
+///
+/// The two worlds answer it differently — an OpenCode server names its agents, an ACP agent names
+/// its `configOptions` mode choices or its `availableModes`, and often neither — so Larry's own
+/// pedagogical modes fill the picker when the world names none. The source says which, because a
+/// seeded row is Larry's and not a provider mode: it rides as the prompt's preamble (§7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum AgentSource {
+    /// The world named them: OpenCode's agents, a config option's `mode` choices, or the agent's
+    /// own `availableModes`.
+    #[default]
+    World,
+    /// Larry's pedagogical modes (`larry-pedagogy`), seeded here because the world named none.
+    Pedagogy,
+}
 
 pub const ADD_PROJECT_KEY: &str = "+add";
 
@@ -87,6 +104,18 @@ impl Kind {
 /// Normalizes a model variant (`""` and `"default"` both mean no variant chosen).
 pub fn normalized_variant(variant: &str) -> &str {
     if variant == "default" { "" } else { variant }
+}
+
+/// A model as the value id the ACP world takes: `provider:id`, and `:variant` when an effort is
+/// chosen (`docs/larry/BACKEND_SEAM.md` §4 WP-D risk 2). `worlds::value_parts` splits it back, so a
+/// `ModelRef` goes out and comes back the same.
+pub fn value_id(model: &ModelRef) -> String {
+    let variant = normalized_variant(&model.variant);
+    if variant.is_empty() {
+        format!("{}:{}", model.provider, model.id)
+    } else {
+        format!("{}:{}:{variant}", model.provider, model.id)
+    }
 }
 
 /// Whether two model refs name the same provider, model id, and effort variant
@@ -198,10 +227,49 @@ pub struct PickerCatalog {
     /// The `provider:id` of models whose tokens cost money (any `cost` tier above 0).
     pub paid: HashSet<String>,
     pub agents: Vec<String>,
+    /// Each agent's or mode's own name where the world names it (`/api/agent`'s `name`, ACP's
+    /// `SessionMode.name`), which is what its row and the composer show.
+    pub agent_labels: HashMap<String, String>,
+    /// The one line under an agent's row (`SessionMode.description`).
+    pub agent_notes: HashMap<String, String>,
+    /// Whether [`Self::agents`] is the world's own list or Larry's pedagogical modes seeded for an
+    /// agent that named none.
+    pub agent_source: AgentSource,
     /// Each agent's configured model (`/api/agent`'s `model`), which it switches to when picked.
     pub agent_models: HashMap<String, ModelRef>,
     /// Per-server bounded LRU of pre-parsed catalog slices keyed by `content_id`.
     pub(crate) cache: cache::ParsedCache,
+}
+
+impl PickerCatalog {
+    /// What agent `id`'s row and the composer call it: its own name where the world named one
+    /// (`SessionMode.name`, `/api/agent`'s `name`), else its id as Desktop capitalizes an id
+    /// (`packages/app/src/providers/models/select-dialog.tsx`).
+    pub fn agent_label(&self, id: &str) -> String {
+        self.agent_labels.get(id).cloned().unwrap_or_else(|| capitalize(id))
+    }
+
+    /// Agent `id`'s row: its name, and under it the line its world gave it — a mode's description,
+    /// which is what tells Learn from Review.
+    pub fn agent_item(&self, id: &str) -> Item {
+        let mut item = Item::new(id, self.agent_label(id));
+        item.note = self.agent_notes.get(id).cloned().unwrap_or_default();
+        item
+    }
+
+    /// Every agent's row, in the order its world listed them.
+    pub fn agent_items(&self) -> Vec<Item> {
+        self.agents.iter().map(|id| self.agent_item(id)).collect()
+    }
+
+    /// Whether the world itself named these agents. Larry's pedagogical modes are seeded only
+    /// because it named none, so they are not agents a session can be asked to run as: a pick of
+    /// one stays in the composer instead of riding the next prompt (`docs/larry/BACKEND_SEAM.md`
+    /// §7 — where a mode is Larry's, it arrives as the agent's own `availableModes`, so it does
+    /// ride).
+    pub fn agent_named(&self) -> bool {
+        self.agent_source == AgentSource::World && !self.agents.is_empty()
+    }
 }
 
 /// Window-scoped composer picker UI state (open overlay, search, highlight, picks, hover, prefs).
@@ -342,7 +410,11 @@ impl Pickers {
         self.load_limits(&fixture["models"]);
         // A fixture may name its providers too, as the server's `/api/provider` does.
         self.load_providers(&fixture["providers"]);
-        self.catalog.agents = fixture["agents"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        let cat = &mut *self.catalog;
+        cat.agents = fixture["agents"].as_array().into_iter().flatten().filter_map(Value::as_str).map(str::to_owned).collect();
+        cat.agent_labels.clear();
+        cat.agent_notes.clear();
+        cat.agent_source = AgentSource::World;
     }
 
     /// The server's `/api/provider`: the name a model's group header says, where `/api/model`
@@ -383,7 +455,7 @@ impl Pickers {
         let now = wall_ms();
         {
             let cat = &mut *self.catalog;
-            cat.models = parse_model_list(models, &cat.providers, now);
+            cat.models = worlds::models(models, &cat.providers, now);
             cat.cache.active_models = 0;
             cat.cache.active_models_providers = cat.cache.active_providers;
         }
@@ -391,10 +463,13 @@ impl Pickers {
     }
 
     pub fn load_agents(&mut self, agents: &Value) {
-        let (list, agent_models) = parse_agents_parts(agents);
+        let rows = worlds::agents(agents);
         let cat = &mut *self.catalog;
-        cat.agents = list;
-        cat.agent_models = agent_models;
+        cat.agents = rows.ids;
+        cat.agent_labels = rows.labels;
+        cat.agent_notes = rows.notes;
+        cat.agent_models = rows.models;
+        cat.agent_source = rows.source;
         cat.cache.active_agents = 0;
     }
 
@@ -505,48 +580,6 @@ fn parse_providers_parts(
     (names, order, integrations)
 }
 
-fn parse_model_list(models: &Value, names: &HashMap<String, String>, now: i64) -> Vec<Model> {
-    let s = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_owned();
-    let listed: Vec<&Value> = models.as_array().into_iter().flatten()
-        .filter(|v| v["enabled"].as_bool().unwrap_or(true) && v["status"].as_str() != Some("deprecated")).collect();
-    let shown = shown_models(&listed, now);
-    let mut out: Vec<Model> = listed.iter().map(|v| {
-        let (id, provider) = (s(v, "id"), s(v, "providerID"));
-        let key = format!("{provider}:{id}");
-        let name = s(v, "name");
-        Model {
-            speed: speed::parse(&v["experimental"]["speed"]),
-            hidden: !shown.contains(&key),
-            free: is_free(v),
-            latest: name.contains("(latest)"),
-            inputs: inputs(v),
-            tools: v["capabilities"]["tools"].as_bool().unwrap_or(false),
-            key,
-            id,
-            group: names.get(&provider).cloned().unwrap_or_else(|| provider.clone()),
-            provider,
-            name: name.replace("(latest)", "").trim().to_owned(),
-            variants: v["variants"].as_array().into_iter().flatten()
-                .filter_map(|x| x["id"].as_str().or(x.as_str())).map(str::to_owned).collect(),
-        }
-    }).collect();
-    speed::settle(&mut out);
-    out
-}
-
-fn parse_agents_parts(agents: &Value) -> (Vec<String>, HashMap<String, ModelRef>) {
-    let s = |v: &Value, key: &str| v[key].as_str().unwrap_or("").to_owned();
-    let agents: Vec<&Value> = agents.as_array().into_iter().flatten()
-        .filter(|a| a["mode"].as_str() != Some("subagent") && !a["hidden"].as_bool().unwrap_or(false)).collect();
-    let list = agents.iter().filter_map(|a| a["id"].as_str()).map(str::to_owned).collect();
-    let agent_models = agents.iter().filter_map(|a| {
-        let m = &a["model"];
-        let model = ModelRef { id: s(m, "id"), provider: s(m, "providerID"), variant: s(m, "variant") };
-        (!model.id.is_empty()).then(|| (s(a, "id"), model))
-    }).collect();
-    (list, agent_models)
-}
-
 fn parse_config_value(config: &Value) -> Option<ModelRef> {
     let list = config.as_array().or_else(|| config["data"].as_array());
     let last = list.into_iter().flatten().rfind(|e| e["type"] == "document" && !e["info"]["model"].is_null());
@@ -593,31 +626,3 @@ fn inputs(m: &Value) -> Vec<String> {
     ["text", "image", "pdf", "audio", "video"].into_iter().filter(|k| has(k)).map(str::to_owned).collect()
 }
 
-/// OpenCode's models that cost nothing (Desktop's `isFreeModel`): the untiered cost's input is 0.
-fn is_free(m: &Value) -> bool {
-    m["providerID"] == "opencode" && m["cost"].as_array().and_then(|c| c.iter().find(|c| c.get("tier").is_none()).or(c.first())).is_none_or(|c| c["input"].as_f64() == Some(0.0))
-}
-
-/// Desktop's default model list (`models.tsx:128-140` `visible`): each provider's newest model
-/// in a family released in the last six months, OpenCode's free models, and models with no
-/// release date. A search finds the rest. `time.released` 0 is no date
-/// (`global-sync/utils.ts:122`), so a configured model the server knows no date for stays listed.
-fn shown_models(models: &[&Value], now_ms: i64) -> HashSet<String> {
-    const SIX_MONTHS: f64 = 6.0 * 30.436875 * 24.0 * 3600.0 * 1000.0;
-    let key = |m: &Value| format!("{}:{}", m["providerID"].as_str().unwrap_or(""), m["id"].as_str().unwrap_or(""));
-    let free = |m: &Value| is_free(m);
-    let mut out = HashSet::new();
-    let mut newest: HashMap<String, (i64, String)> = HashMap::new();
-    for m in models {
-        let Some(released) = m["time"]["released"].as_f64().filter(|r| *r != 0.0) else { out.insert(key(m)); continue };
-        if free(m) { out.insert(key(m)); }
-        if (now_ms as f64 - released).abs() >= SIX_MONTHS { continue; }
-        let family = format!("{}/{}/{}", m["providerID"].as_str().unwrap_or(""), m["family"].as_str().unwrap_or(""), free(m));
-        // A tie keeps the first listed.
-        if newest.get(&family).is_none_or(|(t, _)| released as i64 > *t) {
-            newest.insert(family, (released as i64, key(m)));
-        }
-    }
-    out.extend(newest.into_values().map(|(_, k)| k));
-    out
-}

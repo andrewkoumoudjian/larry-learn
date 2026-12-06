@@ -10,8 +10,7 @@ use rune::Tracked;
 use serde_json::Value;
 
 use super::{
-    Pickers, accumulate_limits, parse_agents_parts, parse_config_value, parse_model_list,
-    parse_providers_parts, wall_ms,
+    AgentSource, Pickers, accumulate_limits, parse_config_value, parse_providers_parts, wall_ms, worlds,
 };
 
 const KEPT: usize = 16;
@@ -79,7 +78,10 @@ struct ParsedModels {
 
 struct ParsedAgents {
     agents: Vec<String>,
+    labels: HashMap<String, String>,
+    notes: HashMap<String, String>,
     agent_models: HashMap<String, ModelRef>,
+    source: AgentSource,
 }
 
 /// Per-server LRU cache of parsed catalog slices stored alongside [`super::PickerCatalog`].
@@ -160,7 +162,7 @@ impl Pickers {
         let next = if let Some(hit) = cat.cache.models.take(content_id) {
             hit
         } else {
-            let parsed = parse_model_list(models, &cat.providers, wall_ms());
+            let parsed = worlds::models(models, &cat.providers, wall_ms());
             let mut limits = HashMap::new();
             let mut input_costs = HashMap::new();
             let mut paid = HashSet::new();
@@ -200,12 +202,15 @@ impl Pickers {
         let cat = &mut *self.catalog;
         let prev_cid = cat.cache.active_agents;
         let next = cat.cache.agents.take(content_id).unwrap_or_else(|| {
-            let (agents, agent_models) = parse_agents_parts(agents);
-            ParsedAgents { agents, agent_models }
+            let rows = worlds::agents(agents);
+            ParsedAgents { agents: rows.ids, labels: rows.labels, notes: rows.notes, agent_models: rows.models, source: rows.source }
         });
         let prev = ParsedAgents {
             agents: std::mem::replace(&mut cat.agents, next.agents),
+            labels: std::mem::replace(&mut cat.agent_labels, next.labels),
+            notes: std::mem::replace(&mut cat.agent_notes, next.notes),
             agent_models: std::mem::replace(&mut cat.agent_models, next.agent_models),
+            source: std::mem::replace(&mut cat.agent_source, next.source),
         };
         if prev_cid != 0 {
             cat.cache.agents.insert(prev_cid, prev);

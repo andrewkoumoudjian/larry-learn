@@ -48,6 +48,13 @@ pub trait DockHost: ComposerHost {
     }
     /// Answers permission `id` with `decision` (`once`, `always`, `reject`).
     fn dock_reply_permission(&mut self, id: &str, decision: &str);
+    /// The answers agent `id`'s permission request offered, in ACP's own words — `allow_once`,
+    /// `allow_always`, `reject_once`, `reject_always` — and in its own order. Empty for the
+    /// OpenCode HTTP world, which names none: the dock then offers all three, as it always has
+    /// (`docs/larry/BACKEND_SEAM.md` §3.4, "Permission").
+    fn dock_permission_offers(&self, _id: &str) -> Vec<String> {
+        Vec::new()
+    }
     /// Sends form `id`'s answer (`Dock::answer`).
     fn dock_submit_form(&mut self, id: &str);
     fn dock_dismiss_form(&mut self, id: &str);
