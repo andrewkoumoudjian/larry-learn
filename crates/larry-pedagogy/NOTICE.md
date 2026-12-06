@@ -11,7 +11,7 @@ Larry Learn.
 <https://github.com/amosblomqvist/learnharness> · GNU Affero General Public License v3.0
 
 The largest source. Its prompt fragments and theory informed `prompts/doctrine.md`,
-`prompts/modes/{learn,drill,practice,placement,ask}.md`, `prompts/commands.md` and
+`prompts/modes/{learn,review,practice,diagnose,ask}.md`, `prompts/commands.md` and
 `prompts/subagents/graph_extractor.md`:
 
 - `src/agent/prompts/**` — the shared fragments (voice, accuracy, mental model, question tools,
@@ -29,7 +29,7 @@ same terms. The full license text is in the repository root `LICENSE`.
 <https://github.com/carterj-c/codex-learn> · MIT License, Copyright (c) 2026 carterj-c
 
 The curriculum and record layer. Its skills, subagents and templates informed
-`prompts/agents_md.md`, `prompts/modes/{placement,design_curriculum}.md`,
+`prompts/agents_md.md`, `prompts/modes/{diagnose,design_curriculum}.md`,
 `prompts/subagents/{lesson_researcher,source_indexer,curriculum_designer}.md`, `prompts/commands.md`
 and the evidence/self-report split in the doctrine:
 
@@ -43,8 +43,8 @@ and the evidence/self-report split in the doctrine:
 
 <https://github.com/janestreet/agent_skills/blob/master/socratic-tutor/SKILL.md> · MIT License
 
-The strict half of the method. Its skill informed `prompts/doctrine.md`,
-`prompts/modes/{drill,ask}.md` and `prompts/commands.md`:
+The method itself: its skill is the frame of the doctrine, and informed
+`prompts/doctrine.md`, `prompts/modes/{learn,review,assess,ask}.md` and `prompts/commands.md`:
 
 - the skill map at levels 0–5 and its ASCII rendering;
 - one question at a time, strict evaluation, and no flattery;

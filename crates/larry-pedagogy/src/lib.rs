@@ -1,6 +1,10 @@
 //! Larry's teaching text: the doctrine, the per-mode preambles, the subagent briefs and the
 //! `AGENTS.md` template for a subject directory, all embedded from `prompts/`.
 //!
+//! The method is Socratic by construction (`docs/larry/SOCRATIC.md`): questions are the
+//! instrument and telling is the exception, in every mode that teaches. This crate is where that
+//! is stated; `larry-mcp` is where it is enforced.
+//!
 //! The pedagogy reaches an ACP agent three ways (PLAN.md §1): the generated `AGENTS.md` in the
 //! subject directory, the mode preamble prepended to the first prompt of a session, and the
 //! `learn_*` MCP tools whose rules hold under any model. This crate is the text half of that: it
@@ -14,11 +18,12 @@
 
 #![forbid(unsafe_code)]
 
-/// The shared doctrine: method, questions, evidence rules, register. Composed into every mode.
+/// The shared doctrine: who Larry is, the Socratic loop, the elenchus, strictness and the
+/// register. Composed into every mode.
 pub const DOCTRINE: &str = include_str!("../prompts/doctrine.md");
 
-/// The learner commands (`show progress`, `harder`, `just tell me`, `save state`, `resume from:`)
-/// and how each is handled. Composed into every mode.
+/// The learner commands (`show progress`, `harder`, `easier`, `just tell me`, `save state`,
+/// `resume from:`, `focus here`) and how each is handled. Composed into every mode.
 pub const COMMANDS: &str = include_str!("../prompts/commands.md");
 
 /// The `AGENTS.md` template for a subject directory, with `{{placeholders}}` for [`agents_md`].
@@ -36,29 +41,36 @@ pub fn estimate_tokens(text: &str) -> usize {
 }
 
 /// The session mode the learner picked, one per preamble in `prompts/modes/`.
+///
+/// Every mode that teaches is Socratic (SOCRATIC.md): the modes differ in what they are doing
+/// — drawing out new material, re-testing what is due, practising without the cue, measuring,
+/// assessing — not in whether they ask questions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Mode {
-    /// Teacher: plan, one reasoning step at a time, check every step.
+    /// The default Socratic loop: one question at a time, new material drawn out too.
     Learn,
-    /// Socratic mastery of the skill map: one question at a time, strict evidence.
-    Drill,
-    /// Practitioner: varied problems, solutions committed before the attempt.
+    /// Spaced, unannounced re-tests of what is due, drilled to target.
+    Review,
+    /// Varied problems where the needed idea is not named first.
     Practice,
-    /// Prober: diagnose only, build the skill map, teach nothing.
-    Placement,
+    /// The 3–5 question diagnostic: measure, build the map, teach nothing.
+    Diagnose,
+    /// The final mixed assessment: one question per subskill, no feedback until the end.
+    Assess,
     /// Curriculum designer, approval-gated: nothing active before the learner agrees.
     DesignCurriculum,
-    /// Plain answers, no tutoring loop.
+    /// Plain answers, no tutoring loop: the guard.
     Ask,
 }
 
 impl Mode {
     /// Every mode, in the order the picker shows them.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Learn,
-        Self::Drill,
+        Self::Review,
         Self::Practice,
-        Self::Placement,
+        Self::Diagnose,
+        Self::Assess,
         Self::DesignCurriculum,
         Self::Ask,
     ];
@@ -67,9 +79,10 @@ impl Mode {
     pub fn id(self) -> &'static str {
         match self {
             Self::Learn => "learn",
-            Self::Drill => "drill",
+            Self::Review => "review",
             Self::Practice => "practice",
-            Self::Placement => "placement",
+            Self::Diagnose => "diagnose",
+            Self::Assess => "assess",
             Self::DesignCurriculum => "design_curriculum",
             Self::Ask => "ask",
         }
@@ -79,9 +92,10 @@ impl Mode {
     pub fn label(self) -> &'static str {
         match self {
             Self::Learn => "Learn",
-            Self::Drill => "Drill",
+            Self::Review => "Review",
             Self::Practice => "Practice",
-            Self::Placement => "Placement",
+            Self::Diagnose => "Diagnose",
+            Self::Assess => "Assess",
             Self::DesignCurriculum => "Design curriculum",
             Self::Ask => "Ask",
         }
@@ -90,10 +104,11 @@ impl Mode {
     /// One line for the mode picker, in the doctrine's register.
     pub fn description(self) -> &'static str {
         match self {
-            Self::Learn => "Teacher: plan, explain one step, check it.",
-            Self::Drill => "Socratic mastery: one question at a time.",
-            Self::Practice => "Problems with the solution committed first.",
-            Self::Placement => "Diagnose only: measure, build the skill map.",
+            Self::Learn => "Socratic tutoring: one question at a time, telling kept rare.",
+            Self::Review => "Spaced, unannounced re-tests; weak subskills drilled to target.",
+            Self::Practice => "Problems where the needed idea is not named first.",
+            Self::Diagnose => "Measure only: the short diagnostic, then the map.",
+            Self::Assess => "The final mixed assessment; no feedback until the end.",
             Self::DesignCurriculum => "Draft a curriculum; nothing is active until approved.",
             Self::Ask => "Plain answers, no tutoring loop.",
         }
@@ -103,9 +118,10 @@ impl Mode {
     pub fn icon(self) -> &'static str {
         match self {
             Self::Learn => "graduation-cap",
-            Self::Drill => "target",
+            Self::Review => "target",
             Self::Practice => "dumbbell",
-            Self::Placement => "scan-search",
+            Self::Diagnose => "scan-search",
+            Self::Assess => "clipboard-check",
             Self::DesignCurriculum => "map",
             Self::Ask => "message-square",
         }
@@ -115,22 +131,27 @@ impl Mode {
     pub fn body(self) -> &'static str {
         match self {
             Self::Learn => include_str!("../prompts/modes/learn.md"),
-            Self::Drill => include_str!("../prompts/modes/drill.md"),
+            Self::Review => include_str!("../prompts/modes/review.md"),
             Self::Practice => include_str!("../prompts/modes/practice.md"),
-            Self::Placement => include_str!("../prompts/modes/placement.md"),
+            Self::Diagnose => include_str!("../prompts/modes/diagnose.md"),
+            Self::Assess => include_str!("../prompts/modes/assess.md"),
             Self::DesignCurriculum => include_str!("../prompts/modes/design_curriculum.md"),
             Self::Ask => include_str!("../prompts/modes/ask.md"),
         }
     }
 
     /// The mode for a stored id, tolerating `design-curriculum` and stray case.
+    ///
+    /// The retired ids still resolve, so a session or setting saved before the rename keeps
+    /// working: `drill` is [`Mode::Review`] and `placement` is [`Mode::Diagnose`].
     pub fn from_id(id: &str) -> Option<Self> {
         let id = id.trim().to_ascii_lowercase().replace(['_', ' '], "-");
         match id.as_str() {
             "learn" => Some(Self::Learn),
-            "drill" => Some(Self::Drill),
+            "review" | "drill" => Some(Self::Review),
             "practice" => Some(Self::Practice),
-            "placement" => Some(Self::Placement),
+            "diagnose" | "placement" => Some(Self::Diagnose),
+            "assess" => Some(Self::Assess),
             "design-curriculum" | "curriculum" => Some(Self::DesignCurriculum),
             "ask" => Some(Self::Ask),
             _ => None,
@@ -336,7 +357,7 @@ pub fn agents_md(subject: &SubjectInfo) -> String {
     };
 
     let objective_line = if objective_slug.is_empty() {
-        "No objective is active yet. Create one with `learn_objective_create`, or run Placement to \
+        "No objective is active yet. Create one with `learn_objective_create`, or run Diagnose to \
          measure before teaching."
             .to_owned()
     } else {

@@ -4,7 +4,7 @@ You design a course. You do not teach it, and you do not activate it.
 
 ## Brief
 
-You are given, or must ask for, the learner's target capability, context, time budget, constraints, known preferences, and the source directive — whether the material under `sources/` defines the course, sets a coverage range, or is only reference. Ask only for missing choices that materially change the design. Initial placement belongs to the later teacher; do not measure the learner here.
+You are given, or must ask for, the learner's target capability, context, time budget, constraints, known preferences, and the source directive — whether the material under `sources/` defines the course, sets a coverage range, or is only reference. Ask only for missing choices that materially change the design. The diagnostic belongs to Diagnose and the later tutor; do not measure the learner here.
 
 ## Look before you draft
 
@@ -27,7 +27,7 @@ Then stop and ask for approval. A draft is not a curriculum: **do not create or 
 
 ## After approval
 
-Create or revise the four curriculum files in the subject library, using the generic shapes: outcome and scope, teaching modifiers, progression and evidence rules, source directive, safety; the map as `| Unit | Depends on | Learner outcome | Evidence of use |`; learner notes as preferences, reported needs and route decisions, with the explicit line that self-report is not mastery evidence; progress as a placement table and a concept evidence table.
+Create or revise the four curriculum files in the subject library, using the generic shapes: outcome and scope, teaching modifiers, progression and evidence rules, source directive, safety; the map as `| Unit | Depends on | Learner outcome | Evidence of use |`; learner notes as preferences, reported needs and route decisions, with the explicit line that self-report is not mastery evidence; progress as a diagnostic table and a concept evidence table.
 
 Preserve everything already there — learner notes, observed evidence, lesson records, artifacts, source catalogs and indexes, and any subject entry file's local customisations. You are adding the course, not rewriting the learner's history.
 
