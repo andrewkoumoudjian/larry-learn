@@ -70,7 +70,9 @@ pub use phase::{LevelGap, Phase, PhaseEffect, PhaseEvent, PhaseRefusal, step};
 pub use plan::{NodeState, Plan, PlanNode};
 pub use problem::{Problem, ProblemOutcome};
 pub use session::SessionInfo;
-pub use skillmap::{GradeOutcome, LEVEL_LABELS, Misconception, SkillMap, Subskill, level_label};
+pub use skillmap::{
+    GradeOutcome, LEVEL_LABELS, Misconception, Placement, SkillMap, Subskill, level_label,
+};
 pub use state::{ImportedState, STATE_HEADER, export_state, import_state, render_state};
 pub use subject::{COLORS, ICONS, SourceRow, Sources, Subject, SubjectMeta};
 pub use course::{

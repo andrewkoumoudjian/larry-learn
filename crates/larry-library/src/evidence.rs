@@ -4,7 +4,8 @@
 //! implements SOCRATIC.md §3.2 exactly — two independent checks with distinct question ids, at
 //! least one of them spaced from the last telling, a teach-back and an adversarial check at level 5
 //! — and is shared by the `learn_skillmap_update` MCP tool, the UI and the demo, so the doctrine
-//! holds under any model.
+//! holds under any model. A placement diagnostic is not one of those checks: it says where the
+//! learner starts (§1.6), so it is recorded but never counted toward the next level.
 //!
 //! `prompted` is **computed** ([`is_spaced`]), never claimed: the legacy `prompted` field stays for
 //! files written before questions had ids, and is ignored as soon as the entry carries a `seq`.
@@ -288,8 +289,18 @@ impl Evidence {
     }
 
     /// Whether this entry is a graded pass the level rules can count.
+    ///
+    /// A diagnostic never counts, however well it went: a diagnostic measures where the learner
+    /// *starts* (SOCRATIC.md §1.6), so the evidence that justified placing a subskill at a level
+    /// cannot also earn the next one. Otherwise one good answer would buy two levels, and a placed
+    /// subskill would sit one check from its raise. Countable passes come from checks met at the
+    /// level being proved: a lesson, a review, practice, a teach-back or the assessment. The rule is
+    /// keyed on the kind rather than on who recorded the entry, so the probes a Diagnose phase grades
+    /// through `learn_grade` are excluded exactly like the placement's own record.
     pub fn is_countable_pass(&self) -> bool {
-        self.kind.is_graded() && self.result == Some(EvidenceResult::Pass)
+        self.kind.is_graded()
+            && self.kind != EvidenceKind::Diagnostic
+            && self.result == Some(EvidenceResult::Pass)
     }
 
     /// The entry's instant in Unix seconds, or `None` when `at` is not a timestamp.
@@ -425,8 +436,12 @@ pub fn placement_open(subskill: &Subskill) -> bool {
 
 /// Whether `subskill` may be raised to `to`, checked against SOCRATIC.md §3.2.
 ///
-/// Only evidence recorded *after* the subskill's last level change counts, so a raise never reuses
-/// the passes that earned the previous level.
+/// Two rules narrow the evidence this reads. Only entries recorded *after* the subskill's last level
+/// change count, so a raise never reuses the passes that earned the previous level; and a diagnostic
+/// never counts at all ([`Evidence::is_countable_pass`]), because a diagnostic measures where the
+/// learner starts rather than proving the level. Together they mean the two passes that earn a raise
+/// were gathered after the level was set, by checks met at that level: placing a subskill at 3 does
+/// not leave it one probe from 4.
 pub fn can_raise(subskill: &Subskill, to: u8) -> Result<(), Refusal> {
     if to > 5 {
         return Err(Refusal::LevelOutOfRange(to));

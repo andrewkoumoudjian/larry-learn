@@ -360,6 +360,10 @@ impl SkillMap {
     ///
     /// Level 0 records nothing: it is where every subskill starts, and a diagnostic `fail` there
     /// would count as a miss in a row and open the elenchus gate before the first real question.
+    ///
+    /// A placement is the record of the start, not a check at the new level:
+    /// [`evidence::is_countable_pass`] never counts a diagnostic, so the raise to `level + 1` still
+    /// needs two independent checks met after this moment.
     pub fn place(
         &mut self,
         subskill_id: &str,
