@@ -1,40 +1,77 @@
-//! The dashboard's sections, each the same shape: a `UI_MED` title and rows of the sidebar's
-//! 28 pt rhythm (`opencode_ui::panel_chrome::tree_row`), never a card.
+//! The dashboard's sections, each the same shape: a `UI_MED` title and rows borrowed from the
+//! surfaces DESIGN.md §1 names — the lesson panel's own subskill row for the skill map,
+//! `opencode_ui::plan_list` for a plan step (the panel and the timeline todos draw it the same
+//! way), the sidebar's session row for a session.
 //!
-//! One encoding per fact (DESIGN.md §3): a level is the five-segment meter in ink, a review due
-//! is a weak note, a plan step is its mark, and progress is shown once — the skill map.
+//! One encoding per fact (DESIGN.md §3): a level is `opencode_ui::level_meter`, a review due is
+//! weak text just before that meter, and progress is shown once — the skill map.
 
 use larry_library::NodeState;
 use opencode_ui::focus::FocusExt;
+use opencode_ui::level_meter;
 use opencode_ui::palette::Pal;
-use rune::{El, Tx, col, el, icon, text};
-use rune_theme_opencode::icons as ic;
+use opencode_ui::plan_list::{self, Step};
+use opencode_ui::style::{INSTANT, UI, UI_SMALL};
+use rune::{El, Tx, col, el, row, text};
 
 use crate::host::LibraryHost;
 use crate::machine::Event;
 use crate::model::{ObjectiveView, SubjectView};
-use crate::tokens::{UI_SMALL, heading, line_row, meter};
+use crate::tokens::{ROW_H, ROW_PAD, ROW_RADIUS, heading, line_row};
 
-/// The objective's skill map: every subskill as a row, the one the tutor works on next in the
-/// text ink, its level as the meter.
+/// The objective's skill map, on the lesson panel's own subskill row
+/// (`features/larry-lesson/src/view/skillmap.rs::skill_row`): 28 tall, 6 pt corners, the focus
+/// marked by the 2 pt accent rail at the row's start and the name in `text_strong` — never by a
+/// fill — then the due note weak and the level's meter at the end.
 pub(crate) fn skill_map(p: &Pal, objective: Option<&ObjectiveView>) -> El {
     let mut rows = col().key("larry-skill-map").w_full().gap(2.0);
     match objective {
         Some(objective) if !objective.subskills.is_empty() => {
             for (at, subskill) in objective.subskills.iter().enumerate() {
                 let focus = objective.focus.as_deref() == Some(subskill.name.as_str());
-                rows = rows.child(
-                    line_row(
-                        p,
-                        format!("subskill-{at}"),
-                        None,
-                        subskill.name.clone(),
-                        if focus { p.text } else { p.muted },
-                        subskill.due.then(|| "Review due".to_owned()),
-                        Some(meter(subskill.level, p.text, p.layer3)),
-                    )
-                    .label(format!("{}, level {} of 5", subskill.name, subskill.level)),
+                let mut line = row()
+                    .key(format!("subskill-{at}"))
+                    .w_full()
+                    .h(ROW_H)
+                    .pl(ROW_PAD)
+                    .pr(ROW_PAD)
+                    .gap(8.0)
+                    .center_y()
+                    .radius(ROW_RADIUS)
+                    .hover(p.hover)
+                    .hover_motion(INSTANT, INSTANT)
+                    .label(format!("{}, level {} of 5", subskill.name, subskill.level));
+                if focus {
+                    // The lesson panel's focus rail: 2 by 16 at the row's inline start, a sixth of
+                    // the row down (`skill_row`'s `(ROW_H - 16.0) * 0.5`).
+                    line = line.child(
+                        el().key("focus")
+                            .absolute(0.0, (ROW_H - 16.0) * 0.5)
+                            .w(2.0)
+                            .h(16.0)
+                            .fill(p.accent),
+                    );
+                }
+                line = line.child(
+                    text(subskill.name.clone())
+                        .key("name")
+                        .font(UI)
+                        .color(if focus { p.text } else { p.muted })
+                        .truncate()
+                        .grow(1.0)
+                        .shrink()
+                        .min_w(0.0),
                 );
+                if subskill.due {
+                    line = line.child(
+                        text("Review due".to_owned())
+                            .key("review")
+                            .font(UI_SMALL)
+                            .color(p.faint)
+                            .shrink_by(0.0),
+                    );
+                }
+                rows = rows.child(line.child(level_meter::meter(p, subskill.level, 5)));
             }
         }
         _ => rows = rows.child(quiet(p, "No skill map yet")),
@@ -42,40 +79,55 @@ pub(crate) fn skill_map(p: &Pal, objective: Option<&ObjectiveView>) -> El {
     section(p, "larry-skill-map-section", "Skill map", rows)
 }
 
-/// The plan: its nodes in the order they run, with the todo list's marks
-/// (`features/timeline-extras/src/todos.rs`): done faded with a check, the current step carrying
-/// the accent bar, the rest plain.
+/// The plan on `opencode_ui::plan_list`: the todo list's mark, the step's words, and `after X`
+/// when the prerequisite is not the row above (`features/larry-lesson/src/view/plan.rs`).
 pub(crate) fn plan(p: &Pal, objective: Option<&ObjectiveView>) -> El {
-    let mut rows = col().key("larry-plan").w_full().gap(2.0);
+    let mut rows = col().key("larry-plan").w_full();
     match objective {
         Some(objective) if !objective.plan.is_empty() => {
             for (at, step) in objective.plan.iter().enumerate() {
-                let (lead, ink) = match step.state {
-                    NodeState::Done => (check(p), p.faint),
-                    NodeState::Current => (bar(p), p.text),
-                    NodeState::Todo => (el().size(14.0, 14.0), p.muted),
+                let state = match step.state {
+                    NodeState::Done => Step::Done,
+                    NodeState::Current => Step::Current,
+                    NodeState::Todo => Step::Todo,
                 };
-                rows = rows.child(
-                    line_row(
-                        p,
-                        format!("step-{at}"),
-                        Some(lead),
-                        step.label.clone(),
-                        ink,
-                        None,
-                        None,
+                let words = col()
+                    .key("words")
+                    .grow(1.0)
+                    .shrink()
+                    .min_w(0.0)
+                    .child(
+                        text(step.label.clone())
+                            .key("label")
+                            .font(plan_list::LABEL)
+                            .color(plan_list::ink(p, state))
+                            .truncate()
+                            .w_full(),
                     )
-                    .label(format!(
-                        "{}: {}",
-                        state_word(step.state),
-                        step.label
-                    )),
+                    .children(step.after.clone().map(|after| {
+                        text(format!("after {after}"))
+                            .key("after")
+                            .font(UI_SMALL)
+                            .color(p.faint)
+                            .truncate()
+                            .w_full()
+                    }));
+                // The tree row's corners (`panel_chrome::tree_row`), as the lesson panel's plan
+                // has them.
+                rows = rows.child(
+                    plan_list::row(format!("step-{at}"), plan_list::mark(p, state), words)
+                        .hover(p.hover)
+                        .radius(6.0)
+                        .label(format!("{}: {}", state_word(step.state), step.label)),
                 );
             }
         }
         _ => rows = rows.child(quiet(p, "No plan yet")),
     }
-    section(p, "larry-plan-section", "Plan", rows)
+    let done = objective.map_or(0, |objective| objective.done());
+    let total = objective.map_or(0, |objective| objective.plan.len());
+    let note = (total > 0).then(|| format!("{done} of {total} done"));
+    section_with(p, "larry-plan-section", "Plan", note, rows)
 }
 
 /// The curriculum map's units, each with the outcome it promises.
@@ -120,7 +172,6 @@ pub(crate) fn sessions<H: LibraryHost + 'static>(p: &Pal, subject: &SubjectView)
             .label(format!("{}, {}", session.title, session.ago))
             .focusable(true)
             .focus_inset(p)
-            .cursor(rune::Cursor::Pointer)
             .on_press_tx(move |s: &mut H, _: &mut Tx| {
                 s.post(Event::OpenSession {
                     session: id.clone(),
@@ -155,10 +206,27 @@ pub(crate) fn lessons(p: &Pal, objective: Option<&ObjectiveView>) -> El {
 
 /// A section: its title, then its rows 6 below, on one left edge.
 fn section(p: &Pal, key: &str, title: &str, rows: El) -> El {
+    section_with(p, key, title, None, rows)
+}
+
+/// A section whose title carries its own accounting at the end, as the lesson panel's plan does
+/// (`2 of 8 done`, `features/larry-lesson/src/view/plan.rs::progress`).
+fn section_with(p: &Pal, key: &str, title: &str, note: Option<String>, rows: El) -> El {
+    let mut head = row()
+        .key("head")
+        .w_full()
+        .center_y()
+        .gap(8.0)
+        .child(heading(p, title));
+    if let Some(note) = note {
+        head = head
+            .child(el().grow(1.0))
+            .child(text(note).font(UI_SMALL).color(p.faint).pr(8.0));
+    }
     col()
         .key(key.to_owned())
         .w_full()
-        .child(heading(p, title))
+        .child(head)
         .child(rows.mt(6.0))
 }
 
@@ -169,22 +237,6 @@ fn quiet(p: &Pal, words: &str) -> El {
         .color(p.faint)
         .pl(8.0)
         .py(4.0)
-}
-
-/// A done step's mark: the todo list's check (`timeline-extras/src/todos.rs` filled glyph) at
-/// the 14 the row's lead leaves it.
-fn check(p: &Pal) -> El {
-    el().size(14.0, 14.0)
-        .center()
-        .child(icon(&ic::CHECK, 14.0).color(p.icon_faint))
-}
-
-/// The current step's mark: the accent bar `session-view` draws at a changed range's edge
-/// (`crates/session-view/src/compaction.rs:226`, `w(2.0).radius(2.0)`), 2 by 12.
-fn bar(p: &Pal) -> El {
-    el().size(14.0, 14.0)
-        .center()
-        .child(el().size(2.0, 12.0).radius(2.0).fill(p.text))
 }
 
 /// A plan step's state, for the row's accessible label.

@@ -107,10 +107,10 @@ pub fn view<H: SettingsHost + 'static>(s: &H, p: &Pal) -> El {
         .color(p.muted)
         .link(Link::new(0..notices_words.len(), "notices").role("button").label(notices_words).hover(link_hover))
         .on_link(|s: &mut H, _: &str, tx: &mut Tx| open_notices(s, tx));
-    build_about_page::<H>(s, p, info.other_contributors, version_button, site, notices)
+    build_about_page::<H>(p, info.other_contributors, version_button, site, notices)
 }
 
-fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, version_button: El, site: El, notices: El) -> El {
+fn build_about_page<H: SettingsHost + 'static>(p: &Pal, others: u32, version_button: El, site: El, notices: El) -> El {
     let line = |key: &str, words: &str, faint: bool| {
         text(words.to_owned())
             .key(key.to_owned())
@@ -125,9 +125,10 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
     let mut writer_links: Vec<(String, String)> = WRITERS.iter().map(|w| ((*w).to_owned(), profile(w))).collect();
     writer_links.push((others_label, "https://github.com/anomalyco/opencode/graphs/contributors".to_owned()));
     let illustrator_links: Vec<(String, String)> = ILLUSTRATORS.iter().map(|w| ((*w).to_owned(), profile(w))).collect();
-    let ink = p.muted;
-    let (stem, weak) = (ink.alpha(ink.a * 0.2), ink.alpha(ink.a * 0.2 * 0.3));
-    let wordmark = wordmark(&s.settings_pages().wordmark.letters, 178.0 / 234.0, stem, weak).key("settings-about-wordmark");
+    // Larry Learn's mark takes the upstream block wordmark's place under the version: it is the
+    // product's own identity on this page. The credits, the site, the legal mark and Anomaly's
+    // brush under the copyright stay — they are attribution, and this is a fork.
+    let mark = opencode_ui::larry_mark::mark(p, 560.0).key("settings-about-wordmark");
     let clipped = |key: &str, glyph: &'static Icon, w: f32, h: f32| el().key(key.to_owned()).size(w, h).clip_soft(0.0).child(icon(glyph, w));
     let content = col()
         .key("settings-about-content")
@@ -139,7 +140,7 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
         .gap(24.0)
         .items_center()
         .child(col().key("settings-about-intro").items_center().gap(14.0).child(version_button).child(line("license", t!("settings.about.license"), false)))
-        .child(wordmark)
+        .child(mark)
         .child(
             col()
                 .key("settings-about-credits")
@@ -187,17 +188,6 @@ fn build_about_page<H: SettingsHost + 'static>(s: &H, p: &Pal, others: u32, vers
 const TARGET: [u8; 8] = [0, 1, 2, 3, 4, 0, 5, 2];
 /// The letters a scramble draws from: o, p, e, n, c, d.
 const CHOICES: u8 = 6;
-/// Each letter's rects in its 24 by 42 cell (`settings-about-letter-*`), `true` for its shadow.
-type LetterRect = (f32, f32, f32, f32, bool);
-
-const LETTERS: [&[LetterRect]; 6] = [
-    &[(0., 6., 24., 6., false), (0., 12., 6., 24., false), (18., 12., 6., 24., false), (6., 30., 12., 6., false), (6., 18., 12., 12., true)],
-    &[(0., 6., 24., 6., false), (0., 12., 6., 30., false), (18., 12., 6., 24., false), (6., 30., 12., 6., false), (6., 18., 12., 12., true)],
-    &[(0., 6., 24., 6., false), (0., 12., 6., 24., false), (18., 12., 6., 12., false), (6., 18., 12., 6., false), (6., 30., 18., 6., false), (6., 24., 18., 6., true)],
-    &[(0., 6., 18., 6., false), (0., 12., 6., 24., false), (18., 12., 6., 24., false), (6., 18., 12., 18., true)],
-    &[(0., 6., 24., 6., false), (0., 12., 6., 18., false), (0., 30., 24., 6., false), (6., 18., 18., 12., true)],
-    &[(0., 6., 18., 6., false), (18., 0., 6., 36., false), (0., 12., 6., 24., false), (6., 30., 12., 6., false), (6., 18., 12., 12., true)],
-];
 /// A scramble's step (`tick * 75` ms).
 const TICK: f64 = 0.075;
 
@@ -335,22 +325,4 @@ pub fn poll(s: &mut dyn SettingsHost, now: f64, tx: &mut Tx) -> bool {
         tx.wake_after(std::time::Duration::from_secs_f64((due - now).max(0.001)));
     }
     fx.drew
-}
-
-/// The wordmark spelling `letters`, `k` points a unit of its 234 by 42 grid, each letter 30 on.
-/// Matches `.settings-about-wordmark { width: 178px; height: 32px; }` (avoiding `42 * 178/234 = 31.95`
-/// flooring by 1 px at 1.5x scale).
-fn wordmark(letters: &[u8; 8], k: f32, stem: rune::Color, weak: rune::Color) -> El {
-    let mut logo = el().size((234.0 * k).round(), (42.0 * k).round()).dir(rune::Direction::Ltr).pixel_snap(false);
-    for (i, &letter) in letters.iter().enumerate() {
-        for &(x, y, w, h, shadow) in LETTERS[usize::from(letter) % LETTERS.len()] {
-            logo = logo.child(
-                el().key(format!("l{i}-{x}-{y}-{w}-{h}"))
-                    .absolute((x + i as f32 * 30.0) * k, y * k)
-                    .size(w * k, h * k)
-                    .fill(if shadow { weak } else { stem }),
-            );
-        }
-    }
-    logo
 }

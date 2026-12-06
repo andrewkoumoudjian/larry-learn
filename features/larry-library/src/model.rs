@@ -223,15 +223,28 @@ impl ObjectiveView {
                 let order = plan
                     .topological_order()
                     .unwrap_or_else(|_| plan.nodes.iter().map(|node| node.id.clone()).collect());
-                order
-                    .iter()
-                    .filter_map(|id| plan.node(id))
-                    .map(|node| PlanStep {
+                // The lesson panel's rule (`features/larry-lesson/src/view/plan.rs::ordered`): a
+                // step whose nearest prerequisite is not the row directly above says `after X`, so
+                // reading down the list is still reading the plan in an order that works.
+                let at = |id: &str| order.iter().position(|found| found == id);
+                let mut steps = Vec::new();
+                for (row, id) in order.iter().enumerate() {
+                    let Some(node) = plan.node(id) else {
+                        continue;
+                    };
+                    let nearest = node.deps.iter().filter_map(|dep| at(dep)).max();
+                    let after = nearest
+                        .filter(|above| *above + 1 != row)
+                        .and_then(|above| plan.node(&order[above]))
+                        .map(|above| above.label.clone());
+                    steps.push(PlanStep {
                         label: node.label.clone(),
                         state: node.state,
                         subskill: node.subskill.clone(),
-                    })
-                    .collect()
+                        after,
+                    });
+                }
+                steps
             })
             .unwrap_or_default();
         let lessons = objective
@@ -292,6 +305,8 @@ pub struct PlanStep {
     pub state: NodeState,
     /// The subskill it builds, when it names one.
     pub subskill: Option<String>,
+    /// The prerequisite that keeps it off the row above, when naming it helps.
+    pub after: Option<String>,
 }
 
 /// One session file.

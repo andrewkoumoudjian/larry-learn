@@ -12,6 +12,9 @@
 //! ```sh
 //! magick target/larry-shots/new-session.png target/larry-shots/library-home-dark.png \
 //!     +append target/larry-shots/library-home-beside-new-session.png
+//! magick -background "#161616" -gravity north target/larry-shots/lesson-panel-dark.png \
+//!     target/larry-shots/library-subject-dark.png +append \
+//!     target/larry-shots/library-beside-lesson-dark.png
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -25,11 +28,14 @@ use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
 use rune::{Cx, El, Env, Runtime, TextEdit};
 
 /// Where the sample library lives.
-const SANDBOX: &str = "/home/drewclaw/larry-learn/target/larry-ui-sandbox";
+const SANDBOX: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-ui-sandbox");
 /// Where an empty library lives, for the fresh-library shot.
-const EMPTY: &str = "/home/drewclaw/larry-learn/target/larry-ui-sandbox-empty";
+const EMPTY: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../target/larry-ui-sandbox-empty"
+);
 /// Where the shots land.
-const SHOTS: &str = "/home/drewclaw/larry-learn/target/larry-shots";
+const SHOTS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-shots");
 /// Device pixels per point: a HiDPI window.
 const SCALE: f32 = 2.0;
 /// The window these pages are laid out for, in points: the new-session page's own 1280 × 800 at

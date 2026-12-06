@@ -6,6 +6,7 @@
 //! it owes today, and whose five segments answer a level at a glance (DESIGN.md §2-§3).
 
 use opencode_ui::focus::FocusExt;
+use opencode_ui::level_meter;
 use opencode_ui::palette::{Pal, kit};
 use rune::{El, Tx, col, el, row, spacer, text};
 use rune_kit::ButtonVariant;
@@ -14,7 +15,7 @@ use rune_theme_opencode::icons as ic;
 use crate::host::LibraryHost;
 use crate::machine::Event;
 use crate::model::{Snapshot, SubjectView};
-use crate::tokens::{H2, PAGE_MAX, UI_SMALL, line_row, mark, meter, page, segments};
+use crate::tokens::{H2, PAGE_MAX, UI_SMALL, line_row, mark, page, segments};
 
 /// The home page: its header, the mark and greeting, the primary action, then the subjects.
 pub(crate) fn view<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2]) -> El {
@@ -40,32 +41,32 @@ pub(crate) fn view<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2]) 
     for subject in snapshot.subjects.iter() {
         subjects = subjects.child(subject_row::<H>(p, subject));
     }
+    // The mark, the greeting and the one action are centred in the column, as the new-session
+    // page centres its wordmark (`draft.rs:40-44`); the subjects below are rows on the column's
+    // left edge.
     let content = col()
         .key("larry-home-content")
         .w_full()
         .max_w(PAGE_MAX)
+        .child(mark(p, width))
         .child(
-            col()
-                .key("larry-home-top")
+            text("Welcome back".to_owned())
+                .key("larry-greeting")
+                .font(H2)
+                .color(p.muted)
                 .w_full()
-                .pl(8.0)
-                .child(mark(p))
-                .child(
-                    text("Welcome back".to_owned())
-                        .key("larry-greeting")
-                        .font(H2)
-                        .color(p.muted)
-                        .mt(14.0),
-                )
-                .child(
-                    row()
-                        .key("larry-continue-row")
-                        .w_full()
-                        .mt(18.0)
-                        .child(continue_button::<H>(p, &snapshot)),
-                ),
+                .align(rune::Align::Center)
+                .mt(20.0),
         )
-        .child(subjects.mt(24.0))
+        .child(
+            row()
+                .key("larry-continue-row")
+                .w_full()
+                .justify_center()
+                .mt(20.0)
+                .child(continue_button::<H>(p, &snapshot)),
+        )
+        .child(subjects.mt(28.0))
         .child(
             row()
                 .key("larry-home-footer")
@@ -173,13 +174,12 @@ fn subject_row<H: LibraryHost + 'static>(p: &Pal, subject: &SubjectView) -> El {
         subject.title.clone(),
         p.text,
         note(subject),
-        Some(meter(segments(subject.mastery()), p.text, p.layer3)),
+        Some(level_meter::meter(p, segments(subject.mastery()), 5)),
     )
     .role("button")
     .label(title)
     .focusable(true)
     .focus_inset(p)
-    .cursor(rune::Cursor::Pointer)
     .on_press_tx(move |s: &mut H, _: &mut Tx| s.post(Event::OpenSubject { slug: slug.clone() }))
 }
 
@@ -188,7 +188,7 @@ fn empty<H: LibraryHost + 'static>(p: &Pal, width: f32) -> El {
     col()
         .key("larry-empty")
         .items_center()
-        .child(mark(p))
+        .child(mark(p, width))
         .child(
             text("No subjects yet".to_owned())
                 .font(H2)

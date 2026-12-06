@@ -15,7 +15,7 @@ use rune_theme_opencode::icons as ic;
 use crate::host::LibraryHost;
 use crate::machine::Event;
 use crate::model::{ObjectiveView, SubjectView};
-use crate::tokens::{H2, PAGE_MAX, ROW_RADIUS, UI_MED, UI_SMALL, page};
+use crate::tokens::{H2, ROW_RADIUS, SUBJECT_MAX, UI_MED, UI_SMALL, page};
 
 /// The dashboard: its strip, then the objective's sections.
 pub(crate) fn view<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2]) -> El {
@@ -35,10 +35,12 @@ pub(crate) fn view<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2]) 
                     col()
                         .key("larry-subject-content")
                         .w_full()
-                        .max_w(PAGE_MAX)
+                        .max_w(SUBJECT_MAX)
                         .mt(12.0)
                         .child(text(subject.title.clone()).font(H2).color(p.text).pl(8.0))
-                        .child(objectives::<H>(host, p, &subject).mt(10.0).pl(8.0))
+                        // No extra inset: a chip's own 8 pt padding puts its label on the same
+                        // edge as every row's text.
+                        .child(objectives::<H>(host, p, &subject).mt(10.0))
                         .children(objective.as_ref().map(|objective| goal(p, objective)))
                         .child(body::<H>(p, &subject, objective.as_ref())),
                 ),

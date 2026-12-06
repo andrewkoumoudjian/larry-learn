@@ -1,33 +1,12 @@
 use super::*;
 
-use rune::TextStyle;
-
-/// The new-session wordmark's ink: the block logo's letters at the same 16% the logo draws them
-/// at (`egg::view::wordmark_parts`), so the words sit in the page as quietly as the blocks did.
-fn wordmark_ink(p: &Pal) -> rune::Color {
-    let (stem, _weak) = crate::egg::view::letter_colors(p);
-    stem.alpha(stem.a * 0.16)
-}
-
-/// The wordmark's font size for a panel `width`: the height of the box the logo took
-/// (`egg::view::rest_geo`: 80% of up to 720 pt at the logo's 234:42), so the name fills the same
-/// place at any window size.
-fn wordmark_size(width: f32) -> f32 {
-    let width = if width > 0.0 { width } else { 1280.0 };
-    let span = 0.8 * (width - 48.0).min(720.0);
-    (span * 42.0 / 234.0).clamp(16.0, 160.0)
-}
-
-/// The new-session wordmark: the product's name, centred where upstream draws OpenCode's block
-/// logo (and its Easter egg's lodger). The logo's own Easter egg stays compiled in but never
-/// starts, as nothing here carries its grip.
+/// The new-session mark: the product's name as Larry's cat-over-a-book icon, centred where upstream
+/// draws OpenCode's block logo (and its Easter egg's lodger). The mark keeps the wordmark's size,
+/// place and ink (`opencode_ui::larry_mark`), so the name sits in the page as quietly as the letters
+/// did, and carries the name for a screen reader. The logo's own Easter egg stays compiled in but
+/// never starts, as nothing here carries its grip.
 fn wordmark(p: &Pal, width: f32) -> El {
-    let style = TextStyle::new(wordmark_size(width), 600.0).tracking(-0.02);
-    row()
-        .key("wordmark-row")
-        .w_full()
-        .justify_center()
-        .child(text(crate::launch::PRODUCT_NAME).key("wordmark").font(style).color(wordmark_ink(p)))
+    opencode_ui::larry_mark::mark(p, width).role("img").label_static(crate::launch::PRODUCT_NAME)
 }
 
 /// The new-session page, as Desktop's `new-session/view.tsx`: the wordmark about a quarter of

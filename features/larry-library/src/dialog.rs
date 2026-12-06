@@ -26,6 +26,7 @@ pub(crate) fn overlay<H: LibraryHost + 'static>(host: &H, p: &Pal, view: [f32; 2
     let mut input = TextInput::new(host.title_edit())
         .large()
         .width(None)
+        .placeholder("Rust Ownership")
         .label(title.clone())
         .on_edit(|s: &mut H| s.title_edit_mut())
         .on_submit(|s: &mut H, _: &mut Tx| {
