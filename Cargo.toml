@@ -14,7 +14,10 @@ members = [
     "features/files",
     "features/find",
     "features/history",
+    "features/larry-ask",
+    "features/larry-library",
     "features/inbox",
+    "features/larry-lesson",
     "features/mcp",
     "features/mentions",
     "features/narrow",
@@ -71,6 +74,7 @@ members = [
     "crates/larry-pedagogy",
     "crates/larry-codemode",
     "crates/larry-kb",
+    "crates/larry-backend",
 ]
 exclude = ["apps/browser-engine", "apps/office-engine", "crates/office-preview"]
 
