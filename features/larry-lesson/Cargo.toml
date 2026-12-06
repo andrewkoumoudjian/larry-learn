@@ -1,0 +1,16 @@
+[package]
+name = "opencode-feature-larry-lesson"
+version = "0.1.0"
+description = "Larry Learn's lesson panel: the live skill map, the plan DAG and due reviews beside the session timeline (Rune)"
+edition = "2024"
+license.workspace = true
+publish = false
+
+[dependencies]
+larry-library = { path = "../../crates/larry-library" }
+opencode-ui = { path = "../../crates/opencode-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+
+[lints]
+workspace = true
