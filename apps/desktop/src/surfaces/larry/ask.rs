@@ -99,7 +99,7 @@ impl AskHost for App {
     fn open_menu(&mut self, menu: opencode_ui::popup::Menu, anchor: &str, tx: &mut Tx) {
         let anchor = anchor.to_owned();
         crate::popup::open_drawn(self, menu, anchor, tx, |s: &mut App, picked, tx| {
-            let Some(command) = picked.and_then(|id| larry_ask::menu::command(id)) else { return };
+            let Some(command) = picked.and_then(larry_ask::menu::command) else { return };
             tx.instant();
             larry_ask::dispatch(s, DockEvent::Command(command));
         });

@@ -423,8 +423,8 @@ fn register_core_systems(b: &mut KernelBuilder<App>) {
                 crate::deep_links::dialog(s, p, cx)
             })
             .above(crate::session_menu::RENAME_OVERLAY_ID)
-            .with_key(|s, ev, tx| crate::deep_links::key(s, ev, tx))
-            .with_dismiss(|s, tx| crate::deep_links::decline_current(s, tx)),
+            .with_key(crate::deep_links::key)
+            .with_dismiss(crate::deep_links::decline_current),
     );
     b.schedule(stage::INGEST_DISPATCH, "deep_links.drain", |s, _, tx| {
         crate::deep_links::drain(s, tx)

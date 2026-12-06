@@ -389,10 +389,10 @@ impl ComposerHost for App {
     fn composer_face(&self, p: &Pal) -> Option<Vec<El>> {
         // Larry's question dock takes the composer's place while a `learn_ask` waits
         // (`docs/larry/PRUNE.md` §4); the opencode docks stay the fallback.
-        if cfg!(feature = "larry") {
-            if let Some(dock) = crate::surfaces::larry::ask::face(self, p) {
-                return Some(dock);
-            }
+        if cfg!(feature = "larry")
+            && let Some(dock) = crate::surfaces::larry::ask::face(self, p)
+        {
+            return Some(dock);
         }
         session_view::dock::face(self, p)
     }

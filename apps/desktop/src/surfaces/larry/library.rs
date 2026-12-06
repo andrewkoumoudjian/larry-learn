@@ -56,7 +56,7 @@ const POLL_SECS: f64 = 1.0;
 impl LibraryHost for App {
     fn library(&self) -> &Library {
         // Reached from `refresh` alone, which returns before it while the slot is empty.
-        self.kernel.slots.get(&SURFACE).library.as_ref().expect("the Larry library opens at setup")
+        self.kernel.slots.get(&SURFACE).library.as_ref().unwrap_or_else(|| panic!("the Larry library opens at setup"))
     }
 
     fn fingerprint(&self) -> u64 {
@@ -198,7 +198,7 @@ fn archive(s: &mut App, slug: &str) {
     };
     let to = root.join(".archive").join(slug);
     if let Some(parent) = to.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent).ok();
     }
     match std::fs::rename(&dir, &to) {
         Ok(()) => LibraryHost::post(s, Event::BackToLibrary),

@@ -447,6 +447,9 @@ pub fn run_native() {
         browser_pane::installer::set_home(engine.clone());
         #[cfg(feature = "office")]
         office::engine::set_home(engine);
+        // Linux without `office` (Larry's build): neither engine is homed here.
+        #[cfg(not(any(target_os = "macos", windows, feature = "office")))]
+        drop(engine);
     }
     // Drive's run has no window: none of a window launch's platform hooks (the Mac app's launch,
     // the notification identity, the GPU/font warm-ups, the app icon) apply.

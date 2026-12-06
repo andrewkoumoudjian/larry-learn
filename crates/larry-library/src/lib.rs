@@ -47,6 +47,7 @@ pub mod problem;
 pub mod session;
 pub mod sitting;
 pub mod skillmap;
+pub mod source_link;
 pub mod state;
 pub mod subject;
 pub mod templates;
@@ -57,6 +58,7 @@ pub use ask::{
     Answer, AskKind, AskOutcome, ChoiceOption, MAY_EXPLAIN_AFTER, Move, Question, QuestionView,
 };
 pub use curriculum::{ConceptRow, Curriculum, CurriculumRow, PlacementRow};
+pub use source_link::SourceTarget;
 pub use error::{Error, Result};
 pub use evidence::{
     CHALLENGE_DEFENDED_TAG, EDGE_CASE_TAG, Evidence, EvidenceKind, EvidenceResult, ExplainReason,
