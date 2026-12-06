@@ -45,13 +45,13 @@ impl EvalState {
             }
             EvalStage::CallOnRef { object_id, cdp_req } => {
                 app.workspace_panes.browser.host.cancel_cdp(*cdp_req);
-                let _ = send_rpc_cdp(
+                send_rpc_cdp(
                     app,
                     self.host_id,
                     "Runtime.releaseObject",
                     json!({ "objectId": object_id }),
                     self.cdp_session.clone(),
-                );
+                ).ok();
             }
         }
     }
@@ -636,13 +636,13 @@ pub(super) fn step_eval(att: &SessionAttachment, app: &mut App, st: &mut EvalSta
         }
         EvalStage::CallOnRef { object_id, cdp_req } => {
             let resp = app.workspace_panes.browser.host.take_cdp_response(*cdp_req)?;
-            let _ = send_rpc_cdp(
+            send_rpc_cdp(
                 app,
                 st.host_id,
                 "Runtime.releaseObject",
                 json!({ "objectId": object_id }),
                 st.cdp_session.clone(),
-            );
+            ).ok();
             Some(eval_result_to_outcome(att, app, st.host_id, resp, true))
         }
     }

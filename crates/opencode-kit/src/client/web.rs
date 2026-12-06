@@ -506,7 +506,7 @@ async fn events(
             let line = String::from_utf8_lossy(&line);
             let message = match accumulator.step(line.trim_end_matches(['\n', '\r'])) {
                 FrameOutcome::None => continue,
-                FrameOutcome::Event(event) => event,
+                FrameOutcome::Event(event) => *event,
                 FrameOutcome::Error(err) => return Err(err),
             };
             let connected = matches!(&message, Incoming::Event { ty, .. } if ty == "server.connected");

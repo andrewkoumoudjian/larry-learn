@@ -275,7 +275,7 @@ fn run_effects(app: &mut App, effects: Vec<InspectorEffect>, mut tx: Option<&mut
                 );
                 let _ = dormant::wake(app, &target, dormant::Why::Use);
                 for source in vm_logs {
-                    let _ = console::eval(app, &target, &source);
+                    console::eval(app, &target, &source).ok();
                 }
                 for source in repl {
                     eval_into_console(app, &target, &source, tx.as_deref_mut());

@@ -580,6 +580,8 @@ impl Queue {
         self.enqueue(Operation::Reorder { kind: ReorderKind::Exact(ids), rows, moved: Vec::new() }, base_rows, now)
     }
 
+    // The machine's event fields and the caller's row snapshot, taken as they come.
+    #[allow(clippy::too_many_arguments)]
     fn first(&mut self, id: String, after: Vec<String>, reverted: bool, force: bool, rows: &[Row], base_rows: &[Row], now: f64) -> Effects<Effect> {
         if reverted {
             return Effects::one(Effect::Reverted);

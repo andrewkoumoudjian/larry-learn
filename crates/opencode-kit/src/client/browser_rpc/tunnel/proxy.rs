@@ -295,7 +295,7 @@ impl TunnelProxy {
                 stream.shutdown(Shutdown::Both).ok();
             }
             // Wake blocking `TcpListener::incoming()` so the accept thread exits cleanly.
-            let _ = TcpStream::connect_timeout(&self.listener_addr, Duration::from_millis(200));
+            TcpStream::connect_timeout(&self.listener_addr, Duration::from_millis(200)).ok();
         }
         if let Some(handle) = self.accept_thread.take() {
             handle.join().ok();
@@ -739,7 +739,7 @@ fn handle_client(stream: TcpStream, ctx: Arc<ProxyCtx>, mut guard: ConnGuard) {
             match await_ws_upgrade(&upstream, &read_abort, &mut client_write) {
                 WsHandshake::Upgraded => {}
                 WsHandshake::RejectedNot101 => {
-                    let _ = upstream.finish_write(&io_abort);
+                    upstream.finish_write(&io_abort).ok();
                     drain_remote_to_client(&ctx, client_id, &upstream, &read_abort, &mut client_write);
                     client_read.shutdown(Shutdown::Both).ok();
                     upstream.close_or_reset();

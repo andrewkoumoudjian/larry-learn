@@ -12,6 +12,11 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
+/// Where a bound session id is kept in the subject directory. A stdio child is started with the
+/// descriptor's environment, which is made before `session/new` names the session, so it reads
+/// the id the app bound here ([`Registry::set_session`]) at its first tool call.
+pub const SESSION_FILE: &str = ".larry-session";
+
 /// What one agent session is learning: the §3 subject directory, the objective it works in, and the
 /// ACP session id evidence entries record.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -103,20 +108,55 @@ impl Registry {
 
     /// The scope a request names, from its bearer token or its `X-Larry-Session` header.
     pub fn resolve(&self, bearer: Option<&str>, header: Option<&str>) -> Option<SessionKey> {
-        let sessions = self.inner.lock().ok()?;
+        let mut sessions = self.inner.lock().ok()?;
         let token = bearer
             .filter(|token| !token.is_empty())
             .or(header)
             .and_then(|candidate| sessions.by_token.contains_key(candidate).then_some(candidate))?;
-        let scope = sessions.by_token.get(token)?.clone();
+        let scope = sessions.by_token.get_mut(token)?;
+        adopt_bound(scope);
+        let scope = scope.clone();
         Some(SessionKey { token: token.to_owned(), scope })
+    }
+
+    /// Points `token`'s scope at the session that is running there now: the app learns a session's
+    /// id only after `session/new`, and `evidence[].session` must carry it
+    /// (`docs/larry/PLAN.md` §3.1). `false` when the token is not one this server handed out.
+    pub fn set_session(&self, token: &str, session_id: &str) -> bool {
+        let Ok(mut sessions) = self.inner.lock() else {
+            return false;
+        };
+        let Some(scope) = sessions.by_token.get_mut(token) else {
+            return false;
+        };
+        scope.session_id = session_id.to_owned();
+        // A stdio child has its own registry, made from the descriptor's environment: the file is
+        // how it learns the id too.
+        std::fs::write(scope.subject_dir.join(SESSION_FILE), session_id).ok();
+        true
     }
 
     /// The scope for a token, without the HTTP header plumbing.
     pub fn scope_for(&self, token: &str) -> Option<SessionKey> {
-        let sessions = self.inner.lock().ok()?;
-        let scope = sessions.by_token.get(token)?.clone();
+        let mut sessions = self.inner.lock().ok()?;
+        let scope = sessions.by_token.get_mut(token)?;
+        adopt_bound(scope);
+        let scope = scope.clone();
         Some(SessionKey { token: token.to_owned(), scope })
+    }
+}
+
+/// Fills an empty `scope.session_id` from the id bound in its subject directory, so a server that
+/// started before `session/new` named the session still records it.
+fn adopt_bound(scope: &mut SessionScope) {
+    if !scope.session_id.is_empty() {
+        return;
+    }
+    if let Ok(bound) = std::fs::read_to_string(scope.subject_dir.join(SESSION_FILE)) {
+        let bound = bound.trim();
+        if !bound.is_empty() {
+            scope.session_id = bound.to_owned();
+        }
     }
 }
 

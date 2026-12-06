@@ -62,6 +62,8 @@ impl Preview {
 }
 
 /// Explicit state machine matching `ThemePickerState` (`theme-picker-machine.ts:16-24`).
+// Its `Open` payload is the window's one picker state: a text buffer, not a value held in bulk.
+#[allow(clippy::large_enum_variant)]
 #[derive(Default)]
 pub enum State {
     #[default]

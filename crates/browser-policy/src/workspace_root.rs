@@ -162,6 +162,9 @@ pub fn path_within_root_lex(target: &str, root: &str) -> bool {
         && eq_path_lex(&target_lex[..root_lex.len()], &root_lex)
 }
 
+/// One cached home: the raw input it was resolved from, and what it resolved to.
+type HomeEntry = (String, Option<String>);
+
 /// Resolves and caches the local machine's `$HOME` directory once per process (per distinct raw
 /// input string), avoiding repeated `home` filesystem walks when checking workspace roots while
 /// never touching UNC, mapped/`subst`-to-UNC, or autofs paths.
@@ -172,8 +175,7 @@ pub fn resolve_local_home(raw_home: &str) -> Option<String> {
     }
     #[cfg(not(target_arch = "wasm32"))]
     {
-        static HOME_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<(String, Option<String>)>>> =
-            std::sync::OnceLock::new();
+        static HOME_CACHE: std::sync::OnceLock<std::sync::Mutex<Option<HomeEntry>>> = std::sync::OnceLock::new();
         let lock = HOME_CACHE.get_or_init(|| std::sync::Mutex::new(None));
         if let Ok(guard) = lock.lock()
             && let Some((cached_raw, cached_val)) = guard.as_ref()

@@ -85,7 +85,7 @@ fn random_review_token() -> Option<String> {
     let mut out = String::with_capacity(32);
     for b in bytes {
         use std::fmt::Write as _;
-        let _ = write!(out, "{b:02x}");
+        write!(out, "{b:02x}").ok();
     }
     Some(out)
 }
@@ -134,6 +134,9 @@ impl App {
         self.route_web_or_app_link_inner(sid, href, source, None, false, agent, tx);
     }
 
+    // One link arrives with the caller's whole context: its `sid`, source, shift override,
+    // artifact and agent flags, and the tx to route it through.
+    #[allow(clippy::too_many_arguments)]
     fn route_web_or_app_link_inner(
         &mut self,
         sid: Option<&str>,

@@ -88,9 +88,12 @@ impl AppIcons {
 /// `gui-plugins/src/browser/jobs.ts:313`) and, when that is older than `FRESH`, starts
 /// another; its end says so (`Landed`), wakes the app and moves `Dep::Browser`'s version, so the
 /// page and the pane's sign-in offer draw again with it.
+/// The browsers read for Settings > Browser, and when.
+type Listed = (rune::time::Instant, Vec<browser_pane::cookies::BrowserSource>);
+
 #[derive(Default)]
 pub struct ImportSources {
-    listed: Arc<Mutex<Option<(rune::time::Instant, Vec<browser_pane::cookies::BrowserSource>)>>>,
+    listed: Arc<Mutex<Option<Listed>>>,
     listing: Arc<AtomicBool>,
     generation: Arc<AtomicUsize>,
     landed: Landed,

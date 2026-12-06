@@ -204,6 +204,7 @@ pub fn card(p: &Pal, picked: bool, ring: bool, keyboard: bool) -> El {
 
 /// One answer's row (`question-option`): its card, mark, label (and description) and number key.
 /// The caller adds the `role`, `label`, `checked` and press handler the row needs.
+#[allow(clippy::too_many_arguments)]
 pub fn option_row(p: &Pal, label: &str, desc: &str, picked: bool, ring: bool, keyboard: bool, multi: bool, number: Option<usize>) -> El {
     card(p, picked, ring, keyboard)
         // The card draws its own keyboard ring (`ring`), which follows Rune's focus.

@@ -299,7 +299,7 @@ impl HeapSnapshot {
             .iter()
             .map(|(k, &(c, b))| (k.as_str(), c, b))
             .collect();
-        list.sort_by(|a, b| b.2.cmp(&a.2));
+        list.sort_by_key(|a| std::cmp::Reverse(a.2));
         list.truncate(limit.clamp(1, 500));
         json!({
             "nodes": self.nodes.len() / self.width,
@@ -323,7 +323,7 @@ impl HeapSnapshot {
         }
         let limit = limit.clamp(1, 500);
         let truncated = found.len() > limit;
-        found.sort_by(|a, b| b.0.cmp(&a.0));
+        found.sort_by_key(|a| std::cmp::Reverse(a.0));
         found.truncate(limit);
         json!({
             "nodes": found.into_iter().map(|(_, off)| self.node_json(off)).collect::<Vec<_>>(),
@@ -398,7 +398,7 @@ impl HeapSnapshot {
             .filter(|(_, (cd, bd))| *cd != 0 || *bd != 0)
             .map(|(n, (cd, bd))| (n, cd, bd))
             .collect();
-        deltas.sort_by(|a, b| b.2.cmp(&a.2));
+        deltas.sort_by_key(|a| std::cmp::Reverse(a.2));
         deltas.truncate(limit.clamp(1, 500));
         json!({
             "classes": deltas.into_iter().map(|(name, count_delta, bytes_delta)| {

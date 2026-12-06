@@ -440,21 +440,21 @@ pub fn poll(app: &mut App, tx: &mut Tx) -> bool {
             let engine_auth = host.engine_frame_authority();
             if !engine_auth {
                 for (tab_id, ext_sid) in oopif_detaches {
-                    let _ = host.send_typed_cdp(tab_id, "Target.detachFromTarget", serde_json::json!({ "sessionId": ext_sid }), None);
+                    host.send_typed_cdp(tab_id, "Target.detachFromTarget", serde_json::json!({ "sessionId": ext_sid }), None).ok();
                 }
             }
             let mut oopif_frame_reqs: Vec<(u64, u64, String)> = Vec::new();
             let auto_attach = serde_json::json!({ "autoAttach": true, "waitForDebuggerOnStart": false, "flatten": true });
             for (tab_id, child_sid) in oopif_enables {
                 if !engine_auth {
-                    let _ = host.send_typed_cdp(tab_id, "Page.enable", serde_json::json!({}), Some(child_sid.clone()));
-                    let _ = host.send_typed_cdp(tab_id, "Target.setAutoAttach", auto_attach.clone(), Some(child_sid.clone()));
+                    host.send_typed_cdp(tab_id, "Page.enable", serde_json::json!({}), Some(child_sid.clone())).ok();
+                    host.send_typed_cdp(tab_id, "Target.setAutoAttach", auto_attach.clone(), Some(child_sid.clone())).ok();
                 }
-                let _ = host.send_typed_cdp(tab_id, "Runtime.enable", serde_json::json!({}), Some(child_sid.clone()));
+                host.send_typed_cdp(tab_id, "Runtime.enable", serde_json::json!({}), Some(child_sid.clone())).ok();
                 // An OOPIF's console and requests, as official enables them per session (`diagnostics.ts:231-238`).
-                let _ = host.send_typed_cdp(tab_id, "Log.enable", serde_json::json!({}), Some(child_sid.clone()));
+                host.send_typed_cdp(tab_id, "Log.enable", serde_json::json!({}), Some(child_sid.clone())).ok();
                 let net = serde_json::json!({ "maxTotalBufferSize": 5_242_880, "maxResourceBufferSize": 1_048_576, "maxPostDataSize": 20_000 });
-                let _ = host.send_typed_cdp(tab_id, "Network.enable", net, Some(child_sid.clone()));
+                host.send_typed_cdp(tab_id, "Network.enable", net, Some(child_sid.clone())).ok();
                 if let Ok(req_id) = host.send_typed_cdp(tab_id, "Page.getFrameTree", serde_json::json!({}), Some(child_sid.clone())) {
                     oopif_frame_reqs.push((tab_id, req_id, child_sid));
                 }

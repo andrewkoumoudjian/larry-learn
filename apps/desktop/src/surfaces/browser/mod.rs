@@ -147,6 +147,11 @@ mod native {
         pub is_dialog: bool,
     }
 
+    /// The sending end of the async preview proxy's error channel.
+    type PreviewErrorTx = std::sync::mpsc::Sender<(u64, u64, String)>;
+    /// Its receiving end.
+    type PreviewErrorRx = std::sync::mpsc::Receiver<(u64, u64, String)>;
+
     #[derive(Default)]
     pub struct BrowserPane {
         pub host: BrowserHost,
@@ -161,10 +166,7 @@ mod native {
         /// Last observed plugin store version for `plugin.browser/rune.sitePermissions`.
         pub site_permissions_version: u64,
         /// Async preview proxy errors `(tab_id, binding_generation, code)` (e.g. artifact 404).
-        pub preview_errors: Option<(
-            std::sync::mpsc::Sender<(u64, u64, String)>,
-            std::sync::mpsc::Receiver<(u64, u64, String)>,
-        )>,
+        pub preview_errors: Option<(PreviewErrorTx, PreviewErrorRx)>,
         /// Per-tab server & grant-liveness bindings for `PreviewFetch` (strictly bound by `tab_id`
         /// to the owning session's live server — never consulting the window's active server).
         pub(crate) preview_bindings: HashMap<u64, super::preview::PreviewTabBinding>,

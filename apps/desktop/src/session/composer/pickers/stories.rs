@@ -28,6 +28,9 @@ pub const VARIANTS: &[(&str, usize)] = &[
     ("Recent and Favorites", 2),
     ("A typo in the search", 3),
     ("An empty search", 4),
+    // An ACP agent that names no mode of its own: `/api/agent` answers `[]` and Larry's seven
+    // pedagogical modes are the picker's rows (`docs/larry/BACKEND_SEAM.md` §3.3, §7).
+    ("Larry modes", 5),
 ];
 
 /// The model list open on `query`, as if typed.
@@ -59,6 +62,12 @@ fn open(s: &mut App, _: &mut Play<App>) {
         search(s, "gemiin");
     } else if s.fixture_run.variant == 4 {
         search(s, "zzzz");
+    } else if s.fixture_run.variant == 5 {
+        // An ACP agent names no mode of its own, so `/api/agent` answers `[]` and the rows are
+        // Larry's seven. The fixture's session still says `build`, and the chip reads `Learn`
+        // (`servers::mode_agent`).
+        s.composer_ext.pickers.load_agents(&serde_json::Value::Array(Vec::new()));
+        s.open_picker(Kind::Agent);
     } else {
         s.open_picker(Kind::Model);
     }

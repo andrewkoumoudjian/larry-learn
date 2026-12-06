@@ -3,7 +3,9 @@
 
 use std::path::Path;
 
-use super::installer::{Distrust, ENGINE_BUNDLE_NAME, Fault};
+use super::installer::{Distrust, Fault};
+#[cfg(any(windows, target_os = "macos"))]
+use super::installer::ENGINE_BUNDLE_NAME;
 use super::source::Trust;
 
 pub(crate) fn verify_bundle(trust: &Trust, bundle: &Path) -> Result<(), Fault> {

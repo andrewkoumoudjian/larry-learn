@@ -253,6 +253,12 @@ impl LarryMcp {
         }
     }
 
+    /// Points `token`'s session at `session_id`, once the app knows which session the agent opened
+    /// (`session/new` names it; the descriptor is made before that, so it carries none).
+    pub fn bind_session(&self, token: &str, session_id: &str) -> bool {
+        self.server.sessions.set_session(token, session_id)
+    }
+
     /// The ACP `McpServer` for the default session: what `session/new` puts in `mcpServers`.
     pub fn acp_server_descriptor(&self) -> Value {
         self.default.acp_server_descriptor()

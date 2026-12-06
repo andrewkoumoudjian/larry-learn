@@ -13,6 +13,10 @@ pub use opencode_plugin_runtime::js::Resource;
 
 use crate::plugin_host::cx::Dep;
 
+/// One `Server.OnEvent` signal: the VM that made it, its prefix, its server filter and the
+/// signal itself.
+pub type ServerEvent = (u64, String, Option<String>, JsVal);
+
 pub struct Half {
     pub id: Rc<str>,
     pub kind: Kind,
@@ -32,7 +36,7 @@ pub struct Half {
     /// Bitmask of hot watched signal categories present in `signals` (avoids per-frame lookups).
     pub signal_mask: Cell<u8>,
     /// `Server.OnEvent(prefix, options?)` signals, by VM: `(vm_id, prefix, server_filter, signal)`.
-    pub events: RefCell<Vec<(u64, String, Option<String>, JsVal)>>,
+    pub events: RefCell<Vec<ServerEvent>>,
     /// Fires a script signal, by VM: `(signal, ...args) => signal.Fire(...args)`.
     pub fire: RefCell<HashMap<u64, JsFn>>,
     /// Optional `ctx.BindHotState` save hook for the active VM.

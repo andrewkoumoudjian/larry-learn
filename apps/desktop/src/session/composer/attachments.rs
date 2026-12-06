@@ -212,7 +212,7 @@ impl Feature<App> for ComposerInputFeature {
                 .when(|s| s.has_composer() && !s.kernel.slots.get(&crate::add_menu::ADD_MENU).shell()),
         );
         builder.add_command(
-            CommandEntry::<App>::from_key("prompt.stop", opencode_i18n::key!("command.prompt.stop"), crate::commands::order::PROMPT_STOP, |s, tx| crate::stop::press(s, tx))
+            CommandEntry::<App>::from_key("prompt.stop", opencode_i18n::key!("command.prompt.stop"), crate::commands::order::PROMPT_STOP, crate::stop::press)
                 .bind_id(Bind::Stop.id())
                 .when(|s| matches!(&*s.route, crate::Route::Session { id, .. } if s.busy(id))),
         );
@@ -342,6 +342,8 @@ impl Feature<App> for ComposerInputFeature {
                 crate::tick::stage::DERIVE_COMPOSER,
                 "composer_input.uploads",
                 |s, _, tx| {
+                    // Only the Windows path below reassigns `changed`.
+                    #[cfg_attr(not(target_os = "windows"), allow(unused_mut))]
                     let mut changed = s.poll_uploads(tx);
                     #[cfg(target_os = "windows")]
                     {

@@ -54,10 +54,10 @@ fn start(s: &mut App, tx: &mut Play<App>) {
     s.close_switcher(false);
     tx.instant();
     match *s.fixture_run.variant {
-        0 => tx.after(0.6, |s, tx| archive_open(s, tx)),
+        0 => tx.after(0.6, archive_open),
         1 | 2 | 4 | 5 => {
             for at in [0.6, 1.1, 1.6] {
-                tx.after(at, |s, tx| archive_open(s, tx));
+                tx.after(at, archive_open);
             }
             match *s.fixture_run.variant {
                 2 => {

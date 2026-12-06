@@ -56,6 +56,14 @@ opencode-feature-files = { path = "../../features/files" }
 opencode-feature-find = { path = "../../features/find" }
 opencode-feature-history = { path = "../../features/history" }
 opencode-feature-inbox = { path = "../../features/inbox" }
+# Larry's surfaces: the library home and a subject's dashboard, the lesson panel, the question dock
+# (docs/larry/PRUNE.md §4). Each is imported under its own short name (`larry_ask`,
+# `larry_library`), so the key renames the package; the core crate is `larry-core` (`larry_core`)
+# because the feature crate would otherwise take `larry_library`.
+larry-core = { path = "../../crates/larry-library", package = "larry-library" }
+larry-ask = { path = "../../features/larry-ask", package = "opencode-feature-larry-ask" }
+larry-lesson = { path = "../../features/larry-lesson", package = "opencode-feature-larry-lesson" }
+larry-library = { path = "../../features/larry-library", package = "opencode-feature-larry-library" }
 opencode-feature-mcp = { path = "../../features/mcp" }
 opencode-feature-mentions = { path = "../../features/mentions" }
 opencode-feature-narrow = { path = "../../features/narrow" }
@@ -113,6 +121,12 @@ browser-pane = { path = "../../crates/browser-pane" }
 # Random ids and passwords for plugins (System:RandomId, the askpass token).
 getrandom = "0.3"
 hex-client = { path = "../../crates/hex-client" }
+# Larry's backend seam: the ACP agent behind `opencode_kit::client::Server` (docs/larry/BACKEND_SEAM.md §3).
+larry-backend = { path = "../../crates/larry-backend" }
+# The `larry` MCP server the agents' `session/new` is given, and the `--larry-mcp-stdio` child.
+larry-mcp = { path = "../../crates/larry-mcp" }
+# The doctrine, the mode preambles and the session preamble (docs/larry/SOCRATIC.md).
+larry-pedagogy = { path = "../../crates/larry-pedagogy" }
 mimalloc = { version = "0.1", default-features = false }
 opencode-feature-dictation = { path = "../../features/dictation" }
 opencode-feature-notifications = { path = "../../features/notifications" }

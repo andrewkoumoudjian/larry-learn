@@ -16,11 +16,15 @@ const PRUNE_ROOM: usize = 500;
 /// Cap stored pages per host so a single page cannot flood `pushState` URLs and evict real history.
 const MAX_PER_HOST: usize = 500;
 
+/// The wall clock, in ns since the Unix epoch: browser history's single clock boundary
+/// (`clippy.toml` keeps `SystemTime::now` to one place per crate).
+#[allow(clippy::disallowed_methods)]
+pub(super) fn now_ns() -> u128 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0)
+}
+
 fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
+    (now_ns() / 1_000_000) as i64
 }
 
 /// Persistent SQLite history store holding up to [`MAX_PAGES`] web pages with lazy in-memory
@@ -38,7 +42,7 @@ impl HistoryStore {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            let _ = fs::set_permissions(directory, fs::Permissions::from_mode(0o700));
+            fs::set_permissions(directory, fs::Permissions::from_mode(0o700)).ok();
         }
         let path = directory.join(FILE_NAME);
         let conn = Connection::open(&path).map_err(|e| format!("open history db: {e}"))?;
@@ -334,7 +338,7 @@ impl HistoryStore {
                 }
             }
         }
-        let _ = tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('adopted', '1')", []);
+        tx.execute("INSERT OR REPLACE INTO meta (key, value) VALUES ('adopted', '1')", []).ok();
         if tx.commit().is_ok()
             && let Some(idx) = self.index.as_mut()
         {
@@ -366,7 +370,7 @@ impl HistoryStore {
     /// Deletes every history row and reclaims freed pages (`PRAGMA secure_delete = ON` + `VACUUM`).
     pub fn clear(&mut self) -> Result<(), String> {
         self.conn.execute("DELETE FROM pages", []).map_err(|e| format!("clear history: {e}"))?;
-        let _ = self.conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);");
+        self.conn.execute_batch("VACUUM; PRAGMA wal_checkpoint(TRUNCATE);").ok();
         if let Some(idx) = self.index.as_mut() {
             idx.clear();
         }
@@ -385,7 +389,7 @@ impl HistoryStore {
             }
             self.index = Some(idx);
         }
-        self.index.as_mut().expect("index initialized")
+        self.index.as_mut().unwrap_or_else(|| panic!("index initialized"))
     }
 
     fn prune(&mut self, room: usize) {
@@ -398,7 +402,7 @@ impl HistoryStore {
         if let Ok(tx) = self.conn.transaction() {
             if let Ok(mut stmt) = tx.prepare("DELETE FROM pages WHERE id = ?1") {
                 for id in &drop_ids {
-                    let _ = stmt.execute([id]);
+                    stmt.execute([id]).ok();
                 }
             }
             if tx.commit().is_ok()

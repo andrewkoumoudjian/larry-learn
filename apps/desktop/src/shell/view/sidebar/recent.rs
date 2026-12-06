@@ -81,7 +81,7 @@ fn partition(s: &App) -> (Vec<&SessionInfo>, Vec<&SessionInfo>, bool) {
             visible.truncate(limit);
             *slot = Some(PartitionCached { server: here.as_str().to_owned(), key: stamp, pinned, visible, more });
         }
-        let c = slot.as_ref().expect("populated above");
+        let c = slot.as_ref().unwrap_or_else(|| panic!("populated above"));
         (c.pinned.iter().map(|&i| &sessions[i]).collect(), c.visible.iter().map(|&i| &sessions[i]).collect(), c.more)
     })
 }
@@ -218,7 +218,7 @@ fn consolidated_groups(s: &App) -> (Vec<ViewGroup<&SessionInfo>>, bool) {
             let (limit, more) = sort_and_window(s, sessions, &mut all, stamp.4);
             *slot = Some(ConsolidatedCached { server: here.as_str().to_owned(), key: stamp, pins, all, limit, more });
         }
-        let c = slot.as_ref().expect("populated above");
+        let c = slot.as_ref().unwrap_or_else(|| panic!("populated above"));
         let end = c.limit.min(c.all.len());
         let mut visible: Vec<&SessionInfo> = c.all[..end].iter().map(|&i| &sessions[i]).collect();
         // Status grouping includes older sessions that need attention or are running (the old Inbox).

@@ -16,7 +16,7 @@ use rune_kit::{ScrollBar, ScrollBarStyle};
 use crate::palette::{Pal, kit};
 
 /// The bar a scroll container has, as its Desktop counterpart does.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Bar {
     /// `scrollbar.css`, every plain `overflow: auto` box's: while the content overflows the bar
     /// takes an 8 point gutter from the box's width ([`GUTTER`]), and a 4 point `border-muted` pill
@@ -33,7 +33,7 @@ pub enum Bar {
     /// A `ScrollView` thumb in a track the page places (`thumbContainer`, `thumbHoverTarget`):
     /// [`ScrollBarStyle::scroll_view`] with its [`ScrollBarStyle::track_offset`] and
     /// [`ScrollBarStyle::hover_target`].
-    Styled(ScrollBarStyle),
+    Styled(Box<ScrollBarStyle>),
     /// `@pierre/trees`' own bar (its `style.js`: a file tree scrolls itself in its shadow root,
     /// where `scrollbar.css` doesn't reach): a [`TREE_GUTTER`] kept whether or not the rows
     /// overflow (`scrollbar-gutter: stable`), a 4 point pill inside a 1 point clear border with no
@@ -203,7 +203,7 @@ impl Scroller {
             }
             Bar::ScrollView => attach(viewport.child(content), ScrollBarStyle::scroll_view(kit(p))),
             Bar::MenuScroll => attach(viewport.child(content), ScrollBarStyle::menu_scroll(p.border_muted, p.q.border_strong)),
-            Bar::Styled(style) => attach(viewport.child(content), style),
+            Bar::Styled(style) => attach(viewport.child(content), *style),
             Bar::Tree { fg, bg } => attach(viewport.child(col().w_full().pr(TREE_GUTTER).child(content)), tree_bar(fg, bg)),
             Bar::Hidden => viewport.child(content),
         }

@@ -114,6 +114,8 @@ pub struct ContextMenuSpec {
 pub type ContextMenuPick = Box<dyn FnOnce(&mut dyn TerminalSurfaceHost, Option<&str>, &mut Tx)>;
 
 /// Off-thread PTY REST API work scheduled through [`TerminalSurfaceHost::spawn_job`].
+// A job is built, sent once and dropped; `Create` carries the terminal's whole configuration.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug)]
 pub enum TerminalJob {
     /// Renames persistent PTY `pty_id` (`PUT /api/experimental/persistent-pty/:id`).

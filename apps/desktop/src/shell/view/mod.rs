@@ -226,8 +226,10 @@ fn observe_browser_window_size(s: &mut App, w: f32, h: f32) -> bool {
         return false;
     }
     const CAP: usize = 32;
+    /// One `(Tracked::id, host_ptr)` pane and the size it was last laid out at.
+    type LaidOut = ((u64, usize), (u32, u32));
     thread_local! {
-        static LAST: std::cell::RefCell<Vec<((u64, usize), (u32, u32))>> = const { std::cell::RefCell::new(Vec::new()) };
+        static LAST: std::cell::RefCell<Vec<LaidOut>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let key = {
         let b = rune::Tracked::untracked(&s.workspace_panes.browser);
@@ -376,6 +378,11 @@ fn shell(s: &App, cx: &mut Cx<App>) -> El {
         .accepts_files(|path| !session_view::images::drag::is_own(path))
         .on_drop_hover(crate::dropzone::hover)
         .child(if s.settings_open() { settings_region(s, p, settings_sz) } else { match &*s.route {
+            // Larry: Home is the Library (`docs/larry/PRUNE.md` §4). A run with no library open
+            // keeps the opencode Home, so every surface that predates Larry still draws.
+            Route::Home if cfg!(feature = "larry") && crate::surfaces::larry::library::shows(s) => {
+                crate::surfaces::larry::library::view(s, p, [panel_sz.0, panel_sz.1])
+            }
             Route::Home => home_region(
                 s,
                 p,

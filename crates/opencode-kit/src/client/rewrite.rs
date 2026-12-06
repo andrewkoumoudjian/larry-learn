@@ -160,6 +160,9 @@ impl Server {
         self.rewrite_suffix(session, &current, &ordered, changed, None, abort, progress)
     }
 
+    // Threads the caller's own slices (`current`, `ordered`), its abort flag and progress sink
+    // straight through, so a params struct would only add a hop.
+    #[allow(clippy::too_many_arguments)]
     fn rewrite_suffix(
         &self,
         session: &str,

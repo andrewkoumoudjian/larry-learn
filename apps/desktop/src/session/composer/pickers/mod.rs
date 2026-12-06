@@ -38,7 +38,9 @@ impl PickerHost for App {
     }
     fn picker_running(&self) -> Option<Selection> {
         let Route::Session { id, .. } = &*self.route else { return None };
-        self.session(id).map(|i| Selection { model: i.model.clone(), agent: i.agent.clone(), effort: Effort::Chosen })
+        // The agent a session runs with is one of Larry's modes, whatever a fixture or an older
+        // store named (`servers::mode_agent`): the chip and the next prompt both read this.
+        self.session(id).map(|i| Selection { model: i.model.clone(), agent: crate::servers::mode_agent(&i.agent), effort: Effort::Chosen })
     }
     fn picker_reverted(&self) -> bool {
         let Route::Session { id, .. } = &*self.route else { return false };

@@ -49,10 +49,8 @@ pub fn web_page(url: &str) -> Option<(String, String)> {
     }
     let rest = if let Some(r) = url.get(..7).filter(|s| s.eq_ignore_ascii_case("http://")).map(|_| &url[7..]) {
         r
-    } else if let Some(r) = url.get(..8).filter(|s| s.eq_ignore_ascii_case("https://")).map(|_| &url[8..]) {
-        r
     } else {
-        return None;
+        url.get(..8).filter(|s| s.eq_ignore_ascii_case("https://")).map(|_| &url[8..])?
     };
     if rest.chars().any(|c| c == ' ' || is_forbidden_control_or_bidi(c)) {
         return None;

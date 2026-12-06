@@ -135,6 +135,12 @@ pub trait PopupHost: Sized {
 
 pub(super) type Pick<S> = Box<dyn FnOnce(&mut S, Option<&str>, &mut Tx)>;
 pub(super) type SearchRows<S> = Rc<dyn Fn(&S, &str) -> Menu>;
+/// What an editing field draws before its text ([`Field::lead`]).
+pub(super) type FieldLead<S> = Rc<dyn Fn(&S, &Pal) -> El>;
+/// What an edit to an editing field's text does ([`Field::changed`], [`Field::radio`]).
+pub(super) type FieldEdit<S> = Rc<dyn Fn(&mut S, &str, &mut Tx)>;
+/// Called when a root-level item becomes highlighted ([`Shown::highlight`]).
+pub(super) type Highlight<S> = Rc<dyn Fn(&mut S, &str)>;
 
 /// A search field over a drawn menu's rows, which `rows` rebuilds from what's typed.
 pub(super) struct Search<S> {
@@ -153,9 +159,9 @@ impl<S> Clone for Search<S> {
 /// What an editing field draws before its text, what each edit does, and what choosing a radio
 /// row does (the menu stays open, as Kobalte's `Menu.RadioItem` leaves it).
 pub(super) struct Field<S> {
-    pub(super) lead: Rc<dyn Fn(&S, &Pal) -> El>,
-    pub(super) changed: Rc<dyn Fn(&mut S, &str, &mut Tx)>,
-    pub(super) radio: Rc<dyn Fn(&mut S, &str, &mut Tx)>,
+    pub(super) lead: FieldLead<S>,
+    pub(super) changed: FieldEdit<S>,
+    pub(super) radio: FieldEdit<S>,
 }
 
 impl<S> Clone for Field<S> {
@@ -178,7 +184,7 @@ pub(super) struct Shown<S> {
     /// Live search builder when opened with [`open_searchable`].
     pub(super) search: Option<Search<S>>,
     /// Optional callback run when a root-level item becomes highlighted by pointer or keys.
-    pub(super) highlight: Option<Rc<dyn Fn(&mut S, &str)>>,
+    pub(super) highlight: Option<Highlight<S>>,
     pub(super) pick: Pick<S>,
 }
 

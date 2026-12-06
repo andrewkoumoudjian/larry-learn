@@ -262,7 +262,7 @@ fn held(image: &Image) -> Runs {
         if pagemap.read_exact_at(&mut entries, at).is_err() {
             continue;
         }
-        for (i, entry) in entries.chunks_exact(8).enumerate() {
+        for (i, entry) in entries.as_chunks::<8>().0.iter().enumerate() {
             if entry[7] & 0x80 == 0 {
                 continue;
             }

@@ -10,7 +10,7 @@ use crate::App;
 use crate::stories::{Trigger, replay};
 
 const ID: &str = "per_story_permission";
-const VARIANTS: &[(&str, usize)] = &[("Bash", 0), ("Long list", 1), ("No description", 2), ("Long command", 3), ("Queued", 4)];
+const VARIANTS: &[(&str, usize)] = &[("Bash", 0), ("Long list", 1), ("No description", 2), ("Long command", 3), ("Queued", 4), ("Two offered", 5)];
 const KEYS: &[Trigger] = &[
     replay(open),
     Trigger { key: 'a', label: "Allow once", run: |s, tx| {
@@ -63,7 +63,12 @@ fn ask_soon(s: &mut App) {
         return;
     }
     let (action, resources) = asked(*s.fixture_run.variant);
-    let ask = json!({ "id": ID, "sessionID": sid, "action": action, "resources": resources, "save": resources });
+    let mut ask = json!({ "id": ID, "sessionID": sid, "action": action, "resources": resources, "save": resources });
+    // An ACP agent names the answers it offers (`docs/larry/BACKEND_SEAM.md` §3.4): this one
+    // offers two, so the dock draws two buttons rather than its three.
+    if *s.fixture_run.variant == 5 {
+        ask["options"] = json!(["allow_once", "reject_once"]);
+    }
     *s.fixture_run.playback = [(*s.clock + 0.4, "permission.asked".into(), ask)].into();
     s.wake_at_playback();
 }

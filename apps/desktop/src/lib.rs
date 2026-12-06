@@ -111,6 +111,14 @@ use rune::AppSpec;
 pub use app::{App, Source, TabStatus};
 pub(crate) use app::{FIXTURE, arg, attended, auto_focus_composer, flag, harness_writes, headless, realtime};
 
+/// `--larry-mcp-stdio`: this process is the stdio `larry` MCP server an ACP agent was given
+/// (`servers::acp`), and nothing else. True when that is what this launch asked for, in which case
+/// it has already exited; `main` asks before anything of the app's starts.
+#[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+pub fn serve_mcp_stdio_if_asked() -> bool {
+    servers::acp::serve_mcp_stdio_if_asked()
+}
+
 #[cfg(feature = "frame-profile")]
 #[path = "shell/diag/tab_profile.rs"]
 mod tab_profile;
@@ -401,8 +409,11 @@ pub fn run_native() {
     // Start/discover the local OpenCode background service (`servers::sidecar`, official
     // `BackgroundService`) and ask for the first reads now (`launch::head_start`).
     if !headless() && !drive {
-        servers::sidecar::start();
-        launch::head_start();
+        // Larry's own server is its ACP agent: there is no OpenCode service to start or find.
+        if !cfg!(feature = "larry") {
+            servers::sidecar::start();
+            launch::head_start();
+        }
     }
     launch::last_exit::init_hooks();
     notifications::take_activation(rune::extra_args());

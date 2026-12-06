@@ -397,6 +397,10 @@ impl App {
 
     /// Hands `w` to the server's writer: whether it went, or why this window has none to hand it to.
     fn offer(&mut self, w: Write) -> Result<bool, Unsent> {
+        // Larry's mode rides a session's first prompt as its preamble (docs/larry/PLAN.md §1), and
+        // the session it names is the one its `learn_*` tools record evidence against.
+        let w = crate::servers::framed(w);
+        crate::servers::note_session(self, &w);
         if self.fixture_run.stage.is_some() {
             // A story's answers go nowhere; it acts as if they were sent.
             *self.diag.status = "Storybook: not sent".into();

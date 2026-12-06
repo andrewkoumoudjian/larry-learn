@@ -297,7 +297,7 @@ fn dispatch(m: &Manager, event: Event) {
 }
 
 fn spawn_connect(attempt: Attempt, mode: ConnectMode) {
-    let _ = std::thread::Builder::new().name("opencode-sidecar".into()).spawn(move || {
+    std::thread::Builder::new().name("opencode-sidecar".into()).spawn(move || {
         let Some(m) = MANAGER.get() else { return };
         if mode == ConnectMode::Initial
             && let Some(data) = probe_initial()
@@ -312,11 +312,11 @@ fn spawn_connect(attempt: Attempt, mode: ConnectMode) {
                 dispatch(m, Event::ConnectFailed { attempt, error });
             }
         }
-    });
+    }).ok();
 }
 
 fn spawn_verify(attempt: Attempt) {
-    let _ = std::thread::Builder::new().name("opencode-sidecar-verify".into()).spawn(move || {
+    std::thread::Builder::new().name("opencode-sidecar-verify".into()).spawn(move || {
         let Some(m) = MANAGER.get() else { return };
         match ensure_service(ConnectMode::Initial, &m.disposed) {
             Ok(data) => dispatch(m, Event::VerifySucceeded { attempt, data }),
@@ -325,7 +325,7 @@ fn spawn_verify(attempt: Attempt) {
                 dispatch(m, Event::VerifyFailed { attempt, error });
             }
         }
-    });
+    }).ok();
 }
 
 /// Fast non-spawning initial probe (packages/desktop/src/main/service/sidecar-probe.ts,
@@ -442,9 +442,9 @@ fn ensure_service(mode: ConnectMode, disposed: &AtomicBool) -> Result<HttpBase, 
         && let Some(running_ver) = running_version
     {
         let keep = cli::kept_stages(&bundled_ver, Some(&running_ver));
-        let _ = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("opencode-cli-clean".into())
-            .spawn(move || cli::clean_stages(&staged, &keep));
+            .spawn(move || cli::clean_stages(&staged, &keep)).ok();
     }
 
     Ok(HttpBase { url: origin, password: Some(password) })

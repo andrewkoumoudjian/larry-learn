@@ -45,7 +45,7 @@ fn checksum(big: bool, bytes: &[u8], mut sum: (u32, u32)) -> (u32, u32) {
         let b = [b[0], b[1], b[2], b[3]];
         if big { u32::from_be_bytes(b) } else { u32::from_le_bytes(b) }
     };
-    for pair in bytes.chunks_exact(8) {
+    for pair in bytes.as_chunks::<8>().0 {
         sum.0 = sum.0.wrapping_add(word(&pair[..4])).wrapping_add(sum.1);
         sum.1 = sum.1.wrapping_add(word(&pair[4..])).wrapping_add(sum.0);
     }

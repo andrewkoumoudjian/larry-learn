@@ -135,11 +135,11 @@ impl PointResolver {
         };
         app.workspace_panes.browser.host.cancel_cdp(req);
         if let Some((oid, sid)) = obj {
-            let _ = app
+            app
                 .workspace_panes
                 .browser
                 .host
-                .send_typed_cdp(self.host_id, "Runtime.releaseObject", json!({ "objectId": oid }), sid);
+                .send_typed_cdp(self.host_id, "Runtime.releaseObject", json!({ "objectId": oid }), sid).ok();
         }
     }
 
@@ -201,12 +201,12 @@ impl PointResolver {
                         None
                     }
                     Err(e) => {
-                        let _ = app.workspace_panes.browser.host.send_typed_cdp(
+                        app.workspace_panes.browser.host.send_typed_cdp(
                             self.host_id,
                             "Runtime.releaseObject",
                             json!({ "objectId": oid }),
                             self.target.1.clone(),
-                        );
+                        ).ok();
                         Some(Err(Outcome::fail(failure_code::OPERATION_FAILED, e)))
                     }
                 }
@@ -216,12 +216,12 @@ impl PointResolver {
                     self.stage = Stage::MeasureElem { cdp_req, object_id };
                     return None;
                 };
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(
+                app.workspace_panes.browser.host.send_typed_cdp(
                     self.host_id,
                     "Runtime.releaseObject",
                     json!({ "objectId": object_id }),
                     self.target.1.clone(),
-                );
+                ).ok();
                 let val = match check_call_val(resp) {
                     Ok(v) => v,
                     Err(o) => return Some(Err(o)),
@@ -307,12 +307,12 @@ impl PointResolver {
                         None
                     }
                     Err(e) => {
-                        let _ = app.workspace_panes.browser.host.send_typed_cdp(
+                        app.workspace_panes.browser.host.send_typed_cdp(
                             self.host_id,
                             "Runtime.releaseObject",
                             json!({ "objectId": oid }),
                             parent_session,
-                        );
+                        ).ok();
                         Some(Err(Outcome::fail(failure_code::OPERATION_FAILED, e)))
                     }
                 }
@@ -322,12 +322,12 @@ impl PointResolver {
                     self.stage = Stage::MeasureOwner { cdp_req, object_id, parent_session };
                     return None;
                 };
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(
+                app.workspace_panes.browser.host.send_typed_cdp(
                     self.host_id,
                     "Runtime.releaseObject",
                     json!({ "objectId": object_id }),
                     parent_session,
-                );
+                ).ok();
                 let val = match check_call_val(resp) {
                     Ok(v) => v,
                     Err(o) => return Some(Err(o)),

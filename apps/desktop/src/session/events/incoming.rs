@@ -443,9 +443,11 @@ fn reply(s: &mut App, m: Incoming, tx: &mut Tx) -> bool {
             return false;
         }
         Incoming::Created(info) if s.queue.starts.has(&info.id) => {
+            crate::servers::note_created(&info.directory, &info.id);
             s.started(info, tx);
         }
         Incoming::Created(info) => {
+            crate::servers::note_created(&info.directory, &info.id);
             if s.handle_cancelled_created(info.clone()) {
                 return true;
             }

@@ -5,6 +5,10 @@
 //! keys them, one list every window shares: a server is added to the app, not switched to by a
 //! window. Add server and Edit server are [`dialog`], over [`machine`].
 
+// Larry's agents beside the servers by address: one ACP connection per subject
+// (`docs/larry/BACKEND_SEAM.md` §3.2).
+#[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+pub mod acp;
 pub mod dialog;
 mod half;
 pub mod health;
@@ -26,6 +30,66 @@ use serde_json::{Value, json};
 
 use crate::App;
 use crate::jobs::Apply;
+
+/// The app's own server, as a launch finds it: Larry's first subject when this build has the
+/// ACP backend and a library (`docs/larry/INTEGRATION.md` "Seam and backend"), else the local
+/// OpenCode service, through `service.json`.
+pub fn local(server: &opencode_kit::client::Server) -> opencode_kit::client::Server {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    if let Some(agent) = acp::own() {
+        return agent;
+    }
+    opencode_kit::local_service::discover_local_server(server)
+}
+
+/// Notes the session a write is for, so the `learn_*` tools record evidence against the real id
+/// (`servers::acp::note_session`): a new session's id is in the write, an open one's in its row.
+pub fn note_session(app: &crate::App, write: &opencode_kit::client::Write) {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    {
+        acp::note_session(app, write);
+    }
+    #[cfg(not(all(feature = "larry", not(target_arch = "wasm32"))))]
+    {
+        let _ = (app, write);
+    }
+}
+
+/// `agent` as this build's picker offers it: Larry's seven modes are its only agents
+/// (`servers::acp::mode_agent`), so a provider's `build`/`plan` — a saved pick, or a fixture's —
+/// never shows or goes out as one. A build without the ACP backend names its agents as they are.
+pub fn mode_agent(agent: &str) -> String {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    {
+        acp::mode_agent(agent)
+    }
+    #[cfg(not(all(feature = "larry", not(target_arch = "wasm32"))))]
+    {
+        agent.to_owned()
+    }
+}
+
+/// [`note_session`] for a session the server has just made: `session/new`'s reply is the first
+/// time its id is known, and the `learn_*` tools a session's first prompt calls may run before the
+/// next write names it.
+pub fn note_created(directory: &str, session: &str) {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    {
+        acp::bind_session(directory, session);
+    }
+    #[cfg(not(all(feature = "larry", not(target_arch = "wasm32"))))]
+    {
+        let _ = (directory, session);
+    }
+}
+
+/// `write` as Larry frames it: the first prompt of a session carries its mode's preamble
+/// (`servers::acp::framed`). A build without the ACP backend sends the write as it is.
+pub fn framed(write: opencode_kit::client::Write) -> opencode_kit::client::Write {
+    #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+    let write = acp::framed(write);
+    write
+}
 
 /// A server added by address.
 #[derive(Clone, Debug, PartialEq, Eq)]

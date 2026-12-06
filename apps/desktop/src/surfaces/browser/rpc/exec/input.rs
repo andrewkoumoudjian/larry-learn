@@ -138,21 +138,21 @@ impl InputState {
         }
         if self.intercepting_drags {
             self.intercepting_drags = false;
-            let _ = app.workspace_panes.browser.host.send_typed_cdp(
+            app.workspace_panes.browser.host.send_typed_cdp(
                 self.host_id,
                 "Input.setInterceptDrags",
                 json!({ "enabled": false }),
                 None,
-            );
+            ).ok();
         }
         // A cancelled or failed press never leaves the button down (official `chromium.ts:1852-1856`).
         if let Some((x, y, button)) = self.pressed.take() {
-            let _ = app.workspace_panes.browser.host.send_typed_cdp(
+            app.workspace_panes.browser.host.send_typed_cdp(
                 self.host_id,
                 "Input.dispatchMouseEvent",
                 json!({ "type": "mouseReleased", "x": x.round(), "y": y.round(), "button": button, "clickCount": 1 }),
                 None,
-            );
+            ).ok();
         }
         release_saved_obj(app, self);
     }
@@ -772,7 +772,7 @@ fn handle_step_response(app: &App, st: &mut InputState, step: InputStep, resp: R
 
 fn release_saved_obj(app: &mut App, st: &mut InputState) {
     if let Some(oid) = st.saved_obj.take() {
-        let _ = app.workspace_panes.browser.host.send_typed_cdp_in_frame(st.host_id, "Runtime.releaseObject", json!({ "objectId": oid }), st.obj_session.clone(), st.obj_frame.clone());
+        app.workspace_panes.browser.host.send_typed_cdp_in_frame(st.host_id, "Runtime.releaseObject", json!({ "objectId": oid }), st.obj_session.clone(), st.obj_frame.clone()).ok();
     }
 }
 

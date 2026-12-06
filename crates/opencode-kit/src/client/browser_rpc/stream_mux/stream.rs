@@ -42,7 +42,7 @@ impl StreamInner {
         g.streams.remove(&self.id);
         drop(g);
         self.mux.cv.notify_all();
-        let _ = self.mux.poller.notify();
+        self.mux.poller.notify().ok();
     }
 }
 
@@ -115,7 +115,7 @@ impl MuxStream {
                     g.maybe_finish_stream(id);
                     drop(g);
                     if send_window_update.is_some() {
-                        let _ = self.inner.mux.poller.notify();
+                        self.inner.mux.poller.notify().ok();
                     }
                     return Ok(ReadOutcome::Data(copied));
                 }
@@ -209,7 +209,7 @@ impl MuxStream {
                     Some((ResetCode::LimitExceeded, err.clone())),
                 );
                 drop(g);
-                let _ = self.inner.mux.poller.notify();
+                self.inner.mux.poller.notify().ok();
                 return Err(err);
             }
             if let Some(s) = g.streams.get_mut(&id) {
@@ -222,7 +222,7 @@ impl MuxStream {
                 .get(&id)
                 .is_some_and(|s| s.outbound_bytes >= g.cfg.stream_outbound_high_water_bytes);
             drop(g);
-            let _ = self.inner.mux.poller.notify();
+            self.inner.mux.poller.notify().ok();
             if need_wait {
                 let mut g = self.inner.mux.state.lock().unwrap_or_else(PoisonError::into_inner);
                 loop {
@@ -282,7 +282,7 @@ impl MuxStream {
             s.outbound_fin_pending = true;
             g.mark_writable(id);
         }
-        let _ = self.inner.mux.poller.notify();
+        self.inner.mux.poller.notify().ok();
 
         let mut g = self.inner.mux.state.lock().unwrap_or_else(PoisonError::into_inner);
         loop {

@@ -34,7 +34,9 @@ const NOTE_FIELD: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0).tracking(-0.0
 const META: TextStyle = TextStyle::new(11.0, 530.0).lh(14.0).tracking(0.05);
 const MONO: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0).mono();
 
+#[derive(Default)]
 pub enum Overlay {
+    #[default]
     Idle,
     Commenting {
         tab_id: u64,
@@ -52,12 +54,6 @@ pub enum Overlay {
         draft: TextEdit,
         field: Field,
     },
-}
-
-impl Default for Overlay {
-    fn default() -> Self {
-        Self::Idle
-    }
 }
 
 #[derive(Default)]

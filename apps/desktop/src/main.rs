@@ -19,6 +19,12 @@ include!("../layers/gen/all.rs");
 
 #[cfg(not(target_arch = "wasm32"))]
 fn main() {
+    // `--larry-mcp-stdio`: this process is the `larry` MCP server an ACP agent was handed, so it
+    // is served on stdin/stdout before any window, GPU or storage starts (docs/larry/PLAN.md §1).
+    #[cfg(feature = "larry")]
+    if opencode_desktop::serve_mcp_stdio_if_asked() {
+        return;
+    }
     #[cfg(code_layers)]
     opencode_layer_base::on_alloc_failure(opencode_desktop::alloc_failed);
     opencode_desktop::run_native();

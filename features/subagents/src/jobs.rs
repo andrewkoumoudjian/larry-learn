@@ -115,8 +115,11 @@ struct ScriptCallSession {
     last_used: u64,
 }
 
+/// One script call's identity: the message span it was read from, its tool call, and its tool.
+type CallKey = ((u32, u32, u32), String, String);
+
 thread_local! {
-    static SCRIPT_CALLS: std::cell::RefCell<std::collections::HashMap<((u32, u32, u32), String, String), ScriptCallSession>> =
+    static SCRIPT_CALLS: std::cell::RefCell<std::collections::HashMap<CallKey, ScriptCallSession>> =
         std::cell::RefCell::new(std::collections::HashMap::new());
     static SCRIPT_LRU_TICK: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }

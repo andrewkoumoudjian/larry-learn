@@ -169,7 +169,7 @@ fn sweep_stale_copies(scratch_parent: &Path) {
         let name = entry.file_name();
         let name = name.to_string_lossy();
         if name.starts_with(SEED_COPY_PREFIX) && !name.starts_with(&own_prefix) {
-            let _ = fs::remove_dir_all(entry.path());
+            fs::remove_dir_all(entry.path()).ok();
         }
     }
 }
@@ -221,7 +221,7 @@ pub(super) struct Snapshot {
 
 impl Snapshot {
     pub(super) fn conn(&self) -> &Connection {
-        self.conn.as_ref().expect("snapshot connection alive until drop")
+        self.conn.as_ref().unwrap_or_else(|| panic!("snapshot connection alive until drop"))
     }
 
     pub(super) fn has_table(&self, name: &str) -> bool {
@@ -245,7 +245,7 @@ impl Drop for Snapshot {
     fn drop(&mut self) {
         self.conn.take();
         if let Source::Copy { dir } = &self.source {
-            let _ = fs::remove_dir_all(dir);
+            fs::remove_dir_all(dir).ok();
         }
     }
 }
@@ -300,7 +300,7 @@ fn open_copy(official_dir: &Path, scratch_parent: &Path) -> Result<Snapshot, Sna
         }
         let seq = COPY_SEQ.fetch_add(1, Ordering::Relaxed);
         let dir = scratch_parent.join(format!("{SEED_COPY_PREFIX}{}-{seq}-{attempt}", std::process::id()));
-        let _ = fs::remove_dir_all(&dir);
+        fs::remove_dir_all(&dir).ok();
         if let Err(e) = fs::create_dir_all(&dir) {
             last_err = format!("create scratch dir: {e}");
             continue;
@@ -321,7 +321,7 @@ fn open_copy(official_dir: &Path, scratch_parent: &Path) -> Result<Snapshot, Sna
             Ok(())
         })();
         if let Err(e) = copied {
-            let _ = fs::remove_dir_all(&dir);
+            fs::remove_dir_all(&dir).ok();
             last_err = e;
             continue;
         }
@@ -338,18 +338,18 @@ fn open_copy(official_dir: &Path, scratch_parent: &Path) -> Result<Snapshot, Sna
                     }
                     Ok(other) => {
                         drop(conn);
-                        let _ = fs::remove_dir_all(&dir);
+                        fs::remove_dir_all(&dir).ok();
                         last_err = format!("integrity_check failed: {other}");
                     }
                     Err(e) => {
                         drop(conn);
-                        let _ = fs::remove_dir_all(&dir);
+                        fs::remove_dir_all(&dir).ok();
                         last_err = format!("integrity_check error: {e}");
                     }
                 }
             }
             Err(e) => {
-                let _ = fs::remove_dir_all(&dir);
+                fs::remove_dir_all(&dir).ok();
                 last_err = format!("open snapshot copy: {e}");
             }
         }
@@ -359,7 +359,7 @@ fn open_copy(official_dir: &Path, scratch_parent: &Path) -> Result<Snapshot, Sna
 
 pub(super) enum PickResult {
     None,
-    Picked(PathBuf, Snapshot),
+    Picked(PathBuf, Box<Snapshot>),
     Failed(String),
 }
 
@@ -383,7 +383,7 @@ pub(super) fn pick_dir(dirs: &[PathBuf], scratch_parent: &Path, in_place: bool) 
     if found.is_empty() {
         return PickResult::None;
     }
-    found.sort_by(|a, b| b.0.cmp(&a.0));
+    found.sort_by_key(|a| std::cmp::Reverse(a.0));
     sweep_stale_copies(scratch_parent);
     let mut last_err: Option<String> = None;
     for (_, dir) in found {
@@ -396,7 +396,7 @@ pub(super) fn pick_dir(dirs: &[PathBuf], scratch_parent: &Path, in_place: bool) 
             }
         };
         if snap.has_table("state") || snap.has_table("document") {
-            return PickResult::Picked(dir.clone(), snap);
+            return PickResult::Picked(dir.clone(), Box::new(snap));
         }
     }
     match last_err {

@@ -342,6 +342,7 @@ impl Server {
     /// chunks into `on_chunk` up to `min(max_bytes, content_length)`. Immediately aborts on
     /// `abort.abort()` (including mid-DNS), resolve/connect/header/per-read/global timeout.
     /// Returns `true` only on clean completion.
+    #[allow(clippy::too_many_arguments)]
     pub fn preview_stream(
         &self,
         method: &str,

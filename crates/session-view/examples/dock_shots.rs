@@ -26,7 +26,8 @@ const SIZE: (f32, f32) = (900.0, 560.0);
 const FRAMES: usize = 6;
 
 /// One still per scene: its file name, and what it puts on screen.
-const SHOT_LIST: [(&str, fn(&mut Host)); 2] = [
+type Shot = (&'static str, fn(&mut Host));
+const SHOT_LIST: [Shot; 2] = [
     ("wp-d-permission-2-options", story::open_permission),
     ("wp-d-agent-picker-config-options", story::open_agent_picker),
 ];

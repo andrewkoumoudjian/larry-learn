@@ -122,7 +122,7 @@ pub(crate) fn home(s: &App, p: &Pal, [panel_w, panel_h]: [f32; 2], window: [f32;
     // `sessions/view.tsx`'s `home-session-scroll-track`).
     let bar = ScrollBarStyle::scroll_view(crate::palette::kit(p)).hover_target().track_offset(tier.header_top(), gutter_end(panel, grid_max, pad));
     let scroller = session_view::scroller::scroller("home")
-        .bar(session_view::scroller::Bar::Styled(bar))
+        .bar(session_view::scroller::Bar::Styled(Box::new(bar)))
         .build::<App>(p, viewport, col().key("home-content").w_full().items_center().child(grid))
         .grow(1.0);
     let mut page = col().key("home-page").grow(1.0).w_full().h_full();

@@ -43,6 +43,8 @@ impl Default for Counters {
 }
 
 /// Whether a visible monitor is actively sampling OS memory or frozen on a retained view.
+// One lease per monitor slot; its retained view is never held in bulk.
+#[allow(clippy::large_enum_variant)]
 pub(super) enum CaptureLease {
     Live,
     Frozen {

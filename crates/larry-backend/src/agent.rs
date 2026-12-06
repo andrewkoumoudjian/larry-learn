@@ -21,7 +21,9 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use larry_acp::schema::{EnvVariable, McpServer, McpServerStdio};
-use larry_acp::{AcpClient, AcpEvent, ClientInfo, SessionId, providers};
+use larry_acp::providers::ProviderSpec;
+pub use larry_acp::ClientInfo;
+use larry_acp::{AcpClient, AcpEvent, SessionId, providers};
 use opencode_kit::client::{Backend, Incoming, Request, Write};
 use opencode_kit::model::{self, Pending as PendingModel};
 use opencode_kit::wire_error::{WireError, WireKind};
@@ -58,6 +60,13 @@ pub struct Config {
     pub store: Arc<dyn SessionStore>,
     /// The `larry` MCP server, when the app serves one.
     pub mcp: Option<McpCommand>,
+    /// The `session/new` `mcpServers` entry the app composed (`LarryMcp::acp_server_descriptor`),
+    /// either transport: an agent that takes MCP over HTTP gets the loopback one, and a stdio-only
+    /// agent gets the `--larry-mcp-stdio` child (§7). Taken as it is; `None` builds [`Self::mcp`].
+    pub mcp_descriptor: Option<Value>,
+    /// A hand-written launch for `provider` — the binary, then its arguments — from the app's agent
+    /// config. `None` takes the registry's ([`providers::detect`]).
+    pub command: Option<Vec<String>>,
     /// Who the agent thinks it is talking to.
     pub client: ClientInfo,
 }
@@ -115,13 +124,15 @@ impl AcpAgent {
     /// refuses `initialize`.
     pub fn open(config: Config) -> Result<AcpAgent, WireError> {
         let directory = config.directory.clone();
+        // The launch and the `mcpServers` entry, read off the config before its fields are taken.
+        let spec = launch(&config, &directory)?;
+        let mcp = servers(&config);
         let view = Arc::new(View::new(&config.provider, &directory.display().to_string()));
         let pending = Arc::new(Pending::new());
         let store = config.store;
         let fan = Arc::new(Mutex::new(Fan::default()));
         let translator = Arc::new(Mutex::new(Translator::new(Arc::clone(&view))));
 
-        let spec = providers::detect(&config.provider, None).map_err(other)?.cwd(directory.clone());
         let (client, events) = AcpClient::spawn(spec, config.client).map_err(other)?;
         let client = Arc::new(client);
 
@@ -156,7 +167,7 @@ impl AcpAgent {
             store: Arc::clone(&store),
             fan: Arc::clone(&fan),
             machine: Arc::new(Mutex::new(state)),
-            mcp: config.mcp.map(stdio_server).into_iter().collect(),
+            mcp,
             link: Arc::new(Mutex::new(Link::default())),
             turn: Arc::new(AtomicU64::new(0)),
             can_load,
@@ -504,6 +515,35 @@ fn sessions_path(parent: Option<&str>) -> String {
     match parent {
         Some(parent) => format!("/api/session?parentID={parent}"),
         None => "/api/session".to_owned(),
+    }
+}
+
+/// The agent's launch: the app's own command line where it named one, else the registry's.
+fn launch(config: &Config, directory: &std::path::Path) -> Result<ProviderSpec, WireError> {
+    match config.command.as_deref().filter(|argv| !argv.is_empty()) {
+        Some([command, args @ ..]) => {
+            let mut spec = ProviderSpec::custom(command.clone()).cwd(directory.to_path_buf());
+            for arg in args {
+                spec = spec.arg(arg.clone());
+            }
+            Ok(spec)
+        }
+        _ => Ok(providers::detect(&config.provider, None).map_err(other)?.cwd(directory.to_path_buf())),
+    }
+}
+
+/// The `mcpServers` entry `session/new` carries: the app's composed descriptor as it stands (either
+/// transport), else a stdio server built from [`Config::mcp`].
+fn servers(config: &Config) -> Vec<McpServer> {
+    let Some(descriptor) = &config.mcp_descriptor else {
+        return config.mcp.clone().map(stdio_server).into_iter().collect();
+    };
+    match serde_json::from_value::<McpServer>(descriptor.clone()) {
+        Ok(server) => vec![server],
+        Err(error) => {
+            eprintln!("larry-backend: the larry MCP descriptor is not an ACP `mcpServers` entry: {error}");
+            Vec::new()
+        }
     }
 }
 

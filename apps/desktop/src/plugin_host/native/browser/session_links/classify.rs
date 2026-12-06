@@ -406,46 +406,46 @@ fn extract_text_links(text: &str) -> Vec<(String, Option<String>)> {
     // 1. Markdown links: [label](scheme://...)
     let mut i = 0;
     while i < bytes.len() {
-        if bytes[i] == b'[' {
-            if let Some(close_br) = stripped[i + 1..].find(']') {
-                let label_end = i + 1 + close_br;
-                let label = &stripped[i + 1..label_end];
-                if label.len() <= 200
-                    && !label.contains('\n')
-                    && bytes.get(label_end + 1) == Some(&b'(')
-                {
-                    let url_start = label_end + 2;
-                    let mut depth = 0usize;
-                    let mut end = url_start;
-                    while end < bytes.len() {
-                        let b = bytes[end];
-                        if b.is_ascii_whitespace() || matches!(b, b'<' | b'>') {
+        if bytes[i] == b'['
+            && let Some(close_br) = stripped[i + 1..].find(']')
+        {
+            let label_end = i + 1 + close_br;
+            let label = &stripped[i + 1..label_end];
+            if label.len() <= 200
+                && !label.contains('\n')
+                && bytes.get(label_end + 1) == Some(&b'(')
+            {
+                let url_start = label_end + 2;
+                let mut depth = 0usize;
+                let mut end = url_start;
+                while end < bytes.len() {
+                    let b = bytes[end];
+                    if b.is_ascii_whitespace() || matches!(b, b'<' | b'>') {
+                        break;
+                    }
+                    if b == b'(' {
+                        depth += 1;
+                    } else if b == b')' {
+                        if depth == 0 {
                             break;
                         }
-                        if b == b'(' {
-                            depth += 1;
-                        } else if b == b')' {
-                            if depth == 0 {
-                                break;
-                            }
-                            depth -= 1;
-                        }
-                        end += 1;
+                        depth -= 1;
                     }
-                    if bytes.get(end) == Some(&b')') {
-                        let url = &stripped[url_start..end];
-                        let lower = url.to_ascii_lowercase();
-                        if lower.starts_with("http://")
-                            || lower.starts_with("https://")
-                            || lower.starts_with("artifact://")
-                            || lower.starts_with("workspace://")
-                            || lower.starts_with("file://")
-                        {
-                            covered.push((i, end + 1));
-                            found.push((i, url.to_owned(), clean_label(label, url)));
-                            i = end + 1;
-                            continue;
-                        }
+                    end += 1;
+                }
+                if bytes.get(end) == Some(&b')') {
+                    let url = &stripped[url_start..end];
+                    let lower = url.to_ascii_lowercase();
+                    if lower.starts_with("http://")
+                        || lower.starts_with("https://")
+                        || lower.starts_with("artifact://")
+                        || lower.starts_with("workspace://")
+                        || lower.starts_with("file://")
+                    {
+                        covered.push((i, end + 1));
+                        found.push((i, url.to_owned(), clean_label(label, url)));
+                        i = end + 1;
+                        continue;
                     }
                 }
             }

@@ -38,7 +38,7 @@ pub(super) enum FrameOutcome {
     /// Still collecting, or an ignored comment / empty block / `server.heartbeat`.
     None,
     /// A parsed non-heartbeat event ready for `stream_step`.
-    Event(Incoming),
+    Event(Box<Incoming>),
     /// Malformed JSON or oversized payload: abort this stream so reconnect/resync runs.
     Error(WireError),
 }
@@ -54,7 +54,7 @@ impl FrameAccumulator {
                 return FrameOutcome::None;
             };
             return match parse_payload(&data) {
-                Ok(Some(event)) => FrameOutcome::Event(event),
+                Ok(Some(event)) => FrameOutcome::Event(Box::new(event)),
                 Ok(None) => FrameOutcome::None,
                 Err(err) => FrameOutcome::Error(err),
             };
@@ -311,7 +311,7 @@ impl HttpBackend {
                     }
                     continue;
                 }
-                FrameOutcome::Event(event) => event,
+                FrameOutcome::Event(event) => *event,
                 FrameOutcome::Error(err) => return Err(err),
             };
             let connected = matches!(&event, Incoming::Event { ty, .. } if ty == "server.connected");

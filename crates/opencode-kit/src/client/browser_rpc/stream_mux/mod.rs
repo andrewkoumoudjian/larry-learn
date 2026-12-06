@@ -320,14 +320,14 @@ impl ClientMux {
 
     pub fn ping(&self) {
         let mut token = [0u8; 8];
-        let _ = getrandom::fill(&mut token);
+        getrandom::fill(&mut token).ok();
         let mut g = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if g.closed {
             return;
         }
         g.enqueue_control(&Frame::Ping { token });
         drop(g);
-        let _ = self.poller.notify();
+        self.poller.notify().ok();
     }
 
     /// Requests clean detach closure: sends best-effort `GOAWAY` + WS close, settles every
@@ -338,7 +338,7 @@ impl ClientMux {
             g.pending_close = Some((code, reason.to_owned(), true));
         }
         drop(g);
-        let _ = self.poller.notify();
+        self.poller.notify().ok();
     }
 
     /// Opens one multiplexed TCP stream to `target` on the remote server.
@@ -401,7 +401,7 @@ impl ClientMux {
             });
             candidate
         };
-        let _ = self.poller.notify();
+        self.poller.notify().ok();
 
         let mut g = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         loop {
@@ -414,7 +414,7 @@ impl ClientMux {
                     );
                     g.streams.remove(&id);
                     drop(g);
-                    let _ = self.poller.notify();
+                    self.poller.notify().ok();
                 }
                 return Err("Browser tunnel open was cancelled.".into());
             }

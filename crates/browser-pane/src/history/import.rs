@@ -11,7 +11,6 @@
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
@@ -68,7 +67,7 @@ pub fn sweep_stale_import_dirs(scratch_base: &Path) {
             #[cfg(not(feature = "engine"))]
             let alive = false;
             if !alive {
-                let _ = fs::remove_dir_all(entry.path());
+                fs::remove_dir_all(entry.path()).ok();
             }
         }
     }
@@ -83,15 +82,12 @@ fn random_scratch_suffix() -> String {
             let mut hex = String::with_capacity(32);
             for b in buf {
                 use std::fmt::Write as _;
-                let _ = write!(hex, "{b:02x}");
+                write!(hex, "{b:02x}").ok();
             }
             return hex;
         }
     }
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or(0);
+    let stamp = super::store::now_ns();
     format!("{stamp:x}")
 }
 
@@ -119,7 +115,7 @@ pub fn read_profile_history_in(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&base, fs::Permissions::from_mode(0o700));
+        fs::set_permissions(&base, fs::Permissions::from_mode(0o700)).ok();
     }
     sweep_stale_import_dirs(&base);
 
@@ -128,7 +124,7 @@ pub fn read_profile_history_in(
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700));
+        fs::set_permissions(&scratch, fs::Permissions::from_mode(0o700)).ok();
     }
     let _guard = ScratchDir(scratch.clone());
 
@@ -145,27 +141,24 @@ pub fn read_profile_history_in(
         {
             let mut dst = snap.as_os_str().to_os_string();
             dst.push(suffix);
-            let _ = fs::copy(&v.path, PathBuf::from(dst));
+            fs::copy(&v.path, PathBuf::from(dst)).ok();
         }
     }
 
     let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
     let conn = Connection::open_with_flags(&snap, flags).map_err(|e| format!("open snapshot: {e}"))?;
-    let _ = conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true);
-    let _ = conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, 1 << 20);
-    let _ = conn.set_limit(Limit::SQLITE_LIMIT_VDBE_OP, 5_000_000);
-    let _ = conn.set_limit(Limit::SQLITE_LIMIT_EXPR_DEPTH, 64);
-    let _ = conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0);
-    let _ = conn.set_limit(Limit::SQLITE_LIMIT_TRIGGER_DEPTH, 0);
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true).ok();
+    conn.set_limit(Limit::SQLITE_LIMIT_LENGTH, 1 << 20).ok();
+    conn.set_limit(Limit::SQLITE_LIMIT_VDBE_OP, 5_000_000).ok();
+    conn.set_limit(Limit::SQLITE_LIMIT_EXPR_DEPTH, 64).ok();
+    conn.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0).ok();
+    conn.set_limit(Limit::SQLITE_LIMIT_TRIGGER_DEPTH, 0).ok();
     conn.execute_batch(
         "PRAGMA trusted_schema = OFF; PRAGMA query_only = ON; PRAGMA temp_store = MEMORY;",
     )
     .map_err(|e| format!("harden snapshot: {e}"))?;
 
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
+    let now = super::store::now_ns() as i64 / 1_000_000;
 
     match engine {
         ImportEngine::Chromium => read_chromium(&conn, now),
@@ -182,7 +175,7 @@ pub fn read_profile_history(engine: ImportEngine, db_path: &Path) -> Result<Vec<
 struct ScratchDir(PathBuf);
 impl Drop for ScratchDir {
     fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
+        fs::remove_dir_all(&self.0).ok();
     }
 }
 

@@ -87,6 +87,9 @@ pub enum Phase {
 /// `ShellPanelState`, less what Rune keeps elsewhere (focus moves, the capsule's fade-in).
 /// `back_lit`: Back holds the menu's highlight, focus having moved there, until the pointer
 /// leaves it.
+// Its `Shell` payload is one panel's state, held once per session (clippy measures a value
+// that is never collected).
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Panel {
     #[default]

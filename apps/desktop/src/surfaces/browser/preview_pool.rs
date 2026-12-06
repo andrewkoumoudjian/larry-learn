@@ -117,7 +117,7 @@ impl PreviewFetchPool {
             let shared = Arc::new((Mutex::new(PoolState::default()), Condvar::new()));
             for idx in 0..FETCH_WORKERS {
                 let s = Arc::clone(&shared);
-                let _ = std::thread::Builder::new()
+                std::thread::Builder::new()
                     .name(format!("preview-fetch-{idx}"))
                     .spawn(move || loop {
                         let (task, canceled) = {
@@ -130,7 +130,7 @@ impl PreviewFetchPool {
                                 if !dead.is_empty() {
                                     drop(st);
                                     for cb in dead {
-                                        let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
+                                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb)).ok();
                                     }
                                     st = s.0.lock().unwrap_or_else(PoisonError::into_inner);
                                     continue;
@@ -139,7 +139,7 @@ impl PreviewFetchPool {
                             }
                         };
                         for cb in canceled {
-                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb)).ok();
                         }
                         let guard = ActiveGuard {
                             shared: Arc::clone(&s),
@@ -148,10 +148,10 @@ impl PreviewFetchPool {
                         };
                         let FetchTask { job, on_panic, .. } = task;
                         if std::panic::catch_unwind(std::panic::AssertUnwindSafe(job)).is_err() {
-                            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(on_panic));
+                            std::panic::catch_unwind(std::panic::AssertUnwindSafe(on_panic)).ok();
                         }
                         drop(guard);
-                    });
+                    }).ok();
             }
             Self { shared }
         })
@@ -175,7 +175,7 @@ impl PreviewFetchPool {
         if st.queue.len() >= FETCH_QUEUE_CAP || tab_total >= MAX_QUEUED_PER_TAB {
             drop(st);
             for cb in dead {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb)).ok();
             }
             return false;
         }
@@ -192,7 +192,7 @@ impl PreviewFetchPool {
         drop(st);
         self.shared.1.notify_one();
         for cb in dead {
-            let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb)).ok();
         }
         true
     }
@@ -217,7 +217,7 @@ impl PreviewFetchPool {
         if !canceled.is_empty() {
             self.shared.1.notify_all();
             for cb in canceled {
-                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb));
+                std::panic::catch_unwind(std::panic::AssertUnwindSafe(cb)).ok();
             }
         }
     }

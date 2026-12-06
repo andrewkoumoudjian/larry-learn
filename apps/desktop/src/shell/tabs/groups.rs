@@ -44,7 +44,7 @@ impl Feature<App> for TabGroupsFeature {
     fn register(&self, builder: &mut KernelBuilder<App>) {
         builder.register_slot(&TAB_GROUPS);
         builder.register_slot(&LAYOUT);
-        builder.schedule(crate::tick::stage::REACT_SHELL, "tab-groups.poll", |s, now, tx| poll(s, now, tx));
+        builder.schedule(crate::tick::stage::REACT_SHELL, "tab-groups.poll", poll);
     }
 }
 

@@ -97,6 +97,10 @@ fn push_recording_url(resources: &mut Vec<String>, overflow: &mut bool, url: &st
     resources.push(trimmed.to_owned());
 }
 
+/// The session's outbound frame pipe: its connection id, its writer, the thread's abort handle and
+/// the frames it queued.
+type Outbound = (String, SyncSender<OutboundMsg>, AbortHandle, Arc<Mutex<VecDeque<String>>>);
+
 /// Complete per-session state for one `experimental.browser` v4 attachment.
 pub(super) struct SessionAttachment {
     pub server_key: ServerKey,
@@ -105,7 +109,7 @@ pub(super) struct SessionAttachment {
     pub server: Server,
     pub attach: AttachMachine,
     pub attach_abort: Option<(u64, AbortHandle)>,
-    pub outbound: Option<(String, SyncSender<OutboundMsg>, AbortHandle, Arc<Mutex<VecDeque<String>>>)>,
+    pub outbound: Option<Outbound>,
     pub fetch_aborts: HashMap<String, AbortHandle>,
     pub wire_to_host: BTreeMap<String, u64>,
     pub host_to_wire: BTreeMap<u64, String>,
@@ -178,7 +182,7 @@ impl SessionAttachment {
     pub fn stop_outbound(&mut self) {
         if let Some((_, tx, abort, _)) = self.outbound.take() {
             abort.abort();
-            let _ = tx.try_send(OutboundMsg::Stop);
+            tx.try_send(OutboundMsg::Stop).ok();
         }
         for (_, abort) in self.fetch_aborts.drain() {
             abort.abort();
@@ -200,13 +204,13 @@ impl SessionAttachment {
         }
         for (hid, rec) in self.cpu_started.drain() {
             if rec.auto_stopped.is_none() && app.workspace_panes.browser.host.tab_open_in_engine(hid) {
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.stop", serde_json::json!({}), None);
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.disable", serde_json::json!({}), None);
+                app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.stop", serde_json::json!({}), None).ok();
+                app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.disable", serde_json::json!({}), None).ok();
             }
         }
         for (hid, _) in self.heap_chunks.drain() {
             if app.workspace_panes.browser.host.tab_open_in_engine(hid) {
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(hid, "HeapProfiler.disable", serde_json::json!({}), None);
+                app.workspace_panes.browser.host.send_typed_cdp(hid, "HeapProfiler.disable", serde_json::json!({}), None).ok();
             }
         }
         self.stop_outbound();
@@ -255,14 +259,14 @@ impl SessionAttachment {
         self.ensure_outbound(connection_id);
         self.attach.mark_state_published(hash);
         if let Some((_, tx, _, _)) = &self.outbound {
-            let _ = tx.try_send(OutboundMsg::State(state));
+            tx.try_send(OutboundMsg::State(state)).ok();
         }
     }
 
     pub fn enqueue_result(&mut self, connection_id: &str, request_id: String, outcome: Outcome) {
         self.ensure_outbound(connection_id);
         if let Some((_, tx, _, _)) = &self.outbound {
-            let _ = tx.try_send(OutboundMsg::Result { request_id, outcome });
+            tx.try_send(OutboundMsg::Result { request_id, outcome }).ok();
         }
     }
 
@@ -302,10 +306,10 @@ impl SessionAttachment {
             return;
         }
         let host = &mut app.workspace_panes.browser.host;
-        let _ = host.send_typed_cdp(host_id, "Page.enable", serde_json::json!({}), None);
-        let _ = host.send_typed_cdp(host_id, "Runtime.enable", serde_json::json!({}), None);
-        let _ = host.send_typed_cdp(host_id, "Log.enable", serde_json::json!({}), None);
-        let _ = host.send_typed_cdp(
+        host.send_typed_cdp(host_id, "Page.enable", serde_json::json!({}), None).ok();
+        host.send_typed_cdp(host_id, "Runtime.enable", serde_json::json!({}), None).ok();
+        host.send_typed_cdp(host_id, "Log.enable", serde_json::json!({}), None).ok();
+        host.send_typed_cdp(
             host_id,
             "Network.enable",
             serde_json::json!({
@@ -314,9 +318,9 @@ impl SessionAttachment {
                 "maxPostDataSize": 20_000,
             }),
             None,
-        );
+        ).ok();
         if !host.engine_frame_authority() {
-            let _ = host.send_typed_cdp(
+            host.send_typed_cdp(
                 host_id,
                 "Target.setAutoAttach",
                 serde_json::json!({
@@ -325,7 +329,7 @@ impl SessionAttachment {
                     "flatten": true,
                 }),
                 None,
-            );
+            ).ok();
         }
         if let Ok(req_id) = host.send_typed_cdp(host_id, "Page.getFrameTree", serde_json::json!({}), None) {
             self.bootstrap_frame_reqs.push((host_id, req_id, None));
@@ -471,8 +475,8 @@ impl SessionAttachment {
                 && rec.auto_stopped.is_none()
                 && app.workspace_panes.browser.host.tab_open_in_engine(host_id)
             {
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(host_id, "Profiler.stop", serde_json::json!({}), None);
-                let _ = app.workspace_panes.browser.host.send_typed_cdp(host_id, "Profiler.disable", serde_json::json!({}), None);
+                app.workspace_panes.browser.host.send_typed_cdp(host_id, "Profiler.stop", serde_json::json!({}), None).ok();
+                app.workspace_panes.browser.host.send_typed_cdp(host_id, "Profiler.disable", serde_json::json!({}), None).ok();
             }
             self.heap_chunks.remove(&host_id);
             if self.trace_recording.as_ref().is_some_and(|r| r.host_id == host_id)
@@ -769,5 +773,5 @@ fn send_result(
         Err(RpcCallError::InvalidInput(msg)) => Outcome::fail(failure_code::OPERATION_FAILED, msg),
         Err(_) => return,
     };
-    let _ = server.browser_rpc_result(location, session_id, connection_id, request_id, &outcome);
+    server.browser_rpc_result(location, session_id, connection_id, request_id, &outcome).ok();
 }

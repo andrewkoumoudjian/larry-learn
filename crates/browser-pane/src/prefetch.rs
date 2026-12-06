@@ -413,8 +413,7 @@ impl Job {
         let mut reached_partial: Option<PathBuf> = None;
         let mut reached = 0;
         let mut stalls = 0;
-        loop {
-            let Some(mode) = self.ctl.mode() else { break };
+        while let Some(mode) = self.ctl.mode() {
             self.pace_thread(mode, false, &low);
             let installed = installer::installed();
             // A launch that finds its engine asks the source nothing: a newer release of the same

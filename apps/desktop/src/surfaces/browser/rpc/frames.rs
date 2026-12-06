@@ -8,6 +8,10 @@ use serde_json::{Value, json};
 
 pub const MAX_TRACKED_FRAMES: usize = 256;
 
+/// One frame of a `Page.getFrameTree` walk: its id, its URL, its parent's id, its name, its
+/// loader id, and whether it came from an extension.
+type WalkedFrame = (String, String, Option<String>, String, Option<String>, bool);
+
 #[derive(Default)]
 pub(super) struct FrameEventEffects {
     /// Newly attached non-extension OOPIF `sessionId`s to bootstrap (`Page`/`Runtime`/`Target`).
@@ -336,7 +340,7 @@ impl TabFrameState {
     /// `true` when the top-level main frame's `loaderId` changed (same-URL reload).
     pub fn ingest_frame_tree(&mut self, tree: &Value, session_id: Option<&str>) -> bool {
         let Some(root) = tree.get("frameTree") else { return false };
-        let mut walked: Vec<(String, String, Option<String>, String, Option<String>, bool)> = Vec::new();
+        let mut walked: Vec<WalkedFrame> = Vec::new();
         collect_frame_tree(root, None, false, &mut walked);
         if walked.is_empty() {
             return false;
@@ -578,7 +582,7 @@ fn collect_frame_tree(
     node: &Value,
     parent: Option<&str>,
     parent_ext: bool,
-    out: &mut Vec<(String, String, Option<String>, String, Option<String>, bool)>,
+    out: &mut Vec<WalkedFrame>,
 ) {
     let Some(frame) = node.get("frame") else { return };
     let Some(fid) = frame.get("id").and_then(Value::as_str) else { return };

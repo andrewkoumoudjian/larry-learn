@@ -87,7 +87,7 @@ impl DictationHost for App {
     fn composer_mut(&mut self) -> &mut TextEdit {
         if session_view::dock::question::can_insert_text(self) {
             session_view::dock::question::active_input_mut(self)
-                .expect("can_insert_text verified focused non-busy question input")
+                .unwrap_or_else(|| panic!("can_insert_text verified focused non-busy question input"))
         } else {
             &mut self.composer
         }

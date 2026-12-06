@@ -146,6 +146,10 @@ pub(crate) enum KeyForward {
     PasteHost,
 }
 
+/// How a tab that opened before the engine could take it reopens now that it can: its size and zoom,
+/// its context, whether it is agent-driven, and whether it may open extension pages.
+struct Promote { size_pt: (f32, f32), scale: f32, context: crate::protocol::ContextKind, agent_driven: bool, allow_ext_pages: bool }
+
 pub struct BrowserHost {
     pub(crate) tabs: Vec<BrowserTab>,
     pub(crate) focused_tab: Option<u64>,
@@ -662,7 +666,7 @@ impl BrowserHost {
         }
         // If this tab never opened in the engine (e.g. `RemoteServer` opened before proxy was live),
         // either promote it now that a valid proxy exists or keep failing closed (never infinite spin).
-        let mut promote_open: Option<((f32, f32), f32, Vec<String>, crate::protocol::ContextKind, bool, bool)> = None;
+        let mut promote_open: Option<Promote> = None;
         if !t.has_engine_tab {
             if let crate::protocol::ContextKind::RemoteServer { server_id, proxy } = &mut t.context {
                 if proxy.is_none() {
@@ -692,14 +696,9 @@ impl BrowserHost {
             }
             t.has_engine_tab = true;
             crate::residency::step(&mut t.residency, crate::residency::ResidencyEvent::BeginWake);
-            promote_open = Some((
-                t.viewport_pt,
-                t.scale,
-                t.file_roots.clone(),
-                t.context.clone(),
-                t.prompts.agent_driven,
-                t.allow_extension_pages,
-            ));
+            promote_open = Some(Promote {
+                size_pt: t.viewport_pt, scale: t.scale, context: t.context.clone(), agent_driven: t.prompts.agent_driven, allow_ext_pages: t.allow_extension_pages,
+            });
         } else if matches!(t.context, crate::protocol::ContextKind::RemoteServer { proxy: None, .. }) {
             t.loading = false;
             t.refusal = Some("browser.proxy.required".to_owned());
@@ -715,7 +714,7 @@ impl BrowserHost {
             t.url = url.clone();
         }
         t.loading = true;
-        if let Some(((width_pt, height_pt), scale, _file_roots, context, agent_driven, allow_ext_pages)) = promote_open {
+        if let Some(Promote { size_pt: (width_pt, height_pt), scale, context, agent_driven, allow_ext_pages, .. }) = promote_open {
             if !had_engine_tabs {
                 self.clear_stale_fault();
             }
@@ -1430,9 +1429,7 @@ impl BrowserHost {
         if is_site && (snap.zoom - want_zoom).abs() > 0.001 {
             self.send(HostMsg::SetZoom { tab_id: snap.tab_id, factor: want_zoom });
         }
-        let mut prompts = crate::prompts::TabPromptState::default();
-        prompts.document = snap.document;
-        prompts.agent_driven = snap.agent_driven;
+        let mut prompts = crate::prompts::TabPromptState { document: snap.document, agent_driven: snap.agent_driven, ..Default::default() };
         if snap.agent_driven {
             prompts.driver = Some(crate::prompts::TabDriver::Agent);
         }

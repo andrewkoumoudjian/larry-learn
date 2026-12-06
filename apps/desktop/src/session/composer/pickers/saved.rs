@@ -23,7 +23,13 @@ const LIMIT: usize = 64;
 pub(crate) fn restore(s: &mut App) {
     let Some(Value::Object(saved)) = crate::storage::json(GLOBAL, KEY) else { return };
     for (session, entry) in &saved {
-        s.composer_ext.pickers.restore(session, entry);
+        // Larry's seven modes are the only agents, so a `build`/`plan` kept by the opencode path
+        // comes back as the mode it falls back to (`servers::mode_agent`).
+        let mut kept = entry.clone();
+        if let Some(Value::String(agent)) = kept.get_mut("agent") {
+            *agent = crate::servers::mode_agent(agent);
+        }
+        s.composer_ext.pickers.restore(session, &kept);
     }
 }
 

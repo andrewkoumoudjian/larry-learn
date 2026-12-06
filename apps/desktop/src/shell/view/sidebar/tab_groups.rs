@@ -608,7 +608,7 @@ fn tab_drag(
 
 fn measure_geometry(s: &App) -> Option<drag::Geometry> {
     let items = tg::metas(s);
-    let Some(groups) = tg::groups(s, &items) else { return None };
+    let groups = tg::groups(s, &items)?;
     let rects = s.kernel.slots.untracked(&tg::LAYOUT).rects.borrow();
     let list_rect = rects.get("list").copied()?;
     let top = list_rect[1];

@@ -46,14 +46,14 @@ impl ProfileState {
             ProfileStage::CpuEnable { .. } | ProfileStage::CpuStart { .. } | ProfileStage::CpuStop { .. } => {
                 att.cpu_started.remove(&self.host_id);
                 if app.workspace_panes.browser.host.tab_open_in_engine(self.host_id) {
-                    let _ = app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "Profiler.stop", json!({}), None);
-                    let _ = app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "Profiler.disable", json!({}), None);
+                    app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "Profiler.stop", json!({}), None).ok();
+                    app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "Profiler.disable", json!({}), None).ok();
                 }
             }
             ProfileStage::HeapEnable { .. } | ProfileStage::HeapTake { .. } => {
                 att.heap_chunks.remove(&self.host_id);
                 if app.workspace_panes.browser.host.tab_open_in_engine(self.host_id) {
-                    let _ = app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "HeapProfiler.disable", json!({}), None);
+                    app.workspace_panes.browser.host.send_typed_cdp(self.host_id, "HeapProfiler.disable", json!({}), None).ok();
                 }
             }
         }
@@ -72,7 +72,7 @@ pub(in super::super) fn clear_trace_owner(app: &mut App, host_id: u64) {
 pub(in super::super) fn abort_trace(app: &mut App, host_id: u64) {
     clear_trace_owner(app, host_id);
     if app.workspace_panes.browser.host.tab_open_in_engine(host_id) {
-        let _ = app.workspace_panes.browser.host.send_typed_cdp(host_id, "Tracing.end", json!({}), None);
+        app.workspace_panes.browser.host.send_typed_cdp(host_id, "Tracing.end", json!({}), None).ok();
     }
 }
 
@@ -282,7 +282,7 @@ pub(in super::super) fn poll_auto_stops(
         if let Some(resp) = completed
             && let Some(mut rec) = att.cpu_started.remove(&hid)
         {
-            let _ = app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.disable", json!({}), None);
+            app.workspace_panes.browser.host.send_typed_cdp(hid, "Profiler.disable", json!({}), None).ok();
             let saved = finalize_cpu(att, app, hid, &mut rec, resp, now);
             rec.auto_stopped = Some(saved);
             att.cpu_started.insert(hid, rec);
@@ -447,8 +447,8 @@ fn stop_trace(att: &mut SessionAttachment, app: &mut App, cmd: &Command) -> Step
         if !authorized_matches(cmd.target.as_ref(), &rec.key, &rec.resources) {
             return StepOutcome::Done(Outcome::fail(failure_code::DOCUMENT_CHANGED, NAVIGATED_DURING_STOP_MSG));
         }
-        let rec = att.trace_recording.take().unwrap();
-        return match rec.auto_stopped.unwrap() {
+        let rec = att.trace_recording.take().unwrap_or_else(|| panic!("a stopping trace recording is in flight"));
+        return match rec.auto_stopped.unwrap_or_else(|| panic!("a stopping trace recording carries its outcome")) {
             Ok((file_id, duration_ms, incomplete)) => match wire_file_from_capture(att, host_id, &file_id) {
                 Ok(wf) => match att.wire_tab(app, host_id) {
                     Some(tab) => StepOutcome::Done(Outcome::ok(json!({ "tab": tab, "durationMs": duration_ms, "incomplete": incomplete }), vec![wf])),
@@ -553,8 +553,8 @@ fn stop_cpu(att: &mut SessionAttachment, app: &mut App, cmd: &Command) -> StepOu
         if !authorized_matches(cmd.target.as_ref(), &rec.key, &rec.resources) {
             return StepOutcome::Done(Outcome::fail(failure_code::DOCUMENT_CHANGED, NAVIGATED_DURING_STOP_MSG));
         }
-        let rec = att.cpu_started.remove(&host_id).unwrap();
-        return match rec.auto_stopped.unwrap() {
+        let rec = att.cpu_started.remove(&host_id).unwrap_or_else(|| panic!("a stopping CPU profile is in flight"));
+        return match rec.auto_stopped.unwrap_or_else(|| panic!("a stopping CPU profile carries its outcome")) {
             Ok((file_id, duration_ms)) => match wire_file_from_capture(att, host_id, &file_id) {
                 Ok(wf) => match att.wire_tab(app, host_id) {
                     Some(tab) => StepOutcome::Done(Outcome::ok(json!({ "tab": tab, "durationMs": duration_ms }), vec![wf])),
@@ -719,7 +719,7 @@ pub(super) fn step_profile(
         ProfileStage::CpuStop { cdp_req, authorized } => {
             let resp = app.workspace_panes.browser.host.take_cdp_response(*cdp_req)?;
             let mut rec = att.cpu_started.remove(&st.host_id)?;
-            let _ = app.workspace_panes.browser.host.send_typed_cdp(st.host_id, "Profiler.disable", json!({}), None);
+            app.workspace_panes.browser.host.send_typed_cdp(st.host_id, "Profiler.disable", json!({}), None).ok();
             let saved = finalize_cpu(att, app, st.host_id, &mut rec, resp, now);
             if rec.resources_overflow {
                 return Some(Outcome::fail(failure_code::OPERATION_FAILED, RESOURCES_OVERFLOW_MSG));
@@ -766,7 +766,7 @@ pub(super) fn step_profile(
         ProfileStage::HeapTake { cdp_req } => {
             let resp = app.workspace_panes.browser.host.take_cdp_response(*cdp_req)?;
             let (raw, overflowed) = att.heap_chunks.remove(&st.host_id).unwrap_or_default();
-            let _ = app.workspace_panes.browser.host.send_typed_cdp(st.host_id, "HeapProfiler.disable", json!({}), None);
+            app.workspace_panes.browser.host.send_typed_cdp(st.host_id, "HeapProfiler.disable", json!({}), None).ok();
             if let Err(e) = resp {
                 return Some(Outcome::fail(failure_code::OPERATION_FAILED, cdp_err_msg(&e)));
             }

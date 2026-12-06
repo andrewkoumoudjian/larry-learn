@@ -41,6 +41,9 @@ const DEFAULT_CMD_TIMEOUT: Duration = Duration::from_secs(25);
 const MAX_WAIT_CMD_TIMEOUT: Duration = Duration::from_secs(31);
 
 /// Explicit non-blocking execution state of one in-flight `experimental.browser` command.
+// One phase value per in-flight command: built, moved a few times and dropped (clippy measures a
+// value that is never stored in bulk).
+#[allow(clippy::large_enum_variant)]
 enum ExecPhase {
     Wake(WakeState),
     Inspect(InspectState),
@@ -146,6 +149,8 @@ impl ExecPhase {
     }
 }
 
+// Carries the phase above, so it carries its size; one per step.
+#[allow(clippy::large_enum_variant)]
 enum StepOutcome {
     Done(Outcome),
     Pending(ExecPhase),
@@ -302,6 +307,7 @@ pub(super) fn verify_authorized_state(
 }
 
 /// Starts one fetched `experimental.browser` command for `att`.
+#[allow(clippy::too_many_arguments)]
 pub(super) fn start_command(
     att: &mut SessionAttachment,
     app: &mut App,

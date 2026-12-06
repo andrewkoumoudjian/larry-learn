@@ -184,8 +184,10 @@ pub fn surface(s: &App, p: &Pal, tab_id: u64, scale: f32) -> Option<El> {
 /// when the finite positive pane size is unchanged for this `(Tracked::id, host_ptr)`.
 fn set_browser_pane_size(app: &mut App, w: f32, h: f32) {
     const CAP: usize = 32;
+    /// One `(Tracked::id, host_ptr)` pane and the size it was last laid out at.
+    type LaidOut = ((u64, usize), (u32, u32));
     thread_local! {
-        static LAST: std::cell::RefCell<Vec<((u64, usize), (u32, u32))>> = const { std::cell::RefCell::new(Vec::new()) };
+        static LAST: std::cell::RefCell<Vec<LaidOut>> = const { std::cell::RefCell::new(Vec::new()) };
     }
     let key = {
         let b = rune::Tracked::untracked(&app.workspace_panes.browser);

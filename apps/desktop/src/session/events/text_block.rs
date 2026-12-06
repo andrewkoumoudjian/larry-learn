@@ -9,6 +9,10 @@ impl App {
     /// Whether the text delta `data` in session `sid`, already applied, starts a block of its
     /// part or completes a line inside an open `mermaid` fence (so `rune-mermaid` draws each
     /// new node and edge on instead of snapping on `Commit::Unprompted`).
+    ///
+    /// Upstream calls this from `App::react_live`; this shell has no caller yet, and the path
+    /// stays (opencode code is never pruned here) until one lands.
+    #[allow(dead_code)]
     pub(super) fn opens_text_block(&self, sid: &str, data: &Value) -> bool {
         use opencode_kit::model::{Message, Part};
         let (Some(id), Some(delta)) = (data["assistantMessageID"].as_str(), data["delta"].as_str()) else { return false };

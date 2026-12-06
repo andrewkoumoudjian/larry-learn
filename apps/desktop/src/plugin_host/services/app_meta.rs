@@ -233,12 +233,21 @@ pub fn cleanup_temp_dirs() {
 
 thread_local! {
     /// Per-(half_token, vm) badge counts paired with owning plugin ID, set via `App:SetBadge(count?)`.
-    static BADGES: RefCell<BTreeMap<(usize, u64), (Rc<str>, u32)>> = const { RefCell::new(BTreeMap::new()) };
-    /// Process-wide sequence + history of `App.HostWindowClosed` events: `(seq, remaining_count)`.
-    static CLOSED_EVENTS: RefCell<(u64, Vec<(u64, usize)>)> = const { RefCell::new((0, Vec::new())) };
-    /// Process-wide sequence + history of `Workspace.Removed` events: `(seq, server, directory)`.
-    static REMOVED_EVENTS: RefCell<(u64, Vec<(u64, String, String)>)> = const { RefCell::new((0, Vec::new())) };
+    static BADGES: RefCell<Badges> = const { RefCell::new(BTreeMap::new()) };
+    /// Process-wide sequence + history of `App.HostWindowClosed` events.
+    static CLOSED_EVENTS: RefCell<ClosedEvents> = const { RefCell::new((0, Vec::new())) };
+    /// Process-wide sequence + history of `Workspace.Removed` events.
+    static REMOVED_EVENTS: RefCell<RemovedEvents> = const { RefCell::new((0, Vec::new())) };
 }
+
+/// A badge count set through `App:SetBadge(count?)`, with the plugin that owns it: the
+/// `(half_token, vm)` it belongs to, then `(plugin_id, count)`.
+type Badges = BTreeMap<(usize, u64), (Rc<str>, u32)>;
+
+/// `(seq, remaining_count)` of an `App.HostWindowClosed` event, and each event so far.
+type ClosedEvents = (u64, Vec<(u64, usize)>);
+/// `(seq, server, directory)` of a `Workspace.Removed` event, and each event so far.
+type RemovedEvents = (u64, Vec<(u64, String, String)>);
 
 const MAX_BROADCAST_HISTORY: usize = 64;
 

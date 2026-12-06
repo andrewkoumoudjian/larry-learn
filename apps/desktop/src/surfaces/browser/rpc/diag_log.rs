@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use browser_pane::PageDiagnostic;
 use opencode_kit::browser_rpc::{TunnelDiag, TunnelDiagSink, TunnelUpgradeFailureKind};
-use rune::time::{Instant, SystemTime, UNIX_EPOCH};
+use rune::time::Instant;
 use serde_json::{Value, json};
 
 const MAX_LOG_BYTES: u64 = 1024 * 1024;
@@ -54,10 +54,7 @@ static WRITER: OnceLock<SyncSender<LogItem>> = OnceLock::new();
 static DROPPED: AtomicU64 = AtomicU64::new(0);
 
 fn now_ms() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or(0)
+    opencode_platform::wall_ms() as u64
 }
 
 fn sender() -> Option<&'static SyncSender<LogItem>> {
@@ -67,7 +64,7 @@ fn sender() -> Option<&'static SyncSender<LogItem>> {
 
 fn spawn_writer(logs_dir: PathBuf) -> SyncSender<LogItem> {
     let (tx, rx) = mpsc::sync_channel::<LogItem>(CHANNEL_CAP);
-    let _ = std::thread::Builder::new()
+    std::thread::Builder::new()
         .name("browser-diag-log".into())
         .spawn(move || {
             let mut dedupe: HashMap<(LogFile, String), (Instant, u64)> = HashMap::new();
@@ -111,7 +108,7 @@ fn spawn_writer(logs_dir: PathBuf) -> SyncSender<LogItem> {
                 }
                 append_line(&logs_dir, item.file, &item.line);
             }
-        });
+        }).ok();
     tx
 }
 
@@ -149,14 +146,14 @@ fn append_line(logs_dir: &Path, file: LogFile, line: &str) {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt as _;
-        let _ = std::fs::set_permissions(logs_dir, std::fs::Permissions::from_mode(0o700));
+        std::fs::set_permissions(logs_dir, std::fs::Permissions::from_mode(0o700)).ok();
     }
     let (active_name, prev_name) = file.names();
     let path = logs_dir.join(active_name);
     if std::fs::metadata(&path).is_ok_and(|m| m.len() >= MAX_LOG_BYTES) {
         let prev = logs_dir.join(prev_name);
-        let _ = std::fs::remove_file(&prev);
-        let _ = std::fs::rename(&path, &prev);
+        std::fs::remove_file(&prev).ok();
+        std::fs::rename(&path, &prev).ok();
     }
     let mut opts = OpenOptions::new();
     opts.create(true).append(true);
@@ -169,7 +166,7 @@ fn append_line(logs_dir: &Path, file: LogFile, line: &str) {
         let mut buf = String::with_capacity(line.len() + 1);
         buf.push_str(line);
         buf.push('\n');
-        let _ = f.write_all(buf.as_bytes());
+        f.write_all(buf.as_bytes()).ok();
     }
 }
 

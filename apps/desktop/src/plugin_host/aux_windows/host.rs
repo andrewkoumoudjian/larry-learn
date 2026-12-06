@@ -40,14 +40,16 @@ pub struct AuxHostConfig {
 /// Kernel state slot present on auxiliary plugin windows.
 pub static AUX_HOST: opencode_kernel::Slot<AuxHostSlot> = opencode_kernel::Slot::new();
 
+/// One `cx::Request` raised outside the native event router, with the VM that raised it.
+type Forwarded = (Rc<str>, crate::plugin_host::cx::Request);
+
 thread_local! {
     /// UI-thread mailbox of freshly rendered `El` subtrees keyed by process-wide unique `mailbox_key`.
     static MAILBOX: RefCell<HashMap<u64, El>> = RefCell::new(HashMap::new());
     /// Active `(parent_app, optional_aux_waker)` while rendering an auxiliary window's JS `render`.
     static AUX_RENDER_CTX: RefCell<Option<(AppHandle<App>, Option<rune::Waker>)>> = const { RefCell::new(None) };
     /// UI-thread fallback queue for any `cx::Request`s raised outside the native event router.
-    static PENDING_FORWARD: RefCell<HashMap<u64, Vec<(Rc<str>, crate::plugin_host::cx::Request)>>> =
-        RefCell::new(HashMap::new());
+    static PENDING_FORWARD: RefCell<HashMap<u64, Vec<Forwarded>>> = RefCell::new(HashMap::new());
 }
 
 /// Stores a freshly rendered `El` subtree for auxiliary window `mailbox_key`.

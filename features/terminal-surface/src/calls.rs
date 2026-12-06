@@ -120,8 +120,7 @@ fn configured_shell(srv: &Server) -> Option<String> {
         .filter(|e| e["type"] == "document")
         .filter_map(|e| e["info"]["shell"].as_str())
         .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .next_back()
+        .rfind(|s| !s.is_empty())
         .map(str::to_owned)
 }
 

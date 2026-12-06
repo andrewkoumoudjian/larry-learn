@@ -379,10 +379,10 @@ pub(super) fn convert_composer_value(
             ) {
                 context.push(json!({ "path": path, "start": start, "end": end }));
             }
-        } else if let Some(comment) = parse_context_comment(item) {
-            if let Ok(v) = serde_json::to_value(comment) {
-                quotes.push(v);
-            }
+        } else if let Some(comment) = parse_context_comment(item)
+            && let Ok(v) = serde_json::to_value(comment)
+        {
+            quotes.push(v);
         }
     }
 

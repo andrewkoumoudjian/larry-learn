@@ -583,13 +583,13 @@ pub fn open_confirmed_app_url(tx: &mut Tx, url: &str, source: browser_policy::Ap
     }
     #[cfg(all(unix, not(target_os = "macos")))]
     {
-        return std::process::Command::new("xdg-open")
+        std::process::Command::new("xdg-open")
             .arg(trimmed)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
-            .is_ok();
+            .is_ok()
     }
     #[cfg(target_arch = "wasm32")]
     {

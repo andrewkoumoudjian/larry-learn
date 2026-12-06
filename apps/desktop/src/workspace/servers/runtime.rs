@@ -239,6 +239,20 @@ fn sync(s: &App) {
         if r.sidecar_gen == reg_stamp.2 {
             r.registry_stamp = Some(reg_stamp);
         }
+        // Larry's subjects beside the servers by address: one ACP connection each
+        // (`docs/larry/BACKEND_SEAM.md` §3.2). The first subject is the app's own server; every
+        // other one is listed here, and its half connects to its agent when a tab asks for it.
+        #[cfg(all(feature = "larry", not(target_arch = "wasm32")))]
+        {
+            let before = r.listed.len();
+            r.listed.retain(|l| !l.key.as_str().starts_with("acp:"));
+            for (key, conn, name, server) in crate::servers::acp::listed() {
+                r.listed.push(Listed { key, attempt: Attempt(1), server, conn, name, signed_out: false });
+            }
+            if r.listed.len() != before {
+                r.version += 1;
+            }
+        }
         if r.inputs == inputs {
             return;
         }

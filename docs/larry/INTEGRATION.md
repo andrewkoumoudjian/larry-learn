@@ -24,9 +24,16 @@ releases the desktop build. Each line gives its source.
 - [ ] Half A: plugins, build.rs, i18n. Half B: 25 Rust registrations wrapped in `if !cfg!(feature = "larry")`. Run them as two workers in parallel.
 
 ## New Larry surfaces (PRUNE.md §4)
-- [ ] features/larry-library (Library home + subject dashboard), features/larry-lesson (lesson panel), features/larry-ask
-      (question dock + command bar): add the kernel, StateSlots and route lines.
-- [ ] Wire `learn_ask` to the question dock: `LarryMcp::pending_questions` / `answer_question` / `cancel_question`.
+- [x] features/larry-library (Library home + subject dashboard), features/larry-lesson (lesson panel), features/larry-ask
+      (question dock + command bar): add the kernel, StateSlots and route lines. — `surfaces/larry/` (`library`, `lesson`,
+      `ask`), registered by `LarryFeature` in `kernel::build` under `if cfg!(feature = "larry")`. Home *is* the library
+      (the machine's page is the navigation), so there are no new route variants; the lesson panel is a native panel
+      provider (`larry-lesson:lesson`) beside the plugins; the dock draws from `composer_face`. The two levers a shot
+      uses to reach a page without a press are `--larry-subject <slug>` and `--larry-dock`.
+- [x] Wire `learn_ask` to the question dock: `LarryMcp::pending_questions` / `answer_question` / `cancel_question`. —
+      `servers::acp::mcp()` exposes the app's server; `surfaces/larry/ask.rs` polls it, answers with `answer_question`,
+      dismisses with `cancel_question`, and closes the dock with `HostAck` when the call returns. *Just tell me* is sent
+      as a `revealed` answer; `retract` and *Save state* stay unwired (`learn_state_export` is the tutor's call).
 
 ## Release (docs/larry/RELEASING.md)
 - [ ] `scripts/build-app.sh` and `bundle.sh`: `--version` string, the `.app` name, the bundle id and the icon. Windows `apps/installer/scripts/package.ps1`

@@ -134,6 +134,18 @@ impl session_view::dock::DockHost for App {
     fn dock_auto_accept(&self) -> bool {
         self.settings.auto_accept
     }
+    /// The answers the request's agent offered, from `Pending::Permission.options`
+    /// (`docs/larry/BACKEND_SEAM.md` §3.4): an ACP agent names its own set, and a request that
+    /// names none — every OpenCode HTTP one — leaves the dock its three.
+    fn dock_permission_offers(&self, id: &str) -> Vec<String> {
+        self.pending
+            .iter()
+            .find_map(|p| match p {
+                opencode_kit::model::Pending::Permission { id: request, options, .. } if request.as_str() == id => Some(options.clone()),
+                _ => None,
+            })
+            .unwrap_or_default()
+    }
     fn dock_question_composer(&self) -> bool {
         // On by default in every build (`settings/model.tsx`, `opencode#68047`).
         self.settings.question_composer()
@@ -375,12 +387,22 @@ impl ComposerHost for App {
         self.queue_editing().is_some()
     }
     fn composer_face(&self, p: &Pal) -> Option<Vec<El>> {
+        // Larry's question dock takes the composer's place while a `learn_ask` waits
+        // (`docs/larry/PRUNE.md` §4); the opencode docks stay the fallback.
+        if cfg!(feature = "larry") {
+            if let Some(dock) = crate::surfaces::larry::ask::face(self, p) {
+                return Some(dock);
+            }
+        }
         session_view::dock::face(self, p)
     }
     fn composer_face_transition(&self) -> Transition {
         crate::question::face_transition(self)
     }
     fn composer_face_bare(&self) -> bool {
+        if cfg!(feature = "larry") && crate::surfaces::larry::ask::bare(self) {
+            return true;
+        }
         session_view::dock::bare(self)
     }
     fn composer_toolbar_items(&self, p: &Pal, scope: &str, queues: bool) -> Vec<El> {

@@ -458,8 +458,7 @@ impl crate::BrowserHost {
             status,
             crate::installer::EngineStatus::Failed(_) | crate::installer::EngineStatus::Unsupported
         );
-        let mut prompts = crate::prompts::TabPromptState::default();
-        prompts.agent_driven = agent_driven;
+        let prompts = crate::prompts::TabPromptState { agent_driven, ..Default::default() };
         let residency = self.initial_residency(id);
         self.tabs.push(crate::client::BrowserTab {
             id,
@@ -852,6 +851,7 @@ impl crate::BrowserHost {
     ///   `<profile>-throwaway/pid-*/opencode-page-downloads/<tab_id>/<file_id>/<file>`).
     /// - Isolated (`RemoteServer` / `Private`) tabs:
     ///   `<profile>-isolated-downloads/pid-<digits>/<tab_id>/<file_id>/<file>` (strictly off `<profile>`).
+    ///
     /// Rejects non-`agent_driven` tabs, `Preview`/`Artifact` tabs, symlinks/reparse points, and
     /// any path outside the tab's own context staging directory.
     pub fn download_path(

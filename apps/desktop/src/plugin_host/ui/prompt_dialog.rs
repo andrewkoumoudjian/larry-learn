@@ -242,6 +242,8 @@ impl ActivePromptDialog {
 
 /// Explicit state machine for host prompt/confirm/alert/select modals.
 /// `queue` and `return_focus` exist only while `Open`, so `Closed` can never hold queued dialogs.
+// One state per window's prompt slot; the open dialog's payload is never held in bulk.
+#[allow(clippy::large_enum_variant)]
 #[derive(Default)]
 pub enum PromptDialogState {
     #[default]

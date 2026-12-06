@@ -52,13 +52,13 @@ impl SnapshotState {
                 }
                 FieldResolveStep::CallDescribe { object_id, cdp_req, .. } => {
                     app.workspace_panes.browser.host.cancel_cdp(*cdp_req);
-                    let _ = send_rpc_cdp(
+                    send_rpc_cdp(
                         app,
                         self.host_id,
                         "Runtime.releaseObject",
                         json!({ "objectId": object_id }),
                         self.cdp_session.clone(),
-                    );
+                    ).ok();
                 }
             },
         }
@@ -442,13 +442,13 @@ pub(super) fn step_snapshot(
                         };
                         return None;
                     };
-                    let _ = send_rpc_cdp(
+                    send_rpc_cdp(
                         app,
                         st.host_id,
                         "Runtime.releaseObject",
                         json!({ "objectId": object_id }),
                         st.cdp_session.clone(),
-                    );
+                    ).ok();
                     let ok_read = resp
                         .ok()
                         .and_then(|v| v.get("result").and_then(|r| r.get("value")).and_then(FieldInfo::from_value))

@@ -239,7 +239,7 @@ impl Item {
 
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Entry {
-    Item(Item),
+    Item(Box<Item>),
     Separator,
     /// A group's title (`Menu.GroupLabel`).
     Group(String),
@@ -364,12 +364,12 @@ impl Menu {
     }
 
     pub fn item(mut self, item: Item) -> Menu {
-        self.entries.push(Entry::Item(item));
+        self.entries.push(Entry::Item(Box::new(item)));
         self
     }
 
     pub fn items(mut self, items: impl IntoIterator<Item = Item>) -> Menu {
-        self.entries.extend(items.into_iter().map(Entry::Item));
+        self.entries.extend(items.into_iter().map(|i| Entry::Item(Box::new(i))));
         self
     }
 

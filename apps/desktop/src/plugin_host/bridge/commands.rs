@@ -489,7 +489,7 @@ pub fn message_menu_items(app: &App, session: &str, message_id: &str, role: &str
             {
                 continue;
             }
-            let enabled = enabled_fn.map_or(true, |f| cx::enter(app, || eval_bool(script, &f, &args, true)));
+            let enabled = enabled_fn.is_none_or(|f| cx::enter(app, || eval_bool(script, &f, &args, true)));
             let icon = spec.icon.as_deref().map(|name| crate::plugin_host::icons::resolve(plugin_id, name));
             out.push((spec.order.unwrap_or(0), MessageMenuItem { key, title: spec.title, icon, enabled }));
         }

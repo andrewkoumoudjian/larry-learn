@@ -290,6 +290,7 @@ impl BrowserHost {
     }
 
     /// Forwards a pointer button press/release to an embedded surface from an auxiliary window.
+    #[allow(clippy::too_many_arguments)]
     pub fn embed_mouse_button(
         &mut self,
         tab_id: u64,

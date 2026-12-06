@@ -11,7 +11,9 @@ use std::io::{self, BufReader, BufWriter, Read, Write};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 
-use crate::format::{self, DEFAULT_FILE_MODE, DIFF_WINDOW_LOG, Entry, FORMAT_NAME, MAGIC, PatchManifest};
+use crate::format::{self, DIFF_WINDOW_LOG, Entry, FORMAT_NAME, MAGIC, PatchManifest};
+#[cfg(not(unix))]
+use crate::format::DEFAULT_FILE_MODE;
 
 const IO_BUF_BYTES: usize = 64 * 1024;
 const DEFAULT_ZSTD_LEVEL: i32 = 19;

@@ -52,6 +52,7 @@ pub(crate) const NO_DIRS: &str = "the OS has no folder for the browser's data";
 /// `OPENCODE_BROWSER_SOCKET`): read only in a debug build, as
 /// `source::inputs` reads `_SOURCE` and `_TRUST`, so a variable can't make a shipped app run an
 /// engine past its trust rule (whoever sets one could also pass a headless flag).
+#[cfg(feature = "engine")]
 pub(crate) fn dev_override(name: &str) -> Option<std::ffi::OsString> {
     cfg!(debug_assertions)
         .then(|| std::env::var_os(name))

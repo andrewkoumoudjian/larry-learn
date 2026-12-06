@@ -633,7 +633,7 @@ pub fn composer_in<S: ComposerHost>(s: &S, p: &Pal, scope: &str) -> El {
                     // `composer-scroll`: a plain `overflow-y: auto` box's bar (`editor.tsx:296-300`), in
                     // the room `editor-pad` keeps for it. Drop the 180 pt cap while holding height for
                     // history previews (`editor.tsx:297`).
-                    .child(crate::scroller::scroller("editor-scroll").bar(crate::scroller::Bar::Styled(crate::scroller::native_bar(p))).build::<S>(
+                    .child(crate::scroller::scroller("editor-scroll").bar(crate::scroller::Bar::Styled(Box::new(crate::scroller::native_bar(p)))).build::<S>(
                         p,
                         {
                             let vp = col()

@@ -44,6 +44,12 @@ use self::snapshot::{
 };
 use super::{boot_record, schema, sql};
 
+/// One seeded window's state: its id, the `state` namespace Desktop stores it under, and its
+/// allow-listed `(key, value)` rows.
+type WindowState = (String, String, Vec<(String, String)>);
+/// What one seeded row group writes back: the rows inserted, and whether the window rows were.
+type Committed = (Vec<(String, String, String)>, bool);
+
 /// Maximum windows imported from an Official Desktop profile.
 const MAX_SEED_WINDOWS: usize = 32;
 /// Maximum value size for any single allow-listed `state` row (1 MiB).
@@ -88,7 +94,7 @@ pub fn recent_tabs_in(dirs: &[PathBuf]) -> Option<(Value, Value)> {
         let res = recent_tabs_from(snap.conn());
         snap.held().then_some(res)
     });
-    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::remove_dir_all(&scratch).ok();
     res.flatten()
 }
 
@@ -99,7 +105,7 @@ pub fn recent_tabs(db: &Path) -> Option<(Value, Value)> {
     let snap = open_snapshot(dir, &scratch).ok()?;
     let res = recent_tabs_from(snap.conn());
     drop(snap);
-    let _ = std::fs::remove_dir_all(&scratch);
+    std::fs::remove_dir_all(&scratch).ok();
     res
 }
 
@@ -246,7 +252,7 @@ pub(crate) fn prior_attempts(conn: &Connection) -> u32 {
 fn record_attempt(conn: &mut Connection, settle_flags: u32, now_ms: i64, why: String) -> SeedOutcome {
     let next = prior_attempts(conn).saturating_add(1);
     let exhausted = next >= MAX_SEED_ATTEMPTS;
-    let _ = (|| -> rusqlite::Result<()> {
+    (|| -> rusqlite::Result<()> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if exhausted {
             tx.execute("DELETE FROM state WHERE name = ?1 AND key = ?2", [META_NS, ATTEMPTS_KEY])?;
@@ -258,7 +264,7 @@ fn record_attempt(conn: &mut Connection, settle_flags: u32, now_ms: i64, why: St
             )?;
         }
         tx.commit()
-    })();
+    })().ok();
     let suffix = if exhausted {
         format!("giving up after {next}/{MAX_SEED_ATTEMPTS} launches; official Desktop data untouched")
     } else {
@@ -395,8 +401,9 @@ fn collect_bundle(dir: &Path, snap: &snapshot::Snapshot) -> Result<SeedBundle, S
             }
         }
     }
-    if window_ids.is_empty() && has_state {
-        if let Some(name) = official
+    if window_ids.is_empty()
+        && has_state
+        && let Some(name) = official
             .query_row(
                 "SELECT name FROM state WHERE name LIKE 'opencode.window.%.dat' GROUP BY name ORDER BY MAX(updated_at) DESC LIMIT 1",
                 [],
@@ -404,11 +411,10 @@ fn collect_bundle(dir: &Path, snap: &snapshot::Snapshot) -> Result<SeedBundle, S
             )
             .optional()
             .map_err(|e| format!("query newest window namespace: {e}"))?
-            && let Some(id) = name.strip_prefix("opencode.window.").and_then(|s| s.strip_suffix(".dat"))
-            && is_safe_window_id(id)
-        {
-            window_ids.push(id.to_owned());
-        }
+        && let Some(id) = name.strip_prefix("opencode.window.").and_then(|s| s.strip_suffix(".dat"))
+        && is_safe_window_id(id)
+    {
+        window_ids.push(id.to_owned());
     }
 
     if let Some(def_url) = settings_val["defaultServerUrl"].as_str().and_then(strip_url_userinfo) {
@@ -426,7 +432,7 @@ fn collect_bundle(dir: &Path, snap: &snapshot::Snapshot) -> Result<SeedBundle, S
 
     // Pass 1 over windows: load allow-listed window state rows and collect open session IDs so
     // `load_session_docs` queries ONLY open sessions (never full historical sessions).
-    let mut per_window: Vec<(String, String, Vec<(String, String)>)> = Vec::with_capacity(window_ids.len());
+    let mut per_window: Vec<WindowState> = Vec::with_capacity(window_ids.len());
     let mut open_sessions: HashSet<String> = HashSet::new();
     for wid in &window_ids {
         let ns = crate::window_namespace(wid);
@@ -618,7 +624,7 @@ pub(crate) fn collect(dirs: &[PathBuf], scratch_parent: &Path) -> Collected {
         let (dir, snap) = match pick_dir(dirs, scratch_parent, in_place) {
             PickResult::None => return Collected::NoSource,
             PickResult::Failed(why) => return Collected::Failed(why),
-            PickResult::Picked(d, s) => (d, s),
+            PickResult::Picked(d, s) => (d, *s),
         };
         let bundle = collect_bundle(&dir, &snap);
         let held = snap.held();
@@ -638,12 +644,12 @@ pub(crate) fn collect(dirs: &[PathBuf], scratch_parent: &Path) -> Collected {
 pub(crate) fn commit(conn: &mut Connection, collected: Collected, settle_flags: u32, now_ms: i64) -> SeedOutcome {
     let (dir, bundle) = match collected {
         Collected::NoSource => {
-            let _ = (|| -> rusqlite::Result<()> {
+            (|| -> rusqlite::Result<()> {
                 let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
                 tx.execute("DELETE FROM state WHERE name = ?1 AND key = ?2", [META_NS, ATTEMPTS_KEY])?;
                 schema::set_flags(&tx, settle_flags)?;
                 tx.commit()
-            })();
+            })().ok();
             return SeedOutcome::NoSource;
         }
         Collected::Failed(why) => return record_attempt(conn, settle_flags, now_ms, why),
@@ -651,7 +657,7 @@ pub(crate) fn commit(conn: &mut Connection, collected: Collected, settle_flags: 
     };
 
     let is_retry = prior_attempts(conn) > 0;
-    let commit = (|| -> rusqlite::Result<(Vec<(String, String, String)>, bool)> {
+    let commit = (|| -> rusqlite::Result<Committed> {
         let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         if is_retry {
             clear_blank_retry_defaults(&tx, &bundle)?;

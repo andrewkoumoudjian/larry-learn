@@ -151,9 +151,7 @@ pub fn resolve_local_root(raw: &str) -> Result<VerifiedLocalPath, LocalPathError
 /// [`crate::resolve_safe_local_workspace_root`] and pass that pinned physical root here; this
 /// function never resolves aliases on its own.
 pub fn verify_within_root(target_lex: &str, root: &str, require_existing_leaf: bool) -> Option<String> {
-    if safe_local_reveal_path(root).is_none() {
-        return None;
-    }
+    safe_local_reveal_path(root)?;
     #[cfg(windows)]
     {
         windows::verify_within_root(target_lex, root, require_existing_leaf)

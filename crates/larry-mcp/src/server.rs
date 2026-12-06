@@ -58,6 +58,13 @@ impl Handler {
     /// The session a call belongs to.
     fn session(&self, context: &RequestContext<RoleServer>) -> Result<SessionKey, Error> {
         if let Some(fixed) = &self.fixed {
+            // One session for the process, but it started before `session/new` named it: take the
+            // id the app bound since, so evidence records the real session, not an empty string.
+            if fixed.session_id().is_empty()
+                && let Some(bound) = self.server.sessions.scope_for(&fixed.token)
+            {
+                return Ok(bound);
+            }
             return Ok(fixed.clone());
         }
         let parts = context

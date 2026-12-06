@@ -155,7 +155,7 @@ pub fn build(ctx: &mut HostCtx<'_>, vmx: &Rc<Vmx>, obj: Val) -> JsResult<()> {
             let st = if sid.is_empty() { "ready" } else { status(sr) };
             let src = sr.map_or(ChangeMode::Git, |r| r.mode).name();
             Ok(map([
-                ("sessionId", (!sid.is_empty()).then(|| Data::String(sid.to_owned())).unwrap_or(Data::Nil)),
+                ("sessionId", if sid.is_empty() { Data::Nil } else { Data::String(sid.to_owned()) }),
                 ("status", Data::String(st.into())),
                 ("source", Data::String(src.into())),
                 ("files", Data::Integer(count as i64)),

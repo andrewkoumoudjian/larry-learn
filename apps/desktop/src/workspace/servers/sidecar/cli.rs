@@ -225,7 +225,7 @@ pub(super) fn clean_stages(staged_binary: &Path, keep: &[String]) {
         }
         let target = entry.path();
         if target.is_dir() {
-            let _ = std::fs::remove_dir_all(&target);
+            std::fs::remove_dir_all(&target).ok();
         }
     }
 }
@@ -328,7 +328,7 @@ fn run_version(binary: &Path) -> Result<String, String> {
         .spawn(move || {
             let mut buf = Vec::new();
             if let Some(ref mut out) = stdout {
-                let _ = out.take(64 << 10).read_to_end(&mut buf);
+                out.take(64 << 10).read_to_end(&mut buf).ok();
             }
             tx.send(buf).ok();
         })
@@ -338,14 +338,14 @@ fn run_version(binary: &Path) -> Result<String, String> {
         match child.try_wait() {
             Ok(Some(status)) => break status,
             Ok(None) if rune::time::Instant::now() >= deadline => {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill().ok();
+                child.wait().ok();
                 return Err("Timed out reading CLI version".into());
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(20)),
             Err(e) => {
-                let _ = child.kill();
-                let _ = child.wait();
+                child.kill().ok();
+                child.wait().ok();
                 return Err(format!("Failed waiting for CLI version: {e}"));
             }
         }
@@ -373,10 +373,10 @@ fn stage_cli(source: &Path, version: &str) -> Result<PathBuf, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755));
+        std::fs::set_permissions(&temp, std::fs::Permissions::from_mode(0o755)).ok();
     }
     if let Err(e) = std::fs::rename(&temp, &destination) {
-        let _ = std::fs::remove_file(&temp);
+        std::fs::remove_file(&temp).ok();
         // Another instance/window may have won the rename race.
         if destination.is_file() {
             return Ok(destination);

@@ -118,7 +118,7 @@ pub(super) fn state_dir_with(var: impl Fn(&str) -> Option<std::ffi::OsString>) -
 pub(super) fn normalize_origin(raw: &str) -> Option<String> {
     let mut parsed = url::Url::parse(raw.trim()).ok()?;
     if parsed.host_str() == Some("0.0.0.0") {
-        let _ = parsed.set_host(Some("127.0.0.1"));
+        parsed.set_host(Some("127.0.0.1")).ok();
     }
     let scheme = parsed.scheme();
     let host = parsed.host_str()?;
@@ -273,11 +273,12 @@ fn reap_child(mut child: Child) {
     }
     #[cfg(unix)]
     {
-        let _ = std::thread::Builder::new()
+        std::thread::Builder::new()
             .name("opencode-svc-reap".into())
             .spawn(move || {
-                let _ = child.wait();
-            });
+                child.wait().ok();
+            })
+            .ok();
     }
 }
 
@@ -600,7 +601,7 @@ pub(super) fn ensure(opts: &EnsureOptions<'_>, disposed: &AtomicBool) -> Result<
                         (opts.on_retry)("Another OpenCode instance may be competing for the local background service.".into());
                     }
                     pool.evict(svc.info.pid);
-                    let _ = stop(opts.file, pty, opts.timing);
+                    stop(opts.file, pty, opts.timing).ok();
                 }
                 Decision::Wait => {}
             }
@@ -675,7 +676,7 @@ fn terminate(file: &Path, info: &Info, timing: EnsureTiming) -> Result<(), Strin
     if let Some(latest) = read_info(file)
         && same_info(&latest, info)
     {
-        let _ = std::fs::remove_file(file);
+        std::fs::remove_file(file).ok();
     }
     Ok(())
 }

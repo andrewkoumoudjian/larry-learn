@@ -115,7 +115,7 @@ fn publish(file: &Path, info: &Info, handoff: Option<Handoff>) {
     };
     let Ok(bytes) = serde_json::to_vec(&sidecar) else { return };
     if let Some(parent) = tmp.parent() {
-        let _ = std::fs::create_dir_all(parent);
+        std::fs::create_dir_all(parent).ok();
     }
     let mut opts = std::fs::OpenOptions::new();
     opts.write(true).create_new(true);
@@ -126,7 +126,7 @@ fn publish(file: &Path, info: &Info, handoff: Option<Handoff>) {
     }
     let wrote = opts.open(&tmp).and_then(|mut f| std::io::Write::write_all(&mut f, &bytes)).is_ok();
     if wrote && std::fs::rename(&tmp, handoff_path(file)).is_err() {
-        let _ = std::fs::remove_file(&tmp);
+        std::fs::remove_file(&tmp).ok();
     }
 }
 
@@ -147,7 +147,7 @@ pub(super) fn prepare(file: &Path, info: &Info, timeout: Duration) {
             {
                 return;
             }
-            let _ = post_pty(info, "/api/experimental/persistent-pty/shutdown", timeout);
+            post_pty(info, "/api/experimental/persistent-pty/shutdown", timeout).ok();
             Some(None)
         }
     };
@@ -185,5 +185,5 @@ pub(super) fn complete(file: &Path, info: &Info) {
 
 /// `PtyHandoff.clear` (`packages/client/src/pty-handoff.ts:91-93`).
 pub(super) fn clear(file: &Path) {
-    let _ = std::fs::remove_file(handoff_path(file));
+    std::fs::remove_file(handoff_path(file)).ok();
 }

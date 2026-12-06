@@ -329,6 +329,8 @@ pub fn view<H: SettingsHost + PopupHost + 'static>(s: &H, p: &Pal) -> El {
     page(p, "settings-models-page", head, body)
 }
 
+// A rune builder: its knobs are the arguments, and a params struct would hide the `H` host.
+#[allow(clippy::too_many_arguments)]
 fn section_header_trigger<H: SettingsHost + 'static>(
     p: &Pal,
     key: &str,

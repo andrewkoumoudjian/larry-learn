@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+// A build script is the startup boundary `clippy.toml`'s reason allows for `std::env::var`.
+#[allow(clippy::disallowed_methods)]
 fn main() -> std::io::Result<()> {
     let out = PathBuf::from(std::env::var_os("OUT_DIR").unwrap_or_default());
     println!("cargo:rustc-check-cfg=cfg(bundle_assets)");

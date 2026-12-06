@@ -63,13 +63,13 @@ pub(super) fn run_mux_loop(
                     code: ResetCode::Cancelled,
                     reason: reason.clone(),
                 }) {
-                    let _ = ws.write(Message::Binary(bytes.into()));
+                    ws.write(Message::Binary(bytes.into())).ok();
                 }
-                let _ = ws.close(Some(CloseFrame {
+                ws.close(Some(CloseFrame {
                     code: CloseCode::from(code),
                     reason: reason.chars().take(120).collect::<String>().into(),
-                }));
-                let _ = ws.flush();
+                })).ok();
+                ws.flush().ok();
             }
             exit_reason = Some((code, reason, false));
             break;
@@ -81,9 +81,9 @@ pub(super) fn run_mux_loop(
             }
             if now >= next_ping {
                 next_ping = now + hb_interval;
-                let _ = ws.write(Message::Ping(Vec::new().into()));
+                ws.write(Message::Ping(Vec::new().into())).ok();
                 let mut token = [0u8; 8];
-                let _ = getrandom::fill(&mut token);
+                getrandom::fill(&mut token).ok();
                 mux.state
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
@@ -155,7 +155,7 @@ pub(super) fn run_mux_loop(
                 Ok(Message::Ping(_)) => {
                     last_heard = Instant::now();
                     reads_done += 1;
-                    let _ = ws.flush();
+                    ws.flush().ok();
                 }
                 Ok(Message::Pong(_) | Message::Frame(_)) => {
                     last_heard = Instant::now();
@@ -227,16 +227,16 @@ pub(super) fn run_mux_loop(
         }
     }
 
-    let _ = mux.poller.delete(tcp_ref(&ws));
+    mux.poller.delete(tcp_ref(&ws)).ok();
     let (code, reason, terminate) = exit_reason.unwrap_or((1000, "Browser tunnel closed.".into(), false));
     if !terminate {
         tcp_ref(&ws).set_nonblocking(false).ok();
         tcp_ref(&ws).set_write_timeout(Some(Duration::from_millis(250))).ok();
-        let _ = ws.close(Some(CloseFrame {
+        ws.close(Some(CloseFrame {
             code: CloseCode::from(code),
             reason: reason.chars().take(120).collect::<String>().into(),
-        }));
-        let _ = ws.flush();
+        })).ok();
+        ws.flush().ok();
     }
     let info = finish_and_notify(&mux, code, reason);
     on_closed(info);
@@ -247,8 +247,8 @@ fn send_goaway_protocol_error(ws: &mut WebSocket<MaybeTlsStream<TcpStream>>, rea
         code: ResetCode::ProtocolError,
         reason: reason.to_owned(),
     }) {
-        let _ = ws.write(Message::Binary(bytes.into()));
-        let _ = ws.flush();
+        ws.write(Message::Binary(bytes.into())).ok();
+        ws.flush().ok();
     }
 }
 
@@ -289,13 +289,10 @@ fn handle_inbound_binary(mux: &ClientMux, raw: &[u8]) -> Option<(u16, String, bo
             }
         }
         Frame::Data { stream_id, data } => {
-            let Some((status, fin_rcvd, recv_win)) = g
+            let (status, fin_rcvd, recv_win) = g
                 .streams
                 .get(&stream_id)
-                .map(|s| (s.status, s.inbound_fin_received, s.recv_window))
-            else {
-                return None;
-            };
+                .map(|s| (s.status, s.inbound_fin_received, s.recv_window))?;
             if status != StreamStatus::Open {
                 return None;
             }
@@ -331,9 +328,7 @@ fn handle_inbound_binary(mux: &ClientMux, raw: &[u8]) -> Option<(u16, String, bo
             }
         }
         Frame::WindowUpdate { stream_id, delta } => {
-            let Some((status, send_win)) = g.streams.get(&stream_id).map(|s| (s.status, s.send_window)) else {
-                return None;
-            };
+            let (status, send_win) = g.streams.get(&stream_id).map(|s| (s.status, s.send_window))?;
             if status != StreamStatus::Open {
                 return None;
             }

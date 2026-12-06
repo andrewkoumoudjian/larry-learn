@@ -171,6 +171,8 @@ fn open(provider: &str, directory: &std::path::Path, store: Arc<dyn SessionStore
         directory: directory.to_path_buf(),
         store,
         mcp: None,
+        mcp_descriptor: None,
+        command: None,
         client: ClientInfo::new("larry-learn", "0.1.0"),
     })
     .map_err(|error| format!("cannot open the agent: {error}"))

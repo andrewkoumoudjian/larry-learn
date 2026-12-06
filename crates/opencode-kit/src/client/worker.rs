@@ -340,14 +340,14 @@ fn handoff_exec(
         let res = run();
         deliver_exec_result(res, task_pid, &task_inbox, &task_wake);
         #[cfg(not(target_arch = "wasm32"))]
-        let _ = done_tx.send(());
+        done_tx.send(()).ok();
     });
     if spawned.is_err() {
         let run = slot.lock().unwrap_or_else(|e| e.into_inner()).take();
         return run.map(|f| f());
     }
     #[cfg(not(target_arch = "wasm32"))]
-    let _ = done_rx.recv_timeout(Duration::from_millis(SEQUENCE_HANDOFF_MS));
+    done_rx.recv_timeout(Duration::from_millis(SEQUENCE_HANDOFF_MS)).ok();
     None
 }
 

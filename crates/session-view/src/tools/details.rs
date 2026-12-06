@@ -444,7 +444,7 @@ fn zone<S: TimelineHost>(s: &S, p: &Pal, sp: &SheetPal, spec: ZoneSpec<'_>, cont
     }
 
     let scroll_key = format!("execute-scroll-{}-{}", spec.id, spec.part);
-    let scrolled = scroller(scroll_key).scroll_xy().bar(Bar::Styled(native_bar(p))).build::<S>(p, viewport, scroll_body);
+    let scrolled = scroller(scroll_key).scroll_xy().bar(Bar::Styled(Box::new(native_bar(p)))).build::<S>(p, viewport, scroll_body);
 
     let copied = spec.copy_text.to_owned();
     let button = row()

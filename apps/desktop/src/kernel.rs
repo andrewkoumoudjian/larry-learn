@@ -141,6 +141,11 @@ pub fn build() -> Kernel<App> {
     b.with_feature(&crate::tabs::snooze::SnoozeFeature);
     b.with_feature(&crate::tabs::strip_motion::StripMotionFeature);
     b.with_feature(&crate::shell::navigation::NewNavigationFeature);
+    // Larry's surfaces (docs/larry/PRUNE.md §4): gated with `cfg!`, never `#[cfg]`, so the call
+    // keeps its text and a build with the switch off is exactly the opencode one.
+    if cfg!(feature = "larry") {
+        b.with_feature(&crate::surfaces::larry::LarryFeature);
+    }
     b.with_feature(&crate::plugin_host::PluginHostFeature);
     b.register_overlay(
         OverlayRegistration::<App>::new("overlay.pickers")

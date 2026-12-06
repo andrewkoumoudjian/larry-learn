@@ -272,9 +272,6 @@ impl Settings {
         self.tab_groups.unwrap_or(false)
     }
 
-    /// Experimental › Smooth timeline (deliveries, text reveals, rolling counts): off unless turned on.
-
-
     fn to_json_base(&self) -> Value {
         json!({
             "showAgentPicker": self.show_agent,

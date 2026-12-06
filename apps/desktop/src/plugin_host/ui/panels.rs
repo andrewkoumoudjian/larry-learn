@@ -28,7 +28,6 @@ struct Panel {
     list: Option<JsFn>,
     on_focus: Option<JsFn>,
     on_close: Option<JsFn>,
-    is_wide: Option<JsFn>,
     tab_title: Option<JsFn>,
     enabled: Option<JsFn>,
     closed_tab: Option<JsFn>,
@@ -77,7 +76,15 @@ pub(crate) fn answer(app: &App, i: usize, key: &str, f: &JsFn, args: &[Data]) ->
 /// A provider per running plugin with panels or `session.panel` menu items, ordered by its
 /// panels' lowest `order`.
 pub fn providers(app: &App) -> Vec<PanelRegistration> {
-    rune::Tracked::untracked(&app.plugins)
+    let mut out: Vec<PanelRegistration> = Vec::new();
+    // Larry's lesson panel is a native provider beside the plugins (`docs/larry/PRUNE.md` §4), so
+    // it joins the strip, the panes and the resize as one of them; its `list` and `render` are the
+    // two arms below.
+    if cfg!(feature = "larry") {
+        out.push(PanelRegistration::new(crate::surfaces::larry::lesson::PLUGIN, 0, SessionPane::Side, false));
+    }
+    out.extend(
+        rune::Tracked::untracked(&app.plugins)
         .listed()
         .filter_map(|(_, p)| {
             let c = p.half.contribs.borrow();
@@ -89,8 +96,9 @@ pub fn providers(app: &App) -> Vec<PanelRegistration> {
             // A transient panel's tabs leave the strip once its `list` no longer names them.
             let transient = c.panels.iter().any(|c| c.spec.transient == Some(true));
             Some(PanelRegistration::new(intern(&p.manifest.id), order, pane(c.panels.first().and_then(|f| f.spec.pane)), transient))
-        })
-        .collect()
+        }),
+    );
+    out
 }
 
 fn pane(p: Option<PanelPane>) -> SessionPane {
@@ -158,7 +166,6 @@ fn panels(app: &App, plugin: &str) -> Option<(usize, Vec<Panel>)> {
             list: c.f("list").cloned(),
             on_focus: c.f("onFocus").cloned(),
             on_close: c.f("onClose").cloned(),
-            is_wide: c.f("isWide").cloned(),
             tab_title: c.f("tabTitle").cloned(),
             enabled: c.f("enabled").cloned(),
             closed_tab: c.f("closedTab").cloned(),
@@ -187,6 +194,9 @@ fn icon_of(plugin: &str, spec: &PanelSpec) -> &'static rune::Icon {
 /// The plugin's tabs for the routed session: one per single panel, and the instance panels'
 /// open tabs as their `list` names them.
 pub fn list(app: &App, ctx: &PanelSessionCtx) -> Vec<PanelTabDesc> {
+    if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::lesson::PLUGIN {
+        return crate::surfaces::larry::lesson::tabs();
+    }
     let Some((i, all)) = panels(app, ctx.plugin) else { return Vec::new() };
     let mut out = Vec::new();
     for p in all.iter().filter(|p| offered(app, i, p, ctx.session_id)) {
@@ -350,6 +360,9 @@ fn active_resize_axes(app: &App, pane: SessionPane, mobile: bool) -> (bool, bool
 
 /// A tab's content.
 pub fn render(app: &App, p: &Pal, ctx: &PanelViewCtx) -> El {
+    if cfg!(feature = "larry") && ctx.plugin == crate::surfaces::larry::lesson::PLUGIN {
+        return crate::surfaces::larry::lesson::view(app, p, ctx);
+    }
     let Some((i, spec_id, is_instance, f)) = find_panel_fn(app, ctx.plugin, &ctx.tab.id, "render") else {
         return rune::el();
     };

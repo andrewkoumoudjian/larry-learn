@@ -41,9 +41,9 @@ type Read = Result<CookieRead, ImportFailure>;
 /// (`packages/gui-plugins/src/browser/profile/index.ts:102`). On a thread of its own: it reads a
 /// folder and may delete files. Called once the launch is over (`launch::engine_fetch`).
 pub(crate) fn sweep_left_copies() {
-    let _ = std::thread::Builder::new().name("browser-import-sweep".into()).spawn(|| {
+    std::thread::Builder::new().name("browser-import-sweep".into()).spawn(|| {
         browser_pane::cookies::database::sweep_snapshots(&SnapshotScratch::new(SnapshotScratch::default_dir()));
-    });
+    }).ok();
 }
 
 /// What the import brings: still being read on the worker, or read and waiting to be sent.
@@ -298,7 +298,7 @@ impl App {
         let filled = slot.clone();
         let spawned = std::thread::Builder::new().name("browser-source-sites".into()).spawn(move || {
             let scratch = SnapshotScratch::new(SnapshotScratch::default_dir());
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+            let now = opencode_platform::wall_ms() as f64 / 1000.0;
             let data = match list_source_sites(&source, &profile, &scratch, now) {
                 SiteList::Listed { sites, order } => map([
                     (
@@ -571,7 +571,7 @@ impl App {
         if let Reading::Pending(slot) = &job.read {
             match slot.lock().ok().and_then(|mut s| s.take()) {
                 Some(Ok(read)) => {
-                    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
+                    let now = opencode_platform::wall_ms() as f64 / 1000.0;
                     let (valid, skipped) = prepare_for_import(&read.cookies, now);
                     job.batches = batches(valid);
                     job.batches.reverse();
@@ -643,7 +643,7 @@ fn read_disk_count(profile: &std::path::Path) -> Option<usize> {
     };
     // Chromium's time: microseconds since 1601-01-01; an expired cookie is not counted, as the
     // engine's listing leaves it out.
-    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_micros() as i64);
+    let unix = opencode_platform::wall_ms().saturating_mul(1000);
     let now = unix + 11_644_473_600 * 1_000_000;
     let scratch = SnapshotScratch::new(SnapshotScratch::default_dir());
     browser_pane::cookies::database::snapshot_database(&file, &scratch, |conn| {

@@ -116,12 +116,12 @@ pub(super) fn maybe_start_capability_probe(app: &mut App) {
         .name("browser-rpc-probe".into())
         .spawn(move || {
             let supported = server.browser_rpc_probe(&location);
-            let _ = worker_tx.send(WorkerMsg::ProbeEnded {
+            worker_tx.send(WorkerMsg::ProbeEnded {
                 server_key: active_server,
                 server,
                 generation,
                 supported,
-            });
+            }).ok();
             if let Some(w) = waker {
                 w();
             }
