@@ -4,5 +4,23 @@ version = "0.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
+description = "Code mode for Larry's MCP server: one tool that runs a sandboxed script against a typed host API"
 
 [dependencies]
+# PsychoScript, the sandboxed JS engine behind Rune's plugins: the bare VM crate at the rev the workspace
+# already locks. `rune-psychoscript` wraps this same crate with the `@rune/ui` runtime and `Script`; code
+# mode wants the VM alone (no window, no GPU, no Rune dependency in the graph).
+psychoscript = { git = "https://github.com/anomalyco/psychoscript", rev = "9586ffb408eb21b8a6181c5296aa4acb6b5ec8f7", default-features = false }
+serde_json = { workspace = true }
+
+# TypeScript erasure for scripts a model writes: oxc parses `.ts` and the annotations are blanked out, at
+# the same versions the workspace already locks (Rune's own TS transform uses these).
+oxc_allocator = "0.159"
+oxc_ast = "0.159"
+oxc_ast_visit = "0.159"
+oxc_parser = { version = "0.159", default-features = false }
+oxc_span = "0.159"
+oxc_syntax = "0.159"
+
+[lints]
+workspace = true

@@ -3257,6 +3257,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "larry-backend"
+version = "0.1.0"
+dependencies = [
+ "larry-acp",
+ "larry-library",
+ "opencode-kit",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "larry-codemode"
 version = "0.1.0"
 dependencies = [
