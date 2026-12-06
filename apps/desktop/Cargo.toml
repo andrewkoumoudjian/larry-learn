@@ -17,10 +17,14 @@ path = "src/main.rs"
 test = false
 
 [features]
-default = ["knobs", "office", "stories"]
+default = ["knobs", "stories", "larry"]
 # Word, Excel and PowerPoint previews (`office`): lazy-downloaded standalone `opencode-office-engine`
 # sidecar and WGPU bitmap compositor. A build without it shows Office files as binary.
 office = ["dep:opencode-feature-office"]
+# Larry Learn: one switch that EXCLUDES the opencode-only surfaces (docs/larry/PRUNE.md §0.3).
+# Off (`--no-default-features`) is today's opencode-rune build; every `if !cfg!(feature = "larry")`
+# keeps the registration text so scripts/tables-check.sh still sees it.
+larry = []
 # Standalone storybook modules under `stories/{composer,shell,timeline}/`.
 stories = []
 # The embedded browser's engine. Enabled on macOS, Windows and Linux below.
