@@ -20,6 +20,7 @@ pub mod hot;
 pub mod i18n;
 pub mod icons;
 pub mod images;
+pub mod inline;
 pub mod js;
 pub mod machines;
 pub mod native_icons;

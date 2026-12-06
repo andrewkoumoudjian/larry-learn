@@ -490,6 +490,13 @@ pub fn markdown_style(p: &Pal, color: Color, width: f32) -> MarkdownStyle {
 /// read, so the card scrolls sideways instead.
 pub const DIAGRAM_MIN_SCALE: f32 = 0.78;
 
+/// The radius of a diagram's card in a reply: `rune_mermaid`'s own (`canvas/mod.rs`,
+/// `Scene::el`'s `radius(6.0)`), which a live visual beside it sits in too.
+pub const DIAGRAM_RADIUS: f32 = 6.0;
+
+/// The room a diagram's card keeps inside that radius (`rune_mermaid`'s `CARD_PAD`).
+pub const DIAGRAM_PAD: f32 = 16.0;
+
 // A task item's checkbox is the browser's own, disabled (`<input type="checkbox" disabled>`):
 // Chromium's grey fill and white tick when checked, a pale box in a grey outline when not.
 fn checkbox(p: &Pal, checked: bool) -> Color {

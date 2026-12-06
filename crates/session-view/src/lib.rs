@@ -51,6 +51,7 @@ pub mod turns;
 pub mod usage;
 pub mod user_parts;
 pub mod user_quotes;
+pub mod viz;
 pub mod working;
 
 use std::ops::Range;
@@ -247,6 +248,12 @@ pub trait TimelineHost: Sized + 'static {
     /// reply's ```` ```ui ```` outlines draw as parts only while one does.
     fn code_block_lang(&self, language: &str) -> bool {
         language == "ui"
+    }
+    /// The app's live visuals for ```` ```viz ```` fences, when it hosts them: a ```` ```viz ````
+    /// fence becomes a part the app's script runtime draws (`viz::VizHost`), and without a host it
+    /// stays the code block it arrived as.
+    fn viz(&self) -> Option<std::rc::Rc<dyn viz::VizHost>> {
+        None
     }
     /// The plugin's view of one such block, `code` its source between the fences, `key` its
     /// place in the reply; `native` is the host's own view of it (an outline), which the plugin
@@ -603,9 +610,17 @@ pub fn poll<S: TimelineHost>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
     changed |= line_reveal::poll(s, now, tx);
     changed |= copied::poll(s, now, tx);
     changed |= diagram::poll(s, now, tx);
+    changed |= viz_poll(s, now, tx);
     changed |= images::poll(s, now, tx);
     changed |= poll_math(s);
     changed
+}
+
+/// Runs the timeline's live visuals: each ```` ```viz ```` fence whose script is due on this frame
+/// (`viz::Vizzes::poll`), and the redraw its work asks for.
+fn viz_poll<S: TimelineHost>(s: &mut S, now: f64, tx: &mut Tx) -> bool {
+    let Some(host) = s.viz() else { return false };
+    host.vizzes().poll(s, now, tx)
 }
 
 /// True on this window's frame after background LaTeX renders finish, so the rows that drew them

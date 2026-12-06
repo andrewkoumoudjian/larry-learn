@@ -18,6 +18,7 @@ pub mod review;
 pub mod skillmap;
 pub mod source;
 pub mod state;
+pub mod viz;
 
 use std::sync::Arc;
 
@@ -203,6 +204,7 @@ pub const TOOLS: &[Tool] = &[
     state::IMPORT,
     code::TOOL,
     code::HELP,
+    viz::TOOL,
     source::SEARCH,
     source::INGEST,
 ];

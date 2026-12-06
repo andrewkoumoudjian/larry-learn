@@ -43,6 +43,19 @@ pub enum Seg {
         /// Its closing fence hasn't come yet.
         open: bool,
     },
+    /// A ```` ```viz ```` fence: a live visual the app's script host runs (`crate::viz`).
+    Viz {
+        /// The fence lines and the script between them.
+        at: Range<usize>,
+        /// The fence's line in the reply (1-based), its key.
+        line: usize,
+        /// The saved name of a fence with an empty body (`crate::viz::Fence::name`).
+        name: Option<String>,
+        /// The script, between the fences.
+        code: Range<usize>,
+        /// Its closing fence hasn't come yet.
+        open: bool,
+    },
 }
 
 /// Space around an outline, as Markdown spaces a code block (rune-kit's `margins`).
@@ -61,10 +74,13 @@ fn may_open_ui(line: &str) -> bool {
     n >= 3 && "ui".starts_with(t[n..].trim_end())
 }
 
-/// Whether `body` contains a ```` ```ui ```` / `~~~ui` outline or (while `streaming`) ends on an
+/// Whether `body` contains a ```` ```ui ```` / `~~~ui` outline, or (while `streaming`) ends on an
 /// incomplete line that may yet open one.
+///
+/// A ```` ```viz ```` fence holds its row the same way, so a half-written one never flashes as code
+/// on the way in (`crate::viz`).
 pub fn may_have_ui(body: &str, streaming: bool) -> bool {
-    if body.contains("```ui") || body.contains("~~~ui") {
+    if body.contains("```ui") || body.contains("~~~ui") || body.contains("```viz") || body.contains("~~~viz") {
         return true;
     }
     if streaming && !body.ends_with('\n') {
@@ -74,9 +90,61 @@ pub fn may_have_ui(body: &str, streaming: bool) -> bool {
     false
 }
 
-/// Cuts `body` into Markdown runs and outlines, or None when it has no outline (nor the start
-/// of one held back while streaming), so it draws as it always has.
+/// Cuts `body` into Markdown runs, outlines and live visuals, or None when it has none of them
+/// (nor the start of one held back while streaming), so it draws as it always has.
 pub fn split(body: &str, streaming: bool) -> Option<Vec<Seg>> {
+    split_for(body, streaming, true)
+}
+
+/// [`split`], saying whether the host can draw ```` ```viz ```` fences: one that can't leaves them
+/// the code blocks they are.
+pub fn split_for(body: &str, streaming: bool, viz: bool) -> Option<Vec<Seg>> {
+    let fences = if viz { crate::viz::fences(body) } else { Vec::new() };
+    let outlines = split_outlines(body, streaming);
+    match (outlines, fences.is_empty()) {
+        (Some(segs), true) => Some(segs),
+        (Some(segs), false) => Some(cut(body, segs, &fences)),
+        (None, false) => Some(plain(body, &fences)),
+        (None, true) => None,
+    }
+}
+
+/// Cuts every Markdown run `segs` leaves by the visuals inside it.
+fn cut(body: &str, segs: Vec<Seg>, fences: &[crate::viz::Fence]) -> Vec<Seg> {
+    let mut out = Vec::new();
+    for seg in segs {
+        match seg {
+            Seg::Md(run) => cut_run(body, run, fences, &mut out),
+            other => out.push(other),
+        }
+    }
+    out
+}
+
+/// A reply that is only Markdown and visuals.
+fn plain(body: &str, fences: &[crate::viz::Fence]) -> Vec<Seg> {
+    let mut out = Vec::new();
+    cut_run(body, 0..body.len(), fences, &mut out);
+    out
+}
+
+/// `run` as Markdown and visuals: each fence lying wholly inside it becomes a [`Seg::Viz`].
+fn cut_run(body: &str, run: Range<usize>, fences: &[crate::viz::Fence], out: &mut Vec<Seg>) {
+    let mut at = run.start;
+    for fence in fences.iter().filter(|f| f.at.start >= run.start && f.at.end <= run.end) {
+        if !body[at..fence.at.start].trim().is_empty() {
+            out.push(Seg::Md(at..fence.at.start));
+        }
+        out.push(Seg::Viz { at: fence.at.clone(), line: fence.line, name: fence.name.clone(), code: fence.code.clone(), open: fence.open });
+        at = fence.at.end;
+    }
+    if at < run.end && !body[at..run.end].trim().is_empty() {
+        out.push(Seg::Md(at..run.end));
+    }
+}
+
+/// The outlines alone: the reply's own split, before visuals are cut out of its prose.
+fn split_outlines(body: &str, streaming: bool) -> Option<Vec<Seg>> {
     let tail_at = if streaming && !body.ends_with('\n') { body.rfind('\n').map_or(0, |i| i + 1) } else { body.len() };
     let tail_opens = may_open_ui(&body[tail_at..]);
     if !tail_opens && !body.contains("```ui") && !body.contains("~~~ui") {
@@ -131,6 +199,8 @@ pub fn find(body: &str, query: &str) -> Vec<Vec<Range<usize>>> {
                     out.extend(inline::find(piece, query).into_iter().map(|m| shift(m, at)));
                 }
             }
+            // A visual's words are its script's, not the reply's: Find reads the prose around it.
+            Seg::Viz { .. } => {}
         }
     }
     out
@@ -159,11 +229,13 @@ pub(crate) fn hits_in(hits: Hits<'_>, r: &Range<usize>) -> Vec<(usize, Vec<Range
 /// files (`TimelineHost::code_links`).
 #[allow(clippy::too_many_arguments)]
 pub fn reply<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &str, fade: f32, streaming: bool, hits: Hits<'_>, chips: &[(String, String)], links: Option<std::rc::Rc<std::collections::HashSet<String>>>) -> Option<El> {
-    // Outlines draw as parts only while a plugin renders `ui` blocks (Rune UI); else as code.
-    if !s.code_block_lang("ui") {
+    // Outlines draw as parts only while a plugin renders `ui` blocks (Rune UI) and visuals only
+    // while the app hosts their scripts; else both stay the code they arrived as.
+    let viz = s.viz().is_some();
+    if !s.code_block_lang("ui") && !viz {
         return None;
     }
-    let segs = split(src, streaming)?;
+    let segs = split_for(src, streaming, viz)?;
     let width = width(s);
     let mut root: Option<El> = None;
     let mut below = 0.0f32;
@@ -177,6 +249,16 @@ pub fn reply<S: TimelineHost>(s: &S, p: &Pal, row_key: &str, src: &str, fade: f3
                 // The first run is the root and keeps its blocks' keys from before any fence.
                 let el = if i == 0 { el } else { el.key(format!("md-{}", r.start)) };
                 (el, md_edges(&src[r]))
+            }
+            Seg::Viz { at, line, name, code, open } => {
+                // While it streams, the fence is read as the code it is; a closed one is a visual.
+                let el = if streaming && open {
+                    crate::style::markdown_styled::<S, _>(p, &src[at.clone()], fade, true, markdown_style(p, p.text, width), Vec::<(Range<usize>, rune_kit::Highlight)>::new(), crate::copied::current(s), Some(crate::images::md_media(s)), chips, None, links.clone())
+                } else {
+                    let scope = format!("{row_key}-viz-{line}");
+                    crate::viz::fence::<S>(s, p, &scope, line, &src[code], name.as_deref(), false)
+                };
+                (col().key(format!("viz-{line}")).w_full().animate_layout().child(el), UI_EDGES)
             }
             Seg::Ui { at, src_at, line, nodes, code, open } => {
                 let marks: Vec<inline::Mark> = hits_in(hits, &at).into_iter().map(|(i, m, on)| (i, shift(m, at.start), on)).collect();
@@ -210,7 +292,7 @@ pub fn standalone<S: TimelineHost>(p: &Pal, source: &str, width: f32, streaming:
     let body = format!("```ui\n{source}\n```\n");
     split(&body, streaming)?.into_iter().find_map(|s| match s {
         Seg::Ui { src_at, nodes, .. } => Some(inline::outline::<S>(p, &body, src_at, &nodes, width, 0.0, Vec::new())),
-        Seg::Md(_) => None,
+        Seg::Md(_) | Seg::Viz { .. } => None,
     })
 }
 

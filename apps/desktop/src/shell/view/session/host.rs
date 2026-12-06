@@ -55,6 +55,9 @@ impl session_view::TimelineHost for App {
     fn code_block(&self, p: &palette::Pal, language: &str, key: &str, code: &str, streaming: bool, version: u64, native: rune::El) -> Option<rune::El> {
         plugin_host::surfaces::code_block(self, p, language, key, code, streaming, version, native)
     }
+    fn viz(&self) -> Option<std::rc::Rc<dyn session_view::viz::VizHost>> {
+        Some(crate::session::timeline::viz::host())
+    }
     fn shell_output(&self, shell: &str) -> Option<&str> {
         self.kernel.slots.untracked(&crate::subagents::SHELLS).follow.output(shell)
     }
