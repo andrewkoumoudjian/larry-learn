@@ -1,8 +1,15 @@
 [package]
 name = "larry-library"
 version = "0.1.0"
+description = "Larry Learn's library on disk: read model and atomic writers (docs/larry/PLAN.md §3)"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+
+[lints]
+workspace = true

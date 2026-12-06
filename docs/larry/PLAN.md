@@ -129,7 +129,7 @@ Modes (chosen when starting a session; each is an opencode agent or command):
 ```
 
 Levels: 0 unaware · 1 heard of it · 2 can follow along · 3 can do with help · 4 can do independently ·
-5 can teach it / handle edge cases. Raising a level requires at least 2 `pass` evidence entries
+5 can teach it / handle edge cases. Raising a level goes one step at a time (starting levels come from placement through skill-map init) and requires at least 2 `pass` evidence entries
 recorded *after* the last level change, with at least one `prompted:false` (unprompted recall).
 Level 5 also requires a `teachback` pass and an edge-case pass. A `fail` on `review` lowers the level by 1.
 Spaced review intervals by level: 1d, 2d, 4d, 7d, 14d, 30d.
