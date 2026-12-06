@@ -69,6 +69,10 @@ impl UserError {
                 Some(m) => (format!("{server} refused it. It says:"), Some(m), None),
                 None => (format!("{server} refused it (HTTP {status})."), None, None),
             },
+            // A backend that doesn't answer this path at all (an ACP agent has no `/api/vcs`, no
+            // `/api/pty`): quiet and typed, as `WireKind::Unsupported` says, because the surface
+            // behind it is hidden and this is not the network's fault.
+            WireKind::Unsupported => ("This backend doesn't answer that.".into(), None, None),
             WireKind::Shape(m) | WireKind::Other(m) => (sentence(m), None, None),
         };
         let details = format!("Action: {what}\nServer: {server}\nCall: {} {}\nError: {}", e.method, e.path, e.kind);

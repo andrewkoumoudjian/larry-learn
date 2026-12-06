@@ -1,7 +1,8 @@
 //! OpenTelemetry traces for a local Motel: OTLP/HTTP JSON to 127.0.0.1 only, posted by one
 //! background thread. The UI thread only pushes finished spans onto a channel; when nothing
 //! listens the batch is dropped. Attributes carry ids, counts, sizes and timings, never
-//! message text or image data. `OPENCODE_RUNE_OTEL=0` turns it off; tests send only with `=1`.
+//! message text or image data. Off unless a run sets `OPENCODE_RUNE_OTEL=1` (Larry Learn:
+//! nothing exports by default); `=0` turns it off.
 //!
 //! `session.open` runs from the click to the first frame that paints the session's messages.
 //! Its children come from the page reader (`fetch`, `parse`, `images`), the opening gate
@@ -56,10 +57,12 @@ fn on() -> bool {
 }
 
 pub fn enabled() -> bool {
+    // Larry Learn: disabled upstream endpoint. A collector hears nothing unless the run asks for
+    // it by name (`OPENCODE_RUNE_OTEL=1`); the default was on, aimed at Motel on 127.0.0.1:27686.
     match std::env::var_os("OPENCODE_RUNE_OTEL").and_then(|v| v.into_string().ok()).as_deref() {
         Some("0") => false,
         Some("1") => true,
-        _ => true,
+        _ => false,
     }
 }
 

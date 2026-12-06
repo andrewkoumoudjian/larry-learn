@@ -66,6 +66,13 @@ pub trait Platform: Send + Sync + 'static {
 /// This build's updater, or `None` where none runs (a development build, a build without a
 /// release feed, a bare `cargo` binary on macOS). Linux only checks: it offers the download.
 pub fn make(exe: &Path, version: &str, build_channel: &str, updates: PathBuf) -> Option<Arc<dyn Platform>> {
+    // Larry Learn: disabled upstream endpoint. This fork has no release feed, so no platform
+    // updater is built and nothing checks, downloads, or opens Anomaly's release service; only a
+    // development run's local loopback feed (`OPENCODE_RUNE_UPDATE_FEED`) still gets one.
+    if !super::feed::local_feed_only() {
+        let _ = (exe, version, build_channel, updates);
+        return None;
+    }
     #[cfg(target_os = "macos")]
     {
         let _ = (version, build_channel);

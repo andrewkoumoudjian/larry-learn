@@ -9,7 +9,9 @@ const whatsnew = {};
 // Bounds the changelog request, so a stalled connection never opens a dialog mid-session.
 whatsnew.TIMEOUT = 15;
 
-whatsnew.CHANGELOG_URL = "https://opencode.ai/changelog.json";
+// Larry Learn: disabled upstream endpoint. Empty, so the load effect below fails at once instead
+// of asking opencode.ai for a changelog; this fork has no release notes to show.
+whatsnew.CHANGELOG_URL = "";
 
 const DONE = Object.freeze({ status: "done" });
 

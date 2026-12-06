@@ -17,7 +17,7 @@ const TITLE: TextStyle = TextStyle::new(13.0, 500.0).lh(16.0);
 
 /// Localized OS window title for the popped-out Settings window (`shell.tsx:99`).
 pub(crate) fn window_title() -> String {
-    format!("{} \u{00b7} OpenCode", t!("sidebar.settings"))
+    format!("{} \u{00b7} {}", t!("sidebar.settings"), crate::launch::PRODUCT_NAME)
 }
 
 /// Dedicated Settings window layout (`SettingsWindowShell`).

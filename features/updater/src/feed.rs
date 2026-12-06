@@ -115,6 +115,14 @@ pub fn harness_opt_in() -> bool {
     )
 }
 
+/// Larry Learn: disabled upstream endpoint. Whether this build has a release feed at all: only a
+/// development run's local loopback feed (`OPENCODE_RUNE_UPDATE_FEED`), never Anomaly's service
+/// ([`DEFAULT_SERVICE_URL`] is empty). `platform::make` builds no updater without one, so nothing
+/// checks, downloads or installs from an upstream feed.
+pub fn local_feed_only() -> bool {
+    debug_release_url().or_else(debug_feed).is_some_and(|url| loopback(&url))
+}
+
 /// A variable's trimmed value, when set and not empty.
 #[allow(clippy::disallowed_methods)]
 pub fn env(name: &str) -> Option<String> {

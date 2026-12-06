@@ -35,8 +35,11 @@ pub const TRUST: &str = match option_env!("OPENCODE_OFFICE_ENGINE_TRUST") {
     None => DEV_TRUST,
 };
 
+// Larry Learn: disabled upstream endpoint. Empty, so this build has no office-engine index and
+// downloads nothing from Anomaly's release service; a development run can still point at a local
+// index with `OPENCODE_OFFICE_ENGINE_SOURCE` (`file:` or a loopback `http://`).
 #[cfg(any(all(windows, not(debug_assertions)), target_os = "macos", all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64"))))]
-const RELEASE_SOURCE: &str = "https://anoma.ly/release/opencode-rune/office-engine/stable.json";
+const RELEASE_SOURCE: &str = "";
 
 #[cfg(all(windows, debug_assertions))]
 const DEV_SOURCE: &str = "http://127.0.0.1:47982/index.json";

@@ -1,8 +1,37 @@
 use super::*;
 
+use rune::TextStyle;
+
+/// The new-session wordmark's ink: the block logo's letters at the same 16% the logo draws them
+/// at (`egg::view::wordmark_parts`), so the words sit in the page as quietly as the blocks did.
+fn wordmark_ink(p: &Pal) -> rune::Color {
+    let (stem, _weak) = crate::egg::view::letter_colors(p);
+    stem.alpha(stem.a * 0.16)
+}
+
+/// The wordmark's font size for a panel `width`: the height of the box the logo took
+/// (`egg::view::rest_geo`: 80% of up to 720 pt at the logo's 234:42), so the name fills the same
+/// place at any window size.
+fn wordmark_size(width: f32) -> f32 {
+    let width = if width > 0.0 { width } else { 1280.0 };
+    let span = 0.8 * (width - 48.0).min(720.0);
+    (span * 42.0 / 234.0).clamp(16.0, 160.0)
+}
+
+/// The new-session wordmark: the product's name, centred where upstream draws OpenCode's block
+/// logo (and its Easter egg's lodger). The logo's own Easter egg stays compiled in but never
+/// starts, as nothing here carries its grip.
+fn wordmark(p: &Pal, width: f32) -> El {
+    let style = TextStyle::new(wordmark_size(width), 600.0).tracking(-0.02);
+    row()
+        .key("wordmark-row")
+        .w_full()
+        .justify_center()
+        .child(text(crate::launch::PRODUCT_NAME).key("wordmark").font(style).color(wordmark_ink(p)))
+}
+
 /// The new-session page, as Desktop's `new-session/view.tsx`: the wordmark about a quarter of
-/// the way down, the composer 32 below it with where the session will start under that, and the
-/// wordmark's Easter egg (`egg`) about them while it's out.
+/// the way down, the composer 32 below it with where the session will start under that.
 /// `width`: the panel's width last frame.
 pub(crate) fn draft_page(s: &App, p: &Pal, width: f32) -> El {
     // A server that refused our credentials or runs an incompatible version covers the draft
@@ -26,7 +55,7 @@ pub(crate) fn draft_page(s: &App, p: &Pal, width: f32) -> El {
         .key("draft-content")
         .w_full()
         .max_w(880.0)
-        .child(crate::egg::view::wordmark(s, p, width, above_h.map(|a| 48.0 + a), p.dark))
+        .child(wordmark(p, width))
         .child(crate::egg::view::composer_wrap(s, wrap))
         .children((!after.is_empty()).then(|| col().key("plugin-draft-composer-after").w_full().mt(12.0).gap(8.0).children(after)));
     let above = match above_h {

@@ -338,6 +338,12 @@ module.exports = plugin.defineWindow((ctx) => {
             highlightIndex = 0;
             Dialog.Open("release", { highlights: effect.content.highlights });
         } else if (effect.type === "load") {
+            // Larry Learn: disabled upstream endpoint. No changelog URL means no request: the
+            // release notes settle unseen, as a failed load does.
+            if (!whatsnew.CHANGELOG_URL) {
+                dispatchWhatsNew({ type: "load.failed" });
+                return;
+            }
             timer = task.delay(effect.timeout, () => {
                 timer = null;
                 dispatchWhatsNew({ type: "load.timed-out" });

@@ -32,7 +32,7 @@ pub use boot::leave_install_folder;
 #[cfg(windows)]
 pub use boot::warm_gpu_if_asked;
 pub use boot::{
-    Accepted, FIRST_PATIENCE, First, GRACE, Ready, defer, deferred, initial_server, window_title,
+    Accepted, FIRST_PATIENCE, First, GRACE, PRODUCT_NAME, Ready, defer, deferred, initial_server, window_title,
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use boot::{

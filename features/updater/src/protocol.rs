@@ -1,11 +1,13 @@
-//! Anomaly Release protocol v1 (`https://anoma.ly/release`) manifest parser and update decision
-//! rules. Versions are display text and never ordered:
-//! an install updates whenever the channel's current release differs from the running build.
+//! Anomaly Release protocol v1 manifest parser and update decision rules. Larry Learn has no
+//! release feed ([`DEFAULT_SERVICE_URL`] is empty) and builds no platform updater; the parser
+//! stays for a local loopback feed and for the code the platforms share. Versions are display
+//! text and never ordered: an install updates whenever the channel's current release differs
+//! from the running build.
 
 use serde_json::Value;
 
 #[cfg_attr(not(any(target_os = "macos", windows)), allow(dead_code))]
-pub const DEFAULT_SERVICE_URL: &str = "https://anoma.ly/release";
+pub const DEFAULT_SERVICE_URL: &str = "";
 pub const APP_NAME: &str = "opencode";
 pub const ARTIFACT_NAME: &str = "desktop-rune";
 pub const TARGET_MACOS_ARM64: &str = "macos-arm64";

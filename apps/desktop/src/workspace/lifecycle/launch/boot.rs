@@ -102,7 +102,7 @@ pub fn print_version_if_asked() {
         // no reason to panic.
         std::io::Write::write_fmt(
             &mut std::io::stdout(),
-            format_args!("opencode-rune {} ({})\n", crate::updater::build_version(), crate::updater::build_channel()),
+            format_args!("larry-learn {} ({})\n", crate::updater::build_version(), crate::updater::build_channel()),
         )
         .ok();
         std::process::exit(0);
@@ -150,14 +150,19 @@ pub fn unwind_check_if_asked() {
     .ok();
     std::process::exit(if caught && alone && dropped == 34 { 0 } else { 1 });
 }
-/// Window title (`"OpenCode (Rune)"` on `main`, `"OpenCode (Rune) · <branch>"` on PR builds).
+/// The product's name: the title bar, About, the taskbar and the toasts name this app so.
+pub const PRODUCT_NAME: &str = "Larry Learn";
+/// The product's id: Linux's window `app_id` (`WM_CLASS`/Wayland `app_id`, matched to
+/// `dev.larrylearn.app.desktop`) and, on Windows, the AppUserModelID and uninstall key suffix
+/// (`win_install::Product::from_build` takes `OPENCODE_RUNE_BUNDLE_ID` when a build sets one).
+pub const PRODUCT_ID: &str = "dev.larrylearn.app";
+
+/// Window title: [`PRODUCT_NAME`] on `main` and local builds, `Larry Learn · <branch>` on PR
+/// builds; a release overrides it with `OPENCODE_RUNE_WINDOW_TITLE`.
 pub fn window_title() -> &'static str {
-    // Stable and beta builds name themselves after their channel (`win_install::default_name`).
-    #[cfg(not(target_arch = "wasm32"))]
-    let fallback = win_install::default_name(option_env!("OPENCODE_RUNE_BUILD_CHANNEL"));
-    #[cfg(target_arch = "wasm32")]
-    let fallback = "OpenCode (Rune)";
-    option_env!("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or(fallback)
+    // Larry Learn: the installed builds of this fork ship on one channel, so they share one name
+    // (`win_install::default_name` still names the upstream channel's builds).
+    option_env!("OPENCODE_RUNE_WINDOW_TITLE").unwrap_or(PRODUCT_NAME)
 }
 
 /// The build's identity: its name, its app id (the Windows AppUserModelID, the uninstall
@@ -213,11 +218,11 @@ pub fn apply_app_icon() {
 /// of the icon in its exe (1.4 MiB).
 ///
 /// Linux: the desktop finds the app's icon by the window's application id (Wayland `app_id`, X11
-/// `WM_CLASS`), matched to `opencode-rune.desktop`, as Desktop's `StartupWMClass: appId` does.
+/// `WM_CLASS`), matched to `dev.larrylearn.app.desktop`, as Desktop's `StartupWMClass: appId` does.
 #[cfg(all(not(target_os = "windows"), not(target_arch = "wasm32")))]
 pub fn apply_app_icon() {
     #[cfg(target_os = "linux")]
-    rune::set_app_id("opencode-rune");
+    rune::set_app_id(PRODUCT_ID);
     #[cfg(all(target_os = "macos", not(bundle_assets)))]
     {
         let bundled = std::env::current_exe()

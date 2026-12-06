@@ -1,4 +1,8 @@
-# OpenCode (Rune) (`apps/desktop`)
+# Larry Learn (`apps/desktop`)
+
+Larry Learn's desktop app: the OpenCode (Rune) shell (`anomalyco/opencode-rune@a997e30`,
+crate `opencode-desktop`), rebranded. Linux build instructions, the measured build and the
+headless render loop are in [`docs/larry/BUILDING.md`](../../docs/larry/BUILDING.md).
 
 - `cargo run -p opencode-desktop -- --live` runs against a local OpenCode server (`http://127.0.0.1:4096` or `~/.config/opencode/service.json`; override with `--server URL` or `OPENCODE_SERVER_URL`).
 - For fast local iteration (`scripts/dev-fast.sh` / `pwsh scripts/dev-fast.ps1` with Psychoscript JS `--plugin-hot`), see [`docs/fast-builds.md`](../../docs/fast-builds.md).
