@@ -92,6 +92,7 @@ Measured on the build machine (Arch x86_64, 4 cores, 15 GB, other workers' build
 | Ghostty VT archive, once, uncapped (§3) | **1510 s (25 min)** |
 | Remaining crates + `opencode-desktop` + link | **1017 s (17 min)** |
 | Incremental: one file in `launch/mod.rs`, relink included | **264 s (4 min 22 s)** |
+| After the WP-A seam landed in `opencode-kit` (`Server` delegates to `Arc<dyn Backend>`, `WireKind::Unsupported`) | **208 s (3 min 28 s)** |
 | `target/dev-fast` | **6.4 GB**; the binary itself 288 MB |
 | Whole `target/` (this worker's target dir plus every other worker's) | 24 GB |
 | `/home` free, before → after | 26 GB → 38 GB (other workers freed space meanwhile; this build never went below 5 GB) |
@@ -296,6 +297,7 @@ whatever URLs a learner clicks.
 | `apps/desktop/src/plugin_host/native/browser.rs`, `…/browser/web.rs`, `…/browser/github_pr.rs`, `apps/desktop/src/surfaces/browser/rpc/exec/profile.rs` | "in Larry Learn" browser messages, `User-Agent: Larry Learn` |
 | `apps/desktop/src/session/timeline/genui/skill.rs` | the `rune-ui` skill text names Larry Learn |
 | `apps/desktop/src/workspace/system/install.rs` | the Windows uninstall copy |
+| `apps/desktop/src/workspace/system/errors.rs` | the one arm the WP-A seam needs: `WireKind::Unsupported` → "This backend doesn't answer that." — a quiet typed answer, since the surface behind a path no backend answers is hidden |
 | `apps/desktop/src/dialogs/settings/updater_fallback.rs`, `apps/desktop/src/surfaces/updater.rs` | the updater's fallback strings |
 | `apps/desktop/src/main.rs`, `apps/desktop/README.md` | docs |
 | `apps/desktop/scripts/package-linux.sh` | AppImage stem `Larry-Learn-…`, `/usr/bin/larry-learn`, `dev.larrylearn.app.desktop`, `Icon`/`StartupWMClass=dev.larrylearn.app`, hicolor `dev.larrylearn.app.png`, docs and AppArmor profile `larry-learn`, `.deb`/`.rpm` `larry-learn`, `Maintainer: Larry Learn <noreply@larrylearn.dev>`, and the script's own post-build assertions updated to match |
