@@ -87,6 +87,9 @@ A raise from L to L+1 (always one step) requires, among evidence **since the las
    is always spaced;
 3. for level 5: a `teachback` pass, and a pass tagged `edge_case` or `challenge_defended`.
 
+`diagnostic` entries never count toward a raise: they measure where the learner starts, so the evidence that placed a
+subskill at L cannot also earn L+1 (`Evidence::is_countable_pass`).
+
 A `fail` on `review` lowers the level by 1 and logs a misconception if one was exposed.
 
 ### 3.3 Tools (`larry-mcp`)
