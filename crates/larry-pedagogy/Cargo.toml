@@ -1,8 +1,12 @@
 [package]
 name = "larry-pedagogy"
 version = "0.1.0"
+description = "Larry's teaching text: doctrine, mode preambles, subagent briefs and the AGENTS.md template (docs/larry/PLAN.md §1, §2)"
 edition = "2024"
 license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]
+
+[lints]
+workspace = true
