@@ -367,8 +367,8 @@ pub(in crate::audio) fn start_platform_capture(
                                 carry.extend_from_slice(&raw[..take]);
                                 offset = take;
                                 if carry.len() == frame_bytes {
-                                    for pair in carry.chunks_exact(2) {
-                                        let s = i16::from_le_bytes([pair[0], pair[1]]);
+                                    for pair in carry.as_chunks::<2>().0 {
+                                        let s = i16::from_le_bytes(*pair);
                                         floats.push(f32::from(s) / 32768.0);
                                     }
                                     carry.clear();
@@ -376,8 +376,8 @@ pub(in crate::audio) fn start_platform_capture(
                             }
                             let rem = n - offset;
                             let aligned = rem - (rem % frame_bytes);
-                            for pair in raw[offset..offset + aligned].chunks_exact(2) {
-                                let s = i16::from_le_bytes([pair[0], pair[1]]);
+                            for pair in raw[offset..offset + aligned].as_chunks::<2>().0 {
+                                let s = i16::from_le_bytes(*pair);
                                 floats.push(f32::from(s) / 32768.0);
                             }
                             if aligned < rem {

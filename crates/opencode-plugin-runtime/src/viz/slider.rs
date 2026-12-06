@@ -165,14 +165,17 @@ fn readout(value: f64, step: f64, format: &str) -> String {
     if format.contains("{v}") {
         return format.replace("{v}", &body);
     }
+    // `%d`, `%f`, `%.2f`, each optionally followed by a suffix (`%d°`). Split on chars, not bytes:
+    // a suffix like `°` is two bytes.
     if let Some(spec) = format.strip_prefix('%') {
-        let (flags, kind) = spec.split_at(spec.len().saturating_sub(1));
-        let places = flags.trim_start_matches('.').parse::<usize>().ok().filter(|_| flags.starts_with('.'));
-        return match kind {
-            "d" => grouped(value.round(), 0),
-            "f" => grouped(value, places.unwrap_or(digits)),
-            _ => body,
-        };
+        let at = spec.find(|c: char| c != '.' && !c.is_ascii_digit()).unwrap_or(spec.len());
+        let (flags, rest) = spec.split_at(at);
+        if !rest.starts_with(['d', 'f']) {
+            return body;
+        }
+        let places = flags.strip_prefix('.').and_then(|n| n.parse::<usize>().ok());
+        let number = if rest.starts_with('d') { grouped(value.round(), 0) } else { grouped(value, places.unwrap_or(digits)) };
+        return format!("{number}{}", &rest[1..]);
     }
     if format.is_empty() { body } else { format!("{body} {format}") }
 }

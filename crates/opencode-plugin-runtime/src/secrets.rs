@@ -218,12 +218,12 @@ mod backend {
             Ok(c) => c,
             Err(_) => return false,
         };
-        if let Some(mut stdin) = child.stdin.take() {
-            if stdin.write_all(encoded.as_bytes()).is_err() {
-                child.kill().ok();
-                child.wait().ok();
-                return false;
-            }
+        if let Some(mut stdin) = child.stdin.take()
+            && stdin.write_all(encoded.as_bytes()).is_err()
+        {
+            child.kill().ok();
+            child.wait().ok();
+            return false;
         }
         child.wait().is_ok_and(|s| s.success())
     }
