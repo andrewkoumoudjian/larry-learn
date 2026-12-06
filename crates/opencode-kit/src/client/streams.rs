@@ -138,11 +138,19 @@ fn check(s: &Arc<Stream>, at: Instant) {
 
 /// Whether `server` answers at all, on a connection of its own (a pooled one may be the dead
 /// one): any HTTP answer counts, a refusal or silence past [`CHECK`] doesn't.
+///
+/// Only a URL's server has an answer to check: the address and the certificate store
+/// (`net_trust::agent_config_for`) are the HTTP backend's own, and a stream of one that isn't is
+/// never in this list.
 fn answers(server: &Server) -> Result<(), WireError> {
-    let config = net_trust::agent_config_for(&server.base).timeout_global(Some(CHECK)).http_status_as_error(false).max_redirects(0).max_idle_connections(0);
-    let agent: ureq::Agent = if http::loopback(&server.base) { config.proxy(None) } else { config }.build().into();
-    let mut req = agent.get(format!("{}/api/info", server.base));
-    if let Some(a) = &server.auth {
+    let Some(http) = server.http() else {
+        return Ok(());
+    };
+    let base = &http.base;
+    let config = net_trust::agent_config_for(base).timeout_global(Some(CHECK)).http_status_as_error(false).max_redirects(0).max_idle_connections(0);
+    let agent: ureq::Agent = if http::loopback(base) { config.proxy(None) } else { config }.build().into();
+    let mut req = agent.get(format!("{base}/api/info"));
+    if let Some(a) = &http.auth {
         req = req.header("Authorization", a);
     }
     req.call().map(drop).map_err(|e| WireError::new("GET", "/api/info", transport(e)))

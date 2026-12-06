@@ -18,7 +18,7 @@ use serde_json::Value;
 
 use super::Incoming;
 #[cfg(not(target_arch = "wasm32"))]
-use super::{Server, http, streams, worker};
+use super::{HttpBackend, http, streams, worker};
 use crate::wire_error::{WireError, WireKind};
 
 /// Maximum buffered size for one SSE line or assembled multi-line `data:` event payload.
@@ -222,10 +222,13 @@ impl ureq::unversioned::transport::Transport for HandshakeTransport {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl Server {
+impl HttpBackend {
     /// Reads `stream` as `epoch` (`packages/client/src/solid/connection.ts:32,81-109`): 2 s total
     /// handshake deadline from request start until `server.connected` arrives, then `stream.idle`
     /// (45 s) per-read timeout.
+    ///
+    /// The socket is the HTTP backend's own (`net_trust::agent_config_for` reads the certificate
+    /// store for a URL): a backend that isn't one never has a stream to read.
     pub(super) fn events(&self, stream: &streams::Stream, epoch: u64, state: &mut worker::StreamState) -> Result<(), WireError> {
         use crate::wire_error::{read_failure, transport};
         use worker::{Handshake, StreamEffect, StreamEvent, StreamState, stream_step};

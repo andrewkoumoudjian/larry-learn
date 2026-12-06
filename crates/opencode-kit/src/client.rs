@@ -1,12 +1,15 @@
 //! The OpenCode server connection: GETs on a worker thread, writes (prompts, replies, stop, new
 //! session) on another, `/api/event` on a third, all waking the window when data lands.
 //!
+//! What that connection *is* is a backend (`client/backend.rs`, `docs/larry/BACKEND_SEAM.md` §3):
+//! today's HTTP client ([`HttpBackend`]) or, later, an ACP agent. Every method here keeps the
+//! signature it always had, so nothing outside this crate knows the difference.
+//!
 //! The password comes from `OPENCODE_SERVER_PASSWORD`, the local OpenCode `service.json`,
 //! or a connect link (`Server::with_password`, pairing.rs), and only ever goes into the
 //! Authorization header.
 
-#[cfg(not(target_arch = "wasm32"))]
-use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::Duration;
 
 use rune::time::Instant;
@@ -19,6 +22,7 @@ use crate::model::{self, Delivery, Pending, SessionInfo};
 use crate::wire_error::{WireError, WireKind};
 
 mod automations;
+mod backend;
 pub mod browser_rpc;
 mod downloads;
 pub(crate) mod http;
@@ -50,7 +54,9 @@ mod wire;
 mod worker;
 
 pub use automations::{AutomationEndpoint, is_automation_endpoint_unsupported};
+pub use backend::Backend;
 pub use downloads::{export_filename, save_download, set_download_dir};
+pub use http::HttpBackend;
 pub use hub::{EventHub, HUB_AT, connect_workers, heard_at};
 pub use ids::{message_id, session_id};
 pub use jobs::{JobEndpoint, is_job_endpoint_unsupported};
@@ -132,7 +138,15 @@ pub struct ReadTiming {
     pub parsing: Instant,
 }
 
-/// What a prompt's or command's POST must get back to count as taken ([`Server::write_bytes`]).
+impl ReadTiming {
+    /// A read that has no wire of its own to time: a backend that answers in-process.
+    pub(crate) fn unwired() -> ReadTiming {
+        let at = Instant::now();
+        ReadTiming { first_byte: at, bytes: 0, parsing: at }
+    }
+}
+
+/// What a prompt's or command's POST must get back to count as taken (`Server::write_bytes`).
 #[derive(Clone, Copy)]
 pub(crate) enum Expect<'a> {
     /// A 2xx JSON `{ data: { id } }`, the id the prompt carried when it carried one.
@@ -141,7 +155,7 @@ pub(crate) enum Expect<'a> {
     Command,
 }
 
-/// A prompt's request, made before it's sent ([`Server::prepare`]).
+/// A prompt's request, made before it's sent (`Server::prepare`).
 pub enum Prepared {
     Prompt(Vec<u8>),
     Command(Vec<u8>),
@@ -150,14 +164,19 @@ pub enum Prepared {
 #[derive(Clone)]
 pub struct Server {
     pub base: String,
+    /// The `Authorization` header value, for the calls that attach their own (preview, mcp,
+    /// browser_rpc, the browser's `start_gets`).
+    ///
+    /// The HTTP backend holds the same two settings, made from these in [`Server::http_at`] and
+    /// rebuilt from them in [`Server::reconnect`], because they are read as fields by the HTTP
+    /// surfaces that predate the seam (`media`, `preview`, `mcp`, `web`, `browser_rpc`,
+    /// `local_service`).
     pub(crate) auth: Option<String>,
+    /// Reads may name media (`media:<hash>`) instead of carrying it inline: see
+    /// [`Server::with_media_refs`] and the note on [`Server::auth`].
     pub(crate) media_refs: bool,
-    /// Its files aren't this machine's even on a loopback address (a WSL distro's server, an SSH
-    /// tunnel), as Desktop treats a contributed server.
-    pub(crate) remote_files: bool,
-    /// Every request's connections, kept alive between them ([`http::agent_for`]), made on the
-    /// first request ([`Server::agent`]).
-    pub(crate) agent: std::sync::OnceLock<ureq::Agent>,
+    /// Everything this server reads, writes and hears (`client/backend.rs`).
+    backend: Arc<dyn Backend>,
 }
 
 impl std::fmt::Debug for Server {
@@ -183,6 +202,7 @@ pub(crate) fn base64_into(input: &[u8], out: &mut Vec<u8>) {
 impl Server {
     /// Interrupt only sleeping stream retries; healthy streams stay connected.
     pub fn wake_reconnects() { worker::wake_reconnects(); }
+
     pub fn new(base: &str) -> Server {
         let clean = base.trim_end_matches('/').to_owned();
         // Public standalone client API; opencode-kit has no app config.rs layer.
@@ -194,29 +214,34 @@ impl Server {
             .map(|p| p.trim().to_owned())
             .filter(|p| !p.is_empty())
             .map(|p| format!("Basic {}", base64(format!("opencode:{p}").as_bytes())));
-        Server { agent: std::sync::OnceLock::new(), base: clean, auth, media_refs: false, remote_files: false }
+        Server::http_at(clean, auth)
     }
 
     /// `base` with no password (not even the environment's), for a caller that brings its own.
     pub fn anonymous(base: &str) -> Server {
-        let clean = base.trim_end_matches('/').to_owned();
-        Server { agent: std::sync::OnceLock::new(), base: clean, auth: None, media_refs: false, remote_files: false }
+        Server::http_at(base.trim_end_matches('/').to_owned(), None)
+    }
+
+    /// A server on the HTTP client at `base`, with `auth` as its credentials: the one place a
+    /// `Server` and its backend are made from the same values.
+    fn http_at(base: String, auth: Option<String>) -> Server {
+        let backend = Arc::new(HttpBackend::new(base.clone(), auth.clone()));
+        Server { base, auth, media_refs: false, backend }
     }
 
     /// Uses `password` (a token from a connect link, say) in place of the one `new` found.
     pub fn with_password(mut self, password: &str) -> Server {
-        self.auth = Some(format!("Basic {}", base64(format!("opencode:{}", password.trim()).as_bytes())));
+        let auth = Some(format!("Basic {}", base64(format!("opencode:{}", password.trim()).as_bytes())));
+        let next = auth.clone();
+        self.reconnect(move |http| http.rebuilt(next, http.media_refs, http.remote_files));
+        self.auth = auth;
         self
-    }
-
-    /// The `Authorization` header value this connection sends, if any.
-    pub fn auth_header(&self) -> Option<&str> {
-        self.auth.as_deref()
     }
 
     /// Marks its files as another machine's though it answers on a loopback address.
     pub fn with_remote_files(mut self) -> Server {
-        self.remote_files = true;
+        let (auth, media_refs) = (self.auth.clone(), self.media_refs);
+        self.reconnect(|http| http.rebuilt(auth, media_refs, true));
         self
     }
 
@@ -226,45 +251,35 @@ impl Server {
     /// session's location to resolve its media configuration, recording project activity.
     pub fn with_media_refs(mut self) -> Server {
         self.media_refs = true;
+        let (auth, remote_files) = (self.auth.clone(), self.http().is_some_and(|http| http.remote_files));
+        self.reconnect(|http| http.rebuilt(auth, true, remote_files));
         self
+    }
+
+    /// Rebuilds this server's HTTP connection with `change`, keeping another backend as it is: a
+    /// backend that isn't a URL has no settings to change.
+    fn reconnect(&mut self, change: impl FnOnce(&HttpBackend) -> HttpBackend) {
+        let next = self.http().map(|http| Arc::new(change(http)) as Arc<dyn Backend>);
+        if let Some(next) = next {
+            self.backend = next;
+        }
+    }
+
+    /// The `Authorization` header value this connection sends, if any.
+    pub fn auth_header(&self) -> Option<&str> {
+        self.auth.as_deref()
     }
 
     /// A read `connect` makes: with the capability header when opted in.
     pub fn read(&self, path: &str) -> Result<Value, WireError> {
-        self.get_with(path, self.media_refs.then_some(MEDIA_CAPABILITY))
-    }
-
-    #[cfg(not(target_arch = "wasm32"))]
-    fn addr(&self) -> Option<SocketAddr> {
-        let (scheme, rest) = self.base.split_once("://")?;
-        let host = rest.split('/').next()?.replace("localhost", "127.0.0.1");
-        if let Ok(a) = host.parse() {
-            return Some(a);
+        match self.http() {
+            Some(http) => http.read_refs_within(path, Duration::from_secs(15)),
+            None => self.backend.read(path),
         }
-        // A name, as a remote server behind a tunnel has.
-        let port = if scheme == "https" { 443 } else { 80 };
-        let host = if host.rsplit_once(':').is_some_and(|(_, p)| p.parse::<u16>().is_ok()) { host } else { format!("{host}:{port}") };
-        std::net::ToSocketAddrs::to_socket_addrs(&host).ok()?.next()
-    }
-
-    /// A quick TCP check, so a missing server falls back to the fixture without waiting.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn reachable(&self) -> bool {
-        self.addr().is_some_and(|a| TcpStream::connect_timeout(&a, Duration::from_millis(250)).is_ok())
-    }
-
-    /// The server shares this machine's filesystem, so a local path means the same file there.
-    pub fn is_local(&self) -> bool {
-        if self.remote_files {
-            return false;
-        }
-        let host = self.base.split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("");
-        let host = host.rsplit_once(':').map_or(host, |(h, _)| h);
-        matches!(host, "127.0.0.1" | "localhost" | "[::1]")
     }
 
     pub fn get(&self, path: &str) -> Result<Value, WireError> {
-        self.get_with(path, None)
+        self.backend.read(path)
     }
 
     /// `get`, waiting out a server that answers 503 while it starts: `GET /api/skill` waits for
@@ -287,51 +302,27 @@ impl Server {
         f()
     }
 
-    fn get_with(&self, path: &str, capabilities: Option<&str>) -> Result<Value, WireError> {
-        self.get_timed(path, capabilities).map(|(v, _)| v)
-    }
-
     /// `get_text`, waiting out a server that answers 503 while it starts, as [`Self::get_ready`]
     /// does: off the app's thread only.
     pub fn get_text_ready(&self, path: &str) -> Result<String, WireError> {
-        self.ready(|| self.json_text(path))
+        self.ready(|| self.get_text(path))
     }
 
     /// `GET path`'s JSON as the server wrote it, unparsed (its keys in the server's order).
     pub fn get_text(&self, path: &str) -> Result<String, WireError> {
-        self.json_text(path)
-    }
-
-    fn json_text(&self, path: &str) -> Result<String, WireError> {
-        let answer = self.exchange("GET", path, None, Some(Duration::from_secs(15)), &[])?;
-        // Checked as JSON for whom it came from; handed back as the text it was.
-        let text = String::from_utf8_lossy(&answer.body).into_owned();
-        answer.json("GET", path).map(|_| text)
+        match self.http() {
+            Some(http) => http.text(path),
+            // Another backend answers JSON rather than the server's own byte order: same document.
+            None => Ok(self.backend.read(path)?.to_string()),
+        }
     }
 
     /// `read`, with when its response started, its body size and when parsing started.
     pub fn read_timed(&self, path: &str) -> Result<(Value, ReadTiming), WireError> {
-        self.get_timed(path, self.media_refs.then_some(MEDIA_CAPABILITY))
-    }
-
-    fn get_timed(&self, path: &str, capabilities: Option<&str>) -> Result<(Value, ReadTiming), WireError> {
-        self.get_json(path, capabilities, Duration::from_secs(15))
-    }
-
-    /// A GET of OpenCode's JSON within `timeout`.
-    pub(crate) fn get_json(&self, path: &str, capabilities: Option<&str>, timeout: Duration) -> Result<(Value, ReadTiming), WireError> {
-        let caps;
-        let headers: &[(&str, &str)] = match capabilities {
-            Some(c) => {
-                caps = [("X-OpenCode-Capabilities", c)];
-                &caps
-            }
-            None => &[],
-        };
-        let answer = self.exchange("GET", path, None, Some(timeout), headers)?;
-        let first_byte = answer.first_byte;
-        let (value, bytes, parsing) = answer.json("GET", path)?;
-        Ok((value, ReadTiming { first_byte, bytes, parsing }))
+        match self.http() {
+            Some(http) => http.read_refs_timed(path),
+            None => Ok((self.backend.read(path)?, ReadTiming::unwired())),
+        }
     }
 
     /// The bytes behind a `media:<hash>` ref (`GET /api/experimental/media/:hash`). They never
@@ -342,7 +333,10 @@ impl Server {
 
     /// Raw bytes from `path` (such as `/api/fs/read/<path>?location[directory]=…`).
     pub fn get_bytes(&self, path: &str) -> Result<Vec<u8>, WireError> {
-        self.exchange("GET", path, None, Some(Duration::from_secs(60)), &[])?.bytes("GET", path)
+        match self.http() {
+            Some(http) => http.get_bytes(path),
+            None => Err(WireError::new("GET", path, WireKind::Unsupported)),
+        }
     }
 
     /// A write: `method` with an optional JSON body; OpenCode's empty (204) reply is `Value::Null`.
@@ -350,36 +344,26 @@ impl Server {
         self.write_within(method, path, body, Duration::from_secs(15))
     }
 
-    /// A prompt's or command's POST (`body` already made, `Prompt::body_bytes`), taken only on an
-    /// answer that proves OpenCode took it: OpenCode's JSON (`http::Answer::json`) of the shape
-    /// `expect` names. Anything else is an error, so the prompt's outbox row stays.
-    pub(crate) fn write_bytes(&self, path: &str, body: Vec<u8>, expect: Expect) -> Result<Value, WireError> {
-        rune::marks::mark("net.sending");
-        // `POST /api/session/:id/command` runs until completion (`packages/app/src/composer/submit.ts`);
-        // only prompt admission carries the 15 s cap.
-        let timeout = matches!(expect, Expect::Prompt(_)).then_some(Duration::from_secs(15));
-        let answer = self.exchange("POST", path, Some(&body), timeout, &[])?;
-        let status = answer.status;
-        let (v, _, _) = answer.json("POST", path)?;
-        let what = match (expect, v["data"]["id"].as_str()) {
-            (Expect::Command, _) => return Ok(v),
-            (Expect::Prompt(Some(want)), Some(got)) if got != want => format!("JSON naming message {got}, not {want}"),
-            (Expect::Prompt(_), Some(_)) => return Ok(v),
-            (Expect::Prompt(_), None) => "JSON without the message's id (data.id)".into(),
-        };
-        Err(crate::wire_error::WireError::new("POST", path, crate::wire_error::WireKind::NotOpenCode { status, what }))
-    }
-
     /// `write`, waiting up to `timeout` for the reply.
     pub(crate) fn write_within(&self, method: &'static str, path: &str, body: Option<Value>, timeout: Duration) -> Result<Value, WireError> {
-        self.write_raw(method, path, body.map(|b| b.to_string().into_bytes()), Some(timeout))
+        match self.http() {
+            Some(http) => http.write_within(method, path, body, timeout),
+            None => self.backend.write(method, path, body),
+        }
     }
 
-    /// A write that counts only when OpenCode answers it: never a redirect followed to a sign-in
-    /// page, never a 200 that isn't OpenCode's JSON (`http::Answer::json`).
-    pub(crate) fn write_raw(&self, method: &'static str, path: &str, body: Option<Vec<u8>>, timeout: Option<Duration>) -> Result<Value, WireError> {
-        let answer = self.exchange(method, path, body.as_deref(), timeout, &[])?;
-        Ok(answer.json(method, path)?.0)
+    /// A prompt's or command's POST (`body` already made, `Prompt::body_bytes`), taken only on an
+    /// answer that proves the backend took it: OpenCode's JSON of the shape `expect` names.
+    /// Anything else is an error, so the prompt's outbox row stays.
+    pub(crate) fn write_bytes(&self, path: &str, body: Vec<u8>, expect: Expect) -> Result<Value, WireError> {
+        match self.http() {
+            Some(http) => http.write_bytes(path, body, expect),
+            None => {
+                let v = self.backend.write("POST", path, http::as_json("POST", path, Some(body))?)?;
+                expect.check(&v).map_err(|what| WireError::new("POST", path, WireKind::Shape(what)))?;
+                Ok(v)
+            }
+        }
     }
 
     /// `POST /session/:id/prompt`. Tests point this at a local mock, never the live server.

@@ -38,6 +38,11 @@ pub enum WireKind {
     TooLarge { limit: u64, length: Option<u64> },
     /// Decoded prefix of one tool's interrupted text item. Never the full output or its size.
     PartialOutput { head: std::sync::Arc<str>, at_least: u64 },
+    /// The backend does not answer this path: an ACP agent has no `/api/vcs`, no `/api/pty`, no
+    /// byte reads, and a call that only a URL can make (`docs/larry/BACKEND_SEAM.md` §3.3, §3.5).
+    /// The surface behind it is hidden, so this is a quiet, typed answer rather than a network
+    /// failure that would look like something broke.
+    Unsupported,
     /// Anything else the transport reported.
     Other(String),
 }
@@ -45,6 +50,10 @@ pub enum WireKind {
 /// The words an error's text carries when the answer wasn't OpenCode's, so a reading of the text
 /// never takes it for OpenCode's refusal.
 pub const NOT_OPENCODE: &str = "not OpenCode's answer";
+
+/// The words an [`WireKind::Unsupported`] error's text carries, so a reading of the text (see
+/// [`WireError::parse`]) finds it again.
+pub const UNSUPPORTED: &str = "not answered by this backend";
 
 impl WireError {
     pub fn new(method: &'static str, path: &str, kind: WireKind) -> WireError {
@@ -77,7 +86,7 @@ impl WireError {
     /// refused it (a 4xx or a pre-admission `SkillLoadError`). A timeout, a dropped connection or
     /// any other 5xx may have arrived.
     pub fn failed_for_sure(&self) -> bool {
-        matches!(self.kind, WireKind::Unreachable(_))
+        matches!(self.kind, WireKind::Unreachable(_) | WireKind::Unsupported)
             || self.status().is_some_and(|s| (400..500).contains(&s))
             || self.is_skill_load_error()
     }
@@ -140,6 +149,7 @@ impl fmt::Display for WireKind {
                 None => write!(f, "http status: {status}"),
             },
             WireKind::Shape(e) | WireKind::Other(e) => write!(f, "{e}"),
+            WireKind::Unsupported => write!(f, "{UNSUPPORTED}"),
         }
     }
 }
@@ -158,6 +168,8 @@ impl WireError {
             WireKind::Unreachable(e.to_owned())
         } else if rest == "timeout" {
             WireKind::TimedOut
+        } else if rest == UNSUPPORTED {
+            WireKind::Unsupported
         } else if let Some(e) = rest.strip_prefix("connection dropped: ") {
             WireKind::Dropped(e.to_owned())
         } else if let Some(e) = rest.strip_prefix("tls: ") {

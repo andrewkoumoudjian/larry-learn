@@ -9,7 +9,7 @@ use std::time::Duration;
 use rune::Waker;
 use rune::time::Instant;
 
-use super::worker::{read_events, spawn_workers};
+use super::worker::spawn_workers;
 use super::{Incoming, Request, Server, Write};
 
 /// The shared event stream of one server. Its threads run until it drops and the stream next
@@ -59,32 +59,24 @@ impl EventHub {
     /// Opens `server`'s event stream, dropped and reopened after `idle` of silence.
     pub fn start(server: Server, idle: Duration) -> EventHub {
         let fan = Arc::new(Mutex::new(Fan::Open(Vec::new())));
-        let (events, inbox) = channel();
         let to = fan.clone();
         let base = server.base.clone();
         let wake: Waker = Arc::new(|| {});
+        // The stream is the backend's own (`Backend::subscribe`): the HTTP client's is a socket,
+        // read by a thread started here; the hub only fans out what it says.
+        server.open(&wake, idle);
+        let inbox = server.backend().subscribe(wake);
         // The page has no threads: the stream is a task on its event loop, and Rune drains what
         // it heard to the subscribers.
         #[cfg(target_arch = "wasm32")]
-        {
-            if let Err(e) = rune::task::serve("opencode-events-fan", inbox, move |m| fan_one(m, &to)) {
-                eprintln!("opencode-kit: couldn't start opencode-events-fan task: {e}");
-                *fan.lock().unwrap_or_else(|err| err.into_inner()) = Fan::Closed;
-            } else {
-                read_events(&server, idle, &events, &wake);
-            }
+        if let Err(e) = rune::task::serve("opencode-events-fan", inbox, move |m| fan_one(m, &to)) {
+            eprintln!("opencode-kit: couldn't start opencode-events-fan task: {e}");
+            *fan.lock().unwrap_or_else(|err| err.into_inner()) = Fan::Closed;
         }
         #[cfg(not(target_arch = "wasm32"))]
-        {
-            if let Err(e) = std::thread::Builder::new().name("opencode-events-fan".into()).spawn(move || fan_out(&inbox, &to)) {
-                eprintln!("opencode-kit: couldn't spawn opencode-events-fan thread: {e}");
-                *fan.lock().unwrap_or_else(|err| err.into_inner()) = Fan::Closed;
-            } else if let Err(e) = std::thread::Builder::new()
-                .name("opencode-events".into())
-                .spawn(move || read_events(&server, idle, &events, &wake))
-            {
-                eprintln!("opencode-kit: couldn't spawn opencode-events thread: {e}");
-            }
+        if let Err(e) = std::thread::Builder::new().name("opencode-events-fan".into()).spawn(move || fan_out(&inbox, &to)) {
+            eprintln!("opencode-kit: couldn't spawn opencode-events-fan thread: {e}");
+            *fan.lock().unwrap_or_else(|err| err.into_inner()) = Fan::Closed;
         }
         EventHub { base, fan }
     }

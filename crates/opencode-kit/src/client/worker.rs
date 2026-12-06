@@ -188,19 +188,16 @@ pub fn connect(server: Server, wake: Waker) -> (Sender<Request>, Sender<Write>, 
 /// [`connect`], dropping and reopening the event stream once it has been silent for `idle`
 /// (heartbeats included) instead of [`EVENTS_IDLE`]: a slow or dead link (a tunnel that still
 /// accepts but never answers) is noticed sooner.
+///
+/// The three threads are the backend's own (`docs/larry/BACKEND_SEAM.md` §3.2): the HTTP client
+/// starts its lanes and its stream here, and a backend that isn't one hands over the lanes and the
+/// stream it already runs.
 pub fn connect_with_idle(server: Server, wake: Waker, idle: Duration) -> (Sender<Request>, Sender<Write>, Receiver<Incoming>) {
-    let (inbox_tx, inbox) = channel();
-    let (req_tx, write_tx) = spawn_workers(&server, &inbox_tx, &wake);
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Err(e) = std::thread::Builder::new()
-        .name("opencode-events".into())
-        .spawn(move || read_events(&server, idle, &inbox_tx, &wake))
-    {
-        eprintln!("opencode-kit: couldn't spawn opencode-events thread: {e}");
-    }
-    #[cfg(target_arch = "wasm32")]
-    read_events(&server, idle, &inbox_tx, &wake);
-    (req_tx, write_tx, inbox)
+    server.open_lanes(&wake, idle);
+    let requests = server.backend().requests();
+    let writes = server.backend().writes();
+    let inbox = server.backend().subscribe(wake);
+    (requests, writes, inbox)
 }
 
 /// The event stream, reopened with backoff after each drop, until `inbox` closes (or, after a
@@ -215,7 +212,11 @@ pub(super) fn read_events(server: &Server, idle: Duration, inbox_tx: &Sender<Inc
 /// it takes over from an earlier read (its first open is a reconnect, and resyncs).
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn run_stream(stream: &super::streams::Stream, epoch: u64, resumed: bool) {
-    let (server, inbox_tx, wake) = (&stream.server, &stream.inbox, &stream.wake);
+    // The stream is a socket, which only a URL's backend has: another one reads its own events.
+    let Some(http) = stream.server.http() else {
+        return;
+    };
+    let (inbox_tx, wake) = (&stream.inbox, &stream.wake);
     let mut state = if resumed {
         StreamState::Reconnecting { attempt: 1, last_error: None }
     } else {
@@ -223,7 +224,7 @@ pub(super) fn run_stream(stream: &super::streams::Stream, epoch: u64, resumed: b
     };
     while !matches!(state, StreamState::Closed) {
         let generation = *RETRY.0.lock().unwrap_or_else(PoisonError::into_inner);
-        let result = server.events(stream, epoch, &mut state);
+        let result = http.events(stream, epoch, &mut state);
         if matches!(state, StreamState::Closed) {
             return;
         }
