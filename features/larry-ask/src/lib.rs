@@ -1,9 +1,13 @@
-//! Larry's question dock: the one question a tutor turn waits on (`SOCRATIC.md` §3.4).
+//! Larry's question dock: the one question a tutor turn waits on (`SOCRATIC.md` §3.4), drawn with
+//! opencode-rune's own question dock.
 //!
 //! When the tutor calls `learn_ask`, its turn blocks until the learner answers here. The dock takes
-//! the composer's place, as opencode-rune's question and permission docks do, and it is built from
-//! their parts: the same card, the same option rows with their marks and number keys, the same
-//! footer tray. What it is not is a form. It is one question, then silence (`SOCRATIC.md` §1.5).
+//! the composer's place, as opencode-rune's question and permission docks do, and it *is* the
+//! official dock: the raised body, the answer rows with their mark and number key, the field and
+//! the footer tray all come from `session_view::dock::question` (`classic`), so Larry's dock and
+//! OpenCode's read as one component (`docs/larry/DESIGN.md` §1). What this crate adds sits inside
+//! that idiom and nowhere else: a weak task label, *Think out loud*, confidence, and the command
+//! bar's two ends.
 //!
 //! **The dock never cues the answer.** Before the learner answers it draws the prompt, the control
 //! that fits the question's kind, *Think out loud* and confidence. It draws no subskill, no
@@ -11,11 +15,11 @@
 //! rubric, which `learn_ask` commits before the question shows and the UI hides. A task label
 //! appears only where the *task* has to be named to be done at all (Predict · Find the flaw ·
 //! Explain it back · Apply it), and it comes from [`QuestionView::label`], which the library fills
-//! from the move and only for those four. This is §1.4's rule carried into the view: the enemy is
-//! the illusion of understanding, and a hint trades the learner's reasoning for recognition. What
-//! they recognise they need not derive; what they need not derive they do not own (§1.1). The
-//! projection the dock is handed, `larry_library::ask::QuestionView`, carries nothing that could
-//! cue an answer, so the view has nothing to leak.
+//! from the move and only for those four: one weak line above the question, in sentence case, not
+//! a badge. This is §1.4's rule in the view: the enemy is the illusion of understanding, and a
+//! hint trades the learner's reasoning for recognition. What they recognise they need not derive;
+//! what they need not derive they do not own (§1.1). The projection the dock is handed carries
+//! nothing that could cue an answer, so the view has nothing to leak.
 //!
 //! # Shape
 //!
@@ -26,9 +30,9 @@
 //!   progress and whether several picks are allowed. Drafts live here so a session switch
 //!   (Learn ⇄ Review) keeps what was written.
 //! - [`AskHost`]: the object-safe boundary the host implements. [`dispatch`] moves the machine and
-//!   runs its effects through it; the host sends the answer, opens a surface or steers the tutor.
+//!   runs its effects through it; the host sends the answer, opens the menu, steers the tutor.
 //! - [`dock`]: the view. A thin generic wrapper at the `rune::El` edge, as Tier 2 allows, because
-//!   Rune's callbacks are generic over the host type; everything it does goes through [`AskHost`].
+//!   Rune's callbacks are generic over the host type; everything it draws is the official dock's.
 //!
 //! # Wiring
 //!
@@ -37,17 +41,20 @@
 //! larry_ask::dock(self).unwrap_or_else(|| composer::view(self))
 //! ```
 //!
-//! The host sets [`Dock::multi`] from the question it holds (`correct.len() > 1`) — the projection
-//! the dock gets has no correct answer, so this is the one thing about the control it cannot work
-//! out for itself — and [`Dock::assess`] for a sitting of the final assessment (§3.4: a quiet
-//! surface, no per-question feedback, no command bar but *Save state*). It calls
-//! [`Dock::switch_away`] when the session changes, keeps [`Dock::stashed`] across sessions, and
-//! runs the undo timer: `dispatch(.., DockEvent::UndoExpired)` after [`UNDO_SECS`].
+//! The host sets [`Dock::several`] from the question it holds (`correct.len() > 1`) — the
+//! projection the dock gets has no correct answer, so this is the one thing about the control it
+//! cannot work out for itself — and [`Dock::assessing`] for a sitting of the final assessment
+//! (§3.4: a quiet surface, no per-question feedback, no command bar but *Save state*). It calls
+//! [`Dock::switch_away`] when the session changes, keeps [`Dock::stashed`] across sessions, draws
+//! the [`menu::menu`] its `…` hands it in [`AskHost::open_menu`] — then `dispatch`es the picked
+//! [`Command`] — and runs the undo timer: `dispatch(.., DockEvent::UndoExpired)` after
+//! [`UNDO_SECS`].
 
 #![forbid(unsafe_code)]
 
 pub mod keys;
 pub mod machine;
+pub mod menu;
 mod view;
 
 pub use larry_library::ask::{Answer, AskKind, AskOutcome, ChoiceOption, MAY_EXPLAIN_AFTER, Move, Question, QuestionView};
@@ -77,6 +84,9 @@ pub trait AskHost: 'static {
     fn retract(&mut self, question: &str);
     /// Start the undo timer for `question`; `DockEvent::UndoExpired` follows after `secs`.
     fn undo_window(&mut self, question: &str, secs: f32);
+    /// Open `menu` from the `…`, over the dock: the host's popup layer draws it and hands the
+    /// picked item's id back through [`DockEvent::Command`] ([`menu::command`] reads it).
+    fn open_menu(&mut self, menu: opencode_ui::popup::Menu, anchor: &str, tx: &mut rune::Tx);
 
     /// Whether the free-answer and thinking fields spellcheck. On by default, as the composer's is.
     fn spellcheck(&self) -> bool {

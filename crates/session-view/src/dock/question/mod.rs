@@ -25,6 +25,14 @@ use super::{DockHost, knobs, morph};
 mod classic;
 mod composer;
 
+/// The dock's anatomy, for a host whose question has no session composer behind it (Larry's ask
+/// dock, `features/larry-ask`): the same raised body, answer rows, marks, number keys, field and
+/// footer tray Classic draws, so the two read as one component.
+pub use classic::{
+    DESC, HEAD, HINT, INPUT, LABEL, QUESTION, advance_button, body, card, feedback, field_frame, mark, option_row,
+    shortcut, tray, typed_box, typed_input,
+};
+
 /// Whether the dock is Desktop's Classic one rather than the composer-integrated New question UI
 /// (`general.questionComposer`, `opencode#66825`).
 pub fn classic<S: DockHost>(s: &S) -> bool {

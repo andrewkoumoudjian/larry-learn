@@ -11,7 +11,7 @@
 
 use std::f32::consts::PI;
 
-use rune::{Anim, Color, Curve, Easing, El, Key, KeyEvent, Shadow, Spring, TextEdit, TextStyle, Tx, col, el, icon, row, spacer, text};
+use rune::{Anim, Color, Curve, Easing, El, Key, KeyEvent, Shadow, Spring, TextEdit, TextStyle, Transition, Tx, col, el, icon, row, spacer, text};
 use rune_theme_opencode::icons as ic;
 
 use super::*;
@@ -21,14 +21,14 @@ use crate::palette::{Elevate as _, Pal};
 use crate::style::readable;
 
 /// `question-header-title`: 13 px on the compact line height.
-const HEAD: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0);
-pub(super) const QUESTION: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0);
-const HINT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
-pub(super) const LABEL: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
+pub const HEAD: TextStyle = TextStyle::new(13.0, 440.0).lh(16.0);
+pub const QUESTION: TextStyle = TextStyle::new(13.0, 530.0).lh(16.0);
+pub const HINT: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0);
+pub const LABEL: TextStyle = TextStyle::new(13.0, 440.0).lh(20.0).tracking(-0.04);
 /// `option-description`: compact leading (OpenCode ee5dfa9d41, `question-prompt.css`).
-pub(super) const DESC: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0).tracking(0.05);
+pub const DESC: TextStyle = TextStyle::new(12.0, 440.0).lh(16.0).tracking(0.05);
 /// `question-custom-input`: 13 px on an 18 px line (`question-prompt.css:397-420`).
-pub(super) const INPUT: TextStyle = TextStyle::new(13.0, 440.0).lh(18.0);
+pub const INPUT: TextStyle = TextStyle::new(13.0, 440.0).lh(18.0);
 fn custom_label() -> &'static str {
     opencode_i18n::t!("ui.question.custom.answerPlaceholder")
 }
@@ -98,26 +98,11 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
             .on_key(|s: &mut S, ev, tx| super::key(s, ev, tx));
         for (i, (value, label, desc)) in list.iter().enumerate() {
             let picked = picks.contains(value);
-            let card = card(p, picked, ring && focus == i, d.keyboard)
+            let card = option_row(p, label, desc, picked, ring && focus == i, d.keyboard, multi, (i < 9).then_some(i + 1))
                 .key(format!("q-opt-{i}"))
                 .role(if multi { "checkbox" } else { "radio" })
                 .label(label.clone())
-                .checked(picked)
-                // The card draws its own keyboard ring (`ring`), which follows Rune's focus.
-                .no_focus_ring()
-                .items_start()
-                .padding(10.0)
-                .child(mark(p, multi, picked, d.keyboard))
-                .child(
-                    col()
-                        .key("main")
-                        .grow(1.0)
-                        .shrink()
-                        .gap(4.0)
-                        .child(text(label.clone()).key("label").dir(rune::Direction::Auto).font(LABEL).color(p.text).wrap_anywhere())
-                        .children((!desc.is_empty()).then(|| text(desc.clone()).key("description").dir(rune::Direction::Auto).font(DESC).color(p.muted).wrap_anywhere())),
-                )
-                .children((i < 9).then(|| shortcut(p, i + 1, picked, d.keyboard)));
+                .checked(picked);
             let card = if live {
                 card.on_press_tx(move |s: &mut S, tx: &mut Tx| {
                     let Some(f) = asking(s) else { return };
@@ -139,20 +124,10 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
         crate::scroller::scroller(format!("q-scroll-{tab}")).hidden(col().w_full().shrink().min_h(0.0).mx(-4.0).my(-4.0).transition(fade()), answers.padding(4.0))
     });
 
-    let body = col()
-        .key("question")
-        .w_full()
-        .pt(8.0)
-        .px(12.0)
-        .pb(12.0)
-        .gap(16.0)
-        .radius(10.0)
-        .fill(p.bg_base)
-        .transition(fade())
-        .child(header)
-        .children(options)
-        .children(folded);
-    let body = body.elevate(p.raised);
+    let mut content = vec![header];
+    content.extend(options);
+    content.extend(folded);
+    let body = body(p, fade(), content);
     let body = match max {
         Some(m) => body.max_h((m - (TRAY_H - TUCK)).max(0.0)),
         None => body,
@@ -162,69 +137,45 @@ pub fn face<S: DockHost>(s: &S, p: &Pal) -> Option<Vec<El>> {
     // Both labels keep their room so the button doesn't change width between Next and Submit.
     let advance_w = [opencode_i18n::t!("ui.common.next"), opencode_i18n::t!("ui.common.submit")].map(|l| rune::text::measure(l, &[], BUTTON, None).0).into_iter().fold(0.0, f32::max) + 30.0;
     let submit = super::submit_keys(s.dock_question_submit());
-    let back = crate::keymap::Bind::QuestionBack.keycaps();
-    let footer = row()
-        .key("question-footer")
-        .w_full()
-        .mt(-TUCK)
-        .pt(16.0)
-        .pb(8.0)
-        .px(8.0)
-        // The tray (`question-footer`): `layer-01` with `border: 0.5px`, which Chromium draws on
-        // whole device pixels and lays out as such (`border_layout`: 1 pt each side at 1x, 0.667
-        // at 1.5x). It sits under the body's bottom edge (`paint_order`), so the body's shadow
-        // falls on it.
-        .corners([0.0, 0.0, 10.0, 10.0])
-        .fill(p.layer1)
-        .border_sides([0.5, 0.5, 0.5, 0.5], p.border)
-        .border_layout()
-        .paint_order(-1)
-        .center_y()
-        .transition(fade())
-        .child({
-            let b = button(p, "q-dismiss", opencode_i18n::t!("ui.common.dismiss"), Variant::GhostMuted, None, live)
-                .help(opencode_i18n::t!("ui.common.dismiss"))
-                .help_keys([opencode_i18n::t!("common.key.esc")])
-                .help_above();
-            if live { b.on_press_tx(|s: &mut S, tx: &mut Tx| if let Some(f) = asking(s) { dismiss(s, &f, tx) }) } else { b }
+    let dismiss_btn = button(p, "q-dismiss", opencode_i18n::t!("ui.common.dismiss"), Variant::GhostMuted, None, live)
+        .help(opencode_i18n::t!("ui.common.dismiss"))
+        .help_keys([opencode_i18n::t!("common.key.esc")])
+        .help_above();
+    let dismiss_btn = if live {
+        dismiss_btn.on_press_tx(|s: &mut S, tx: &mut Tx| {
+            if let Some(f) = asking(s) {
+                super::dismiss(s, &f, tx);
+            }
         })
-        .child(spacer())
-        .child(
-            row()
-                .key("q-actions")
-                .gap(8.0)
-                .children((tab > 0).then(|| {
-                    let b = button(p, "q-back", opencode_i18n::t!("ui.common.back"), Variant::Neutral, None, live)
-                        .help(opencode_i18n::t!("ui.common.back"))
-                        .help_keys(back)
-                        .help_above();
-                    if live {
-                        b.on_press_tx(|s: &mut S, tx: &mut Tx| {
-                            let Some(f) = asking(s) else { return };
-                            let (tab, _) = place(s, &f);
-                            jump(s, &f, tab.saturating_sub(1), tx);
-                        })
-                    } else {
-                        b
-                    }
-                }))
-                .child({
-                    let label = if last { opencode_i18n::t!("ui.common.submit") } else { opencode_i18n::t!("ui.common.next") };
-                    let b = button(p, "q-next", label, if last { Variant::Contrast } else { Variant::Neutral }, None, live)
-                        .w(advance_w)
-                        .justify_center()
-                        .help(label)
-                        .help_keys(submit)
-                        .help_above();
-                    if live { b.on_press_tx(|s: &mut S, tx: &mut Tx| if let Some(f) = asking(s) { next(s, &f, tx) }) } else { b }
-                }),
-        );
+    } else {
+        dismiss_btn
+    };
+    let back = (tab > 0).then(|| {
+        let b = button(p, "q-back", opencode_i18n::t!("ui.common.back"), Variant::Neutral, None, live)
+            .help(opencode_i18n::t!("ui.common.back"))
+            .help_keys(crate::keymap::Bind::QuestionBack.keycaps())
+            .help_above();
+        if live {
+            b.on_press_tx(|s: &mut S, tx: &mut Tx| {
+                let Some(f) = asking(s) else { return };
+                let (tab, _) = place(s, &f);
+                jump(s, &f, tab.saturating_sub(1), tx);
+            })
+        } else {
+            b
+        }
+    });
+    let label = if last { opencode_i18n::t!("ui.common.submit") } else { opencode_i18n::t!("ui.common.next") };
+    let next_btn = advance_button(p, label, last, submit, advance_w, live);
+    let next_btn = if live { next_btn.on_press_tx(|s: &mut S, tx: &mut Tx| if let Some(f) = asking(s) { next(s, &f, tx) }) } else { next_btn };
+    let end = row().key("q-actions").gap(8.0).children(back).child(next_btn);
+    let footer = tray(p, fade(), Some(dismiss_btn), Some(end));
     Some(vec![body, footer])
 }
 
 /// How the cards' feedback eases (`question-prompt.css`: `--question-feedback-duration: 120ms`,
 /// `ease`), and at once while keys drive the dock (`[data-keyboard="true"]` sets it to 0s).
-pub(super) fn feedback(keyboard: bool) -> Anim {
+pub fn feedback(keyboard: bool) -> Anim {
     if keyboard { Anim::INSTANT } else { Anim::new(Curve::tween(0.12, Easing::EASE)) }
 }
 
@@ -234,7 +185,7 @@ pub(super) fn feedback(keyboard: bool) -> Anim {
 /// hover's `background-color` and the wash's opacity (its `::before`) both ease on `feedback`;
 /// the hairline goes at once (`box-shadow` isn't transitioned). The hover is the pointer's own
 /// track, so moving over the answers commits nothing.
-fn card(p: &Pal, picked: bool, ring: bool, keyboard: bool) -> El {
+pub fn card(p: &Pal, picked: bool, ring: bool, keyboard: bool) -> El {
     let ease = feedback(keyboard);
     let wash = p.layer2;
     // Its hairline, elevation and ring change at once (`Spring::NONE`): only the hover and the wash ease.
@@ -249,6 +200,27 @@ fn card(p: &Pal, picked: bool, ring: bool, keyboard: bool) -> El {
     // Under a contrast theme every card has a solid edge, so the ring is 3 wide to stand clear of it.
     let c = if ring { c.box_shadow(Shadow { spread: if p.forced { 3.0 } else { crate::focus::WIDTH }, color: p.q.focus, inset: true, ..Shadow::default() }) } else { c };
     c.child(el().key("wash").absolute(0.0, 0.0).w_full().h_full().radius(6.0).fill(wash).opacity(if picked { 1.0 } else { 0.0 }).opacity_motion(ease))
+}
+
+/// One answer's row (`question-option`): its card, mark, label (and description) and number key.
+/// The caller adds the `role`, `label`, `checked` and press handler the row needs.
+pub fn option_row(p: &Pal, label: &str, desc: &str, picked: bool, ring: bool, keyboard: bool, multi: bool, number: Option<usize>) -> El {
+    card(p, picked, ring, keyboard)
+        // The card draws its own keyboard ring (`ring`), which follows Rune's focus.
+        .no_focus_ring()
+        .items_start()
+        .padding(10.0)
+        .child(mark(p, multi, picked, keyboard))
+        .child(
+            col()
+                .key("main")
+                .grow(1.0)
+                .shrink()
+                .gap(4.0)
+                .child(text(label.to_owned()).key("label").dir(rune::Direction::Auto).font(LABEL).color(p.text).wrap_anywhere())
+                .children((!desc.is_empty()).then(|| text(desc.to_owned()).key("description").dir(rune::Direction::Auto).font(DESC).color(p.muted).wrap_anywhere())),
+        )
+        .children(number.map(|n| shortcut(p, n, picked, keyboard)))
 }
 
 /// The header's progress: a bar per question, accent once answered, muted on the current one.
@@ -308,7 +280,7 @@ fn chevron<S: DockHost>(p: &Pal, minimized: bool, live: bool) -> El {
 
 /// An answer's mark (`question-option-check`): a circle for one answer, a square for many,
 /// accent with a dot or a tick once picked.
-pub(super) fn mark(p: &Pal, multi: bool, picked: bool, keyboard: bool) -> El {
+pub fn mark(p: &Pal, multi: bool, picked: bool, keyboard: bool) -> El {
     // The box's fill isn't transitioned: it turns accent at once (`Spring::NONE`).
     let b = el().key("box").size(16.0, 16.0).center().radius(if multi { 4.0 } else { 8.0 }).motion(Spring::NONE);
     let b = if picked {
@@ -331,7 +303,7 @@ pub(super) fn mark(p: &Pal, multi: bool, picked: bool, keyboard: bool) -> El {
 /// An answer's number key (`keybind-v2`): filled, or outlined once picked. Its `background-color`
 /// and `box-shadow` ease on `feedback` (`--keybind-transition-duration`, `keybind.css`): the fill
 /// and the outline are two layers that cross-fade.
-pub(super) fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
+pub fn shortcut(p: &Pal, n: usize, picked: bool, keyboard: bool) -> El {
     use crate::keycap::{Size, Tone, fill as cap_fill, ink as cap_ink, optical_offset};
     let ease = feedback(keyboard);
     let (side, _, radius, _, font) = Size::Sm.metrics();
@@ -358,16 +330,7 @@ fn custom<S: DockHost>(s: &S, p: &Pal, f: &Form, tab: usize, multi: bool, editin
     let on = s.dock().custom_on(&k);
     let edit = s.dock().typed.get(&k).cloned().unwrap_or_else(|| TextEdit::new(""));
     let (id, field_key) = (f.id.clone(), field.key.clone());
-    let mut input = crate::style::field(&edit, INPUT)
-        .key("q-input")
-        .spellcheck(s.composer_spellcheck())
-        .label(custom_label())
-        // `dir="auto"` (`session-question-dock-classic.tsx:725`).
-        .dir(rune::Direction::Auto)
-        .w_full()
-        .color(p.text)
-        .placeholder(custom_label(), if editing { p.faint } else { p.text })
-        .caret(p.text, p.selection).selection_style(p.field_selection);
+    let mut input = typed_input(p, &edit, "q-input", custom_label(), s.composer_spellcheck(), if editing { p.faint } else { p.text });
     if live {
         input = input
             .on_edit(move |s: &mut S| s.dock_mut().typed_mut(&id, &field_key))
@@ -398,26 +361,9 @@ fn custom<S: DockHost>(s: &S, p: &Pal, f: &Form, tab: usize, multi: bool, editin
     }
     // Six lines at most, then it scrolls inside itself, with a plain `overflow-y: auto` box's bar.
     let input = crate::scroller::scroller(format!("q-input-scroll-{tab}")).build::<S>(p, col().grow(1.0).min_w(0.0).max_h(FIELD_MAX_H), input);
-    // Open, the field gets a box of its own with the focus ring. 5 over and under its 18 pt
-    // lines: 28 tall on one line, taller as it wraps or takes a new line.
-    let input = if editing {
-        let lit = Color::WHITE.alpha(0.02);
-        row()
-            .key("q-field")
-            .grow(1.0)
-            .min_w(0.0)
-            .min_h(28.0)
-            .px(8.0)
-            .pt(5.0)
-            .pb(5.0)
-            .radius(6.0)
-            .fill(p.bg_base)
-            .gradient(lit, Color::WHITE.alpha(0.0))
-            .box_shadow(Shadow { spread: 1.0, color: p.q.focus, inset: true, ..Shadow::default() })
-            .child(input)
-    } else {
-        row().key("q-field").grow(1.0).min_w(0.0).min_h(28.0).pt(5.0).pb(5.0).child(input)
-    };
+    // Open, the field gets a box of its own with the focus ring: 28 tall on one line, taller as it
+    // wraps or takes a new line.
+    let input = typed_box(p, "q-field", input, editing);
     let keyboard = s.dock().keyboard;
     // `question-custom-toggle`: 4 under the row's top, level with the field's first line.
     let mark_el = mark(p, multi, on, keyboard).key("q-custom-mark").mt(4.0).role(if multi { "checkbox" } else { "radio" }).label(custom_label());
@@ -658,4 +604,108 @@ fn reveal<S: DockHost>(s: &S, tx: &mut Tx) {
     // Keyboard focus goes with the dock's own, so a reader says the answer moved to.
     tx.focus(key.clone(), true);
     tx.scroll_into_view_in(format!("q-scroll-{tab}"), key);
+}
+
+// ---------------------------------------------------------------------------------------------
+// The dock's anatomy, for a host that has a question but no session composer.
+//
+// Larry's ask dock (`features/larry-ask`) draws the same body, answer cards and footer tray from
+// these, so the two read as one component. Every value is Classic's own (`question-prompt.css`,
+// `question-answer-composer.css`); a caller adds no chrome of its own.
+
+/// The raised body (`question`): `padding: 8px 12px 12px`, 16 between its parts, 10 pt corners on
+/// `bg-base` under `--v2-elevation-raised`. Classic fills it with a question's header, answers and
+/// the fold's gap; another host fills it with its own question.
+pub fn body(p: &Pal, fade: Transition, content: Vec<El>) -> El {
+    col()
+        .key("question")
+        .w_full()
+        .pt(8.0)
+        .px(12.0)
+        .pb(12.0)
+        .gap(16.0)
+        .radius(10.0)
+        .fill(p.bg_base)
+        .transition(fade)
+        .children(content)
+        .elevate(p.raised)
+}
+
+/// The footer tray (`question-footer`): `layer-01` under a 0.5 pt hairline, tucked up under the
+/// body's bottom edge (`paint_order(-1)`) so the body's shadow falls on it, with `start` at its
+/// left and `end` at its right. Classic puts Dismiss and Back/Next in it.
+pub fn tray(p: &Pal, fade: Transition, start: Option<El>, end: Option<El>) -> El {
+    row()
+        .key("question-footer")
+        .w_full()
+        .mt(-TUCK)
+        .pt(16.0)
+        .pb(8.0)
+        .px(8.0)
+        .corners([0.0, 0.0, 10.0, 10.0])
+        .fill(p.layer1)
+        .border_sides([0.5, 0.5, 0.5, 0.5], p.border)
+        .border_layout()
+        .paint_order(-1)
+        .center_y()
+        .transition(fade)
+        .children(start)
+        .child(spacer())
+        .children(end)
+}
+
+/// Classic's Next / Submit (`button-v2` at `advance_w` wide, so the label never changes the
+/// button's width between the two): `Contrast` on the last question, `Neutral` before it.
+pub fn advance_button(p: &Pal, label: &str, last: bool, keys: Vec<String>, width: f32, live: bool) -> El {
+    button(p, "q-next", label, if last { Variant::Contrast } else { Variant::Neutral }, None, live)
+        .w(width)
+        .justify_center()
+        .help(label)
+        .help_keys(keys)
+        .help_above()
+}
+
+/// "Type your own answer" (`question-custom-input`): the dock's multi-line field at 13 on 18,
+/// with the placeholder and caret Classic gives it. Bind it with `on_edit`/`on_input_change`.
+pub fn typed_input(p: &Pal, edit: &TextEdit, key: &str, label: &str, spellcheck: bool, placeholder: Color) -> El {
+    crate::style::field(edit, INPUT)
+        .key(key.to_owned())
+        .spellcheck(spellcheck)
+        .label(label.to_owned())
+        // `dir="auto"` (`session-question-dock-classic.tsx:725`).
+        .dir(rune::Direction::Auto)
+        .w_full()
+        .color(p.text)
+        .placeholder(label.to_owned(), placeholder)
+        .caret(p.text, p.selection)
+        .selection_style(p.field_selection)
+}
+
+/// The open field's box (`question-prompt.css:361-420`): 5 over and under its 18 pt lines, 8 in,
+/// on `bg-base` under a white 0.02 sheen. Classic puts it around its typed answer while that row is
+/// open; a host whose field is open by construction (a free answer) wraps the field in this and
+/// rings it with its own focus, rather than the `--border-focus` Classic shows while typing.
+pub fn field_frame(p: &Pal, key: &str, input: El) -> El {
+    let lit = Color::WHITE.alpha(0.02);
+    row()
+        .key(key.to_owned())
+        .grow(1.0)
+        .min_w(0.0)
+        .min_h(28.0)
+        .px(8.0)
+        .pt(5.0)
+        .pb(5.0)
+        .radius(6.0)
+        .fill(p.bg_base)
+        .gradient(lit, Color::WHITE.alpha(0.0))
+        .child(input)
+}
+
+/// The field's box while its row is open, ringed with `--border-focus` while it is being typed in;
+/// closed, the field sits flush in the answer card that holds it.
+pub fn typed_box(p: &Pal, key: &str, input: El, focused: bool) -> El {
+    if !focused {
+        return row().key(key.to_owned()).grow(1.0).min_w(0.0).min_h(28.0).pt(5.0).pb(5.0).child(input);
+    }
+    field_frame(p, key, input).box_shadow(Shadow { spread: 1.0, color: p.q.focus, inset: true, ..Shadow::default() })
 }

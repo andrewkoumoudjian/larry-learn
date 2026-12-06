@@ -58,8 +58,9 @@ pub struct Draft {
     pub text: String,
     /// *Think out loud*.
     pub thinking: String,
-    /// *Think out loud* is open. Collapsed at rest; it never opens itself.
-    pub thinking_open: bool,
+    /// The optional extras are open: *Think out loud*, and under it the confidence row when the
+    /// question's kind doesn't ask for one. Collapsed at rest; they never open themselves.
+    pub extras_open: bool,
     /// The chosen options' ids, in the order they were picked (`Answer::selected`).
     pub selected: Vec<String>,
     /// 1–5, as `Answer::with_confidence` takes it.
@@ -72,7 +73,7 @@ impl Draft {
         Draft {
             text: answer.text.clone(),
             thinking: answer.thinking.clone().unwrap_or_default(),
-            thinking_open: answer.thinking.is_some(),
+            extras_open: answer.thinking.is_some() || answer.confidence.is_some(),
             selected: answer.selected.clone(),
             confidence: answer.confidence,
         }
@@ -406,7 +407,7 @@ fn transition(state: DockState, event: DockEvent) -> (DockState, Vec<DockEffect>
             match edit {
                 Edit::Answer(text) => draft.text = text,
                 Edit::Thinking(text) => {
-                    draft.thinking_open = true;
+                    draft.extras_open = true;
                     draft.thinking = text;
                 }
                 Edit::Confidence(step) => draft.confidence = Some(step.clamp(1, 5)),
@@ -414,7 +415,7 @@ fn transition(state: DockState, event: DockEvent) -> (DockState, Vec<DockEffect>
             (DockState::Asking { view, draft }, Vec::new())
         }
         (DockState::Asking { view, mut draft }, E::ToggleThinking) => {
-            draft.thinking_open = !draft.thinking_open;
+            draft.extras_open = !draft.extras_open;
             (DockState::Asking { view, draft }, Vec::new())
         }
         (DockState::Asking { view, mut draft }, E::Select(select)) => {

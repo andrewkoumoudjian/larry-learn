@@ -1,32 +1,49 @@
-//! Larry's question dock, rendered headless to PNGs: one per state worth looking at.
+//! Larry's question dock, rendered headless to PNGs: every state worth looking at, in both themes,
+//! and one frame with OpenCode's own Classic dock beside Larry's choice question (`docs/larry/DESIGN.md`
+//! §8: proof sits next to the borrowed surface).
 //!
-//! `CARGO_TARGET_DIR=/home/drewclaw/larry-learn/target/larry-ui cargo run -p opencode-feature-larry-ask
-//! --example ask_shots --profile dev-fast`
+//! `CARGO_TARGET_DIR=target/larry-ui nice -n 19 cargo run -p
+//! opencode-feature-larry-ask --example ask_shots --profile dev-fast -j 2`
 //!
 //! Each shot builds its dock through the real machine — `arrive`, then `Select`/`Edit`/`JustTellMe`
 //! events — so the pictures are of what the dock actually resolves to, not of a state written by
-//! hand, and every effect the machine returns is printed.
+//! hand, and every effect the machine returns is printed. The compare frame renders the official
+//! dock (`session_view::dock::face`) from a `story::Host` waiting on the same question, through a
+//! second `Runtime`, and stitches the two frames side by side.
 
 use std::time::Duration;
 
 use opencode_feature_larry_ask::{Answer, AskHost, AskKind, AssessProgress, ChoiceOption, DOCK_W, Dock, DockEvent, DockIntent, Edit, Field, Move, Picks, Question, QuestionView, Select, dock};
+use opencode_kit::model::{Field as FormField, FieldKind, FieldOption, Pending};
 use opencode_ui::palette::{Pal, pal};
-use rune::render::{Gpu, Offscreen, Renderer, write_png};
+use opencode_ui::style::UI_SMALL;
+use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
 use rune::{Cx, El, Env, Runtime, col, text};
+use session_view::story;
 
-const OUT: &str = "/home/drewclaw/larry-learn/target/larry-shots";
-const SIZE: (u32, u32) = (768, 640);
+const OUT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/larry-shots");
 const SCALE: f32 = 2.0;
+/// One screen's own frame, in points: wide enough for the dock's column and a margin either side.
+const SIZE: (f32, f32) = (768.0, 470.0);
+/// Frames drawn before the still: the first commits the view, the rest settle layout.
+const FRAMES: usize = 40;
+/// The compare frame: the dock's own column plus its margin, tall enough for a footer.
+const COMPARE: (f32, f32) = (DOCK_W + 48.0, 470.0);
+
+// -------------------------------------------------------------------------------------------------
+// The host
 
 struct Host {
     pal: Pal,
     dock: Dock,
+    /// What the shot is labelled with, in the compare frame.
+    caption: Option<&'static str>,
     log: Vec<String>,
 }
 
 impl Host {
     fn new(dark: bool) -> Host {
-        Host { pal: *pal(dark), dock: Dock::default(), log: Vec::new() }
+        Host { pal: *pal(dark), dock: Dock::default(), caption: None, log: Vec::new() }
     }
 
     /// Puts `view` on the dock, stages it, then applies `events` through the machine.
@@ -63,6 +80,9 @@ impl AskHost for Host {
     fn undo_window(&mut self, question: &str, secs: f32) {
         self.log.push(format!("undo_window({}, {secs})", short(question)));
     }
+    fn open_menu(&mut self, menu: opencode_ui::popup::Menu, anchor: &str, _tx: &mut rune::Tx) {
+        self.log.push(format!("open_menu({anchor}, {})", menu.label()));
+    }
 }
 
 /// The last six characters of a question id, so the log stays readable.
@@ -72,11 +92,63 @@ fn short(id: &str) -> &str {
 
 fn view(h: &Host, _: &mut Cx<Host>) -> El {
     let p = h.pal;
-    let body = match dock(h) {
-        Some(surface) => surface.max_w(DOCK_W),
-        None => text("idle").color(p.text),
+    let dock = dock(h).unwrap_or_else(|| text("idle").color(p.text));
+    col()
+        .w_full()
+        .h_full()
+        .items_center()
+        .fill(p.bg_base)
+        .pt(24.0)
+        .px(24.0)
+        .gap(10.0)
+        .children(h.caption.map(|caption| text(caption).key("caption").font(UI_SMALL).color(p.faint).w(DOCK_W)))
+        .child(dock.max_w(DOCK_W))
+}
+
+/// OpenCode's own Classic dock, at the same width, waiting on the same question: the proof frame's
+/// left half.
+fn official_view(s: &story::Host, cx: &mut Cx<story::Host>) -> El {
+    session_view::scroller::set_device_scale(cx.env().scale);
+    session_view::themes::set_active("");
+    let p: &Pal = pal(cx.system_dark());
+    let face = session_view::dock::face(s, p).unwrap_or_default();
+    col()
+        .w_full()
+        .h_full()
+        .fill(p.bg_base)
+        .pt(24.0)
+        .px(24.0)
+        .gap(10.0)
+        .child(text("OpenCode").key("caption").font(UI_SMALL).color(p.faint).w(DOCK_W))
+        .child(col().key("official-face").w(DOCK_W).gap(0.0).children(face))
+}
+
+/// The official dock's host: a story waiting on one form, its field the compare question.
+fn official(dark: bool) -> story::Host {
+    let mut host = story::Host {
+        pending: vec![Pending::Form {
+            id: "form-compare".to_owned(),
+            session: session_view::fixture::SESSION_ID.to_owned(),
+            directory: None,
+            title: "Question".to_owned(),
+            fields: vec![FormField {
+                key: "answer".to_owned(),
+                title: String::new(),
+                description: PLAIN_PROMPT.to_owned(),
+                kind: FieldKind::Text,
+                options: CHOICES.iter().map(|(id, words)| FieldOption { value: (*id).to_owned(), label: (*words).to_owned(), description: String::new() }).collect(),
+                custom: true,
+                required: true,
+                min_items: None,
+                max_items: None,
+            }],
+        }],
+        theme: if dark { "dark" } else { "light" }.to_owned(),
+        ..story::Host::default()
     };
-    col().w_full().h_full().items_center().fill(p.bg_base).pt(22.0).px(24.0).child(body)
+    // The same answer picked as Larry's side, so both cards wear the selected treatment.
+    host.dock.picks.insert("form-compare/answer".to_owned(), vec!["a".to_owned()]);
+    host
 }
 
 // -------------------------------------------------------------------------------------------------
@@ -86,39 +158,30 @@ fn option(id: &str, text: &str) -> ChoiceOption {
     ChoiceOption::new(id, text)
 }
 
+/// The compare question's words, plain: Classic draws a question as text, so the two docks are given
+/// the same words and Larry's Markdown has nothing to mark up.
+const PLAIN_PROMPT: &str = "A cart's speed rises from 0 to 12 m/s in 3 s, steadily.\n\nWhat is its acceleration over those 3 s?";
+const CHOICES: [(&str, &str); 4] = [("a", "4 m/s\u{00b2}"), ("b", "12 m/s\u{00b2}"), ("c", "36 m/s\u{00b2}"), ("d", "0.25 m/s\u{00b2}")];
+
 fn choice_question() -> Question {
-    Question::new(
-        "q-01HZZ4K8V0",
-        12,
-        "kinematics.acceleration",
-        Move::ExplainWhy,
-        AskKind::Choice,
-        "A cart's speed rises from 0 to 12 m/s in 3 s, steadily.\n\n**What is its acceleration over those 3 s?**",
-    )
-    .with_options(vec![option("a", "4 m/s\u{00b2}"), option("b", "12 m/s\u{00b2}"), option("c", "36 m/s\u{00b2}"), option("d", "0.25 m/s\u{00b2}")])
-    .with_correct(vec!["a".into()])
-    .with_reference_answer("4 m/s²: 12 m/s of change over 3 s is 4 m/s per second.")
-    .with_rubric("Divides the change in speed by the time; keeps the units.")
+    Question::new("q-01HZZ4K8V0", 12, "kinematics.acceleration", Move::ExplainWhy, AskKind::Choice, PLAIN_PROMPT)
+        .with_options(CHOICES.iter().map(|(id, words)| option(id, words)).collect())
+        .with_correct(vec!["a".into()])
+        .with_reference_answer("4 m/s²: 12 m/s of change over 3 s is 4 m/s per second.")
+        .with_rubric("Divides the change in speed by the time; keeps the units.")
 }
 
 fn multi_question() -> Question {
-    Question::new(
-        "q-01HZZ4K9B2",
-        13,
-        "kinematics.acceleration",
-        Move::FindFlaw,
-        AskKind::Choice,
-        "A learner writes:\n\n> a = \u{394}v \u{00b7} \u{394}t = 12 \u{00d7} 3 = 36 m/s\u{00b2}\n\n**Which of these are flaws in that?**",
-    )
-    .with_options(vec![
-        option("op", "Acceleration divides the change in speed by the time, it does not multiply"),
-        option("unit", "The units do not come out: 36 is a speed change multiplied by a duration"),
-        option("time", "The 3 s is a duration, and a duration is not a speed"),
-        option("none", "Nothing is wrong with it"),
-    ])
-    .with_correct(vec!["op".into(), "unit".into(), "time".into()])
-    .with_reference_answer("The rate divides by the time; multiplying gives m/s·s.")
-    .with_rubric("Sees the operation and the units.")
+    Question::new("q-01HZZ4K9B2", 13, "kinematics.acceleration", Move::FindFlaw, AskKind::Choice, "A learner writes:\n\n> a = Δv · Δt = 12 × 3 = 36 m/s²\n\n**Which of these are flaws in that?**")
+        .with_options(vec![
+            option("op", "Acceleration divides the change in speed by the time, it does not multiply"),
+            option("unit", "The units do not come out: 36 is a speed change multiplied by a duration"),
+            option("time", "The 3 s is a duration, and a duration is not a speed"),
+            option("none", "Nothing is wrong with it"),
+        ])
+        .with_correct(vec!["op".into(), "unit".into(), "time".into()])
+        .with_reference_answer("The rate divides by the time; multiplying gives m/s·s.")
+        .with_rubric("Sees the operation and the units.")
 }
 
 fn free_question() -> Question {
@@ -161,7 +224,7 @@ fn confidence_question() -> Question {
         "kinematics.acceleration",
         Move::Recall,
         AskKind::Confidence,
-        "You derived a = \u{394}v / \u{394}t from what acceleration means.\n\n**How sure are you that you could derive it again tomorrow, with nothing in front of you?**",
+        "You derived a = Δv / Δt from what acceleration means.\n\n**How sure are you that you could derive it again tomorrow, with nothing in front of you?**",
     )
 }
 
@@ -194,116 +257,165 @@ fn pick(host: &mut Host, question_id: &str, needle: &str) {
 // -------------------------------------------------------------------------------------------------
 // The shots
 
-fn shots() -> Vec<(&'static str, Host)> {
+/// One screen: its file name stem, and the dock in the theme asked for.
+fn shot(name: &'static str, dark: bool) -> Host {
     let choice = choice_question().view();
     let multi = multi_question().view();
     let free = free_question().view();
     let predict = predict_question().view();
     let confidence = confidence_question().view();
     let assess = assess_question().view();
-    let mut out = Vec::new();
-
-    for (name, dark) in [("ask-choice-light", false), ("ask-choice-dark", true)] {
-        let id = choice.question_id.clone();
-        let mut host = Host::new(dark).ask(choice.clone(), |_| {}, |_| {});
-        pick(&mut host, &id, "4 m/s\u{00b2}");
-        out.push((name, host));
-    }
-
-    let id = multi.question_id.clone();
-    let mut host = Host::new(false).ask(multi.clone(), |dock| dock.multi = true, |_| {});
-    pick(&mut host, &id, "Acceleration divides");
-    pick(&mut host, &id, "The units do not");
-    out.push(("ask-multi", host));
-
-    let id = free.question_id.clone();
-    out.push((
-        "ask-free-thinking",
-        Host::new(true).ask(
-            free.clone(),
-            {
-                let id = id.clone();
-                move |dock: &mut Dock| {
-                    typed(dock, &id, Field::Answer, "Because each second carries less of the change: 12 m/s over 6 s is 2 m/s each second, so the rate is smaller.");
-                    typed(dock, &id, Field::Thinking, "Speed changes by 12. Dividing by 3 gives 4 per second. In 6 s the same 12 is spread thinner, so 2 per second.");
-                    dock.dispatch(DockEvent::ToggleThinking);
-                    dock.dispatch(DockEvent::Edit(Edit::Answer(dock.fields.text(&id, Field::Answer))));
-                    dock.dispatch(DockEvent::Edit(Edit::Thinking(dock.fields.text(&id, Field::Thinking))));
-                }
-            },
-            |_| {},
-        ),
-    ));
-
-    out.push(("ask-predict", Host::new(true).ask(predict.clone(), |_| {}, |_| {})));
-
-    out.push((
-        "ask-confidence",
-        Host::new(false).ask(
-            confidence.clone(),
+    let mut host = match name {
+        "choice" => Host::new(dark).ask(choice, |_| {}, |_| {}),
+        "multi" => {
+            let id = multi.question_id.clone();
+            let mut host = Host::new(dark).ask(multi, |dock: &mut Dock| dock.multi = true, |_| {});
+            pick(&mut host, &id, "Acceleration divides");
+            pick(&mut host, &id, "The units do not");
+            host
+        }
+        "free" => {
+            let id = free.question_id.clone();
+            Host::new(dark).ask(
+                free,
+                {
+                    let id = id.clone();
+                    move |dock: &mut Dock| {
+                        typed(dock, &id, Field::Answer, "Because each second carries less of the change: 12 m/s over 6 s is 2 m/s each second.");
+                        typed(dock, &id, Field::Thinking, "12 spread over 3 seconds is 4 each second. In 6 s the same 12 is spread thinner, so 2 each second.");
+                        dock.dispatch(DockEvent::ToggleThinking);
+                        dock.dispatch(DockEvent::Edit(Edit::Answer(dock.fields.text(&id, Field::Answer))));
+                        dock.dispatch(DockEvent::Edit(Edit::Thinking(dock.fields.text(&id, Field::Thinking))));
+                        dock.dispatch(DockEvent::Edit(Edit::Confidence(4)));
+                    }
+                },
+                |_| {},
+            )
+        }
+        "predict" => Host::new(dark).ask(predict, |_| {}, |_| {}),
+        "confidence" => Host::new(dark).ask(
+            confidence,
             |_| {},
             |h: &mut Host| {
                 h.dock.dispatch(DockEvent::Edit(Edit::Confidence(3)));
             },
         ),
-    ));
+        "revealed" => {
+            let id = choice.question_id.clone();
+            let mut host = Host::new(dark).ask(choice, |_| {}, |_| {});
+            pick(&mut host, &id, "0.25");
+            opencode_feature_larry_ask::dispatch(&mut host, DockEvent::JustTellMe);
+            host
+        }
+        "assess" => {
+            let id = assess.question_id.clone();
+            Host::new(dark).ask(
+                assess,
+                {
+                    let id = id.clone();
+                    move |dock: &mut Dock| {
+                        typed(dock, &id, Field::Answer, "−2 m/s², because 30 m/s of speed is lost over 15 s.");
+                        dock.assess = Some(AssessProgress::new(1, 7));
+                        dock.dispatch(DockEvent::Edit(Edit::Answer(dock.fields.text(&id, Field::Answer))));
+                    }
+                },
+                |_| {},
+            )
+        }
+        "extras" => {
+            let id = choice.question_id.clone();
+            let mut host = Host::new(dark).ask(choice, |_| {}, |_| {});
+            pick(&mut host, &id, "4 m/s\u{00b2}");
+            typed(&mut host.dock, &id, Field::Thinking, "12 in 3 s is 4 each second, so the rate is 4.");
+            host.dock.dispatch(DockEvent::Edit(Edit::Thinking(host.dock.fields.text(&id, Field::Thinking))));
+            host.dock.dispatch(DockEvent::Edit(Edit::Confidence(2)));
+            host
+        }
+        other => panic!("no shot {other}"),
+    };
+    host.caption = None;
+    host
+}
 
-    let id = choice.question_id.clone();
-    out.push(("ask-revealed", {
-        let mut host = Host::new(true).ask(choice.clone(), |_| {}, |_| {});
-        pick(&mut host, &id, "0.25");
-        opencode_feature_larry_ask::dispatch(&mut host, DockEvent::JustTellMe);
-        host
-    }));
+/// The screens, in the order they are rendered.
+const SHOTS: [&str; 8] = ["choice", "multi", "free", "predict", "confidence", "revealed", "assess", "extras"];
 
-    let id = assess.question_id.clone();
-    out.push((
-        "ask-assess",
-        Host::new(false).ask(
-            assess.clone(),
-            {
-                let id = id.clone();
-                move |dock: &mut Dock| {
-                    typed(dock, &id, Field::Answer, "−2 m/s², because 30 m/s of speed is lost over 15 s.");
-                    dock.assess = Some(AssessProgress::new(1, 7));
-                    dock.dispatch(DockEvent::Edit(Edit::Answer(dock.fields.text(&id, Field::Answer))));
-                }
-            },
-            |_| {},
-        ),
-    ));
+// -------------------------------------------------------------------------------------------------
+// Rendering
 
-    out
+struct Frame {
+    w: u32,
+    h: u32,
+    rgba: Vec<u8>,
+}
+
+fn still<H: 'static>(host: H, view: fn(&H, &mut Cx<H>) -> El, dark: bool, size: (f32, f32), gpu: &Gpu, renderer: &mut Renderer) -> Frame {
+    let math = rune_kit::math::Client::default();
+    let mut rt = Runtime::new(host, view, size, Env::new(dark, SCALE));
+    for _ in 0..FRAMES {
+        let _ = math.changed();
+        rt.frame(1.0 / 60.0);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let (w, h) = ((size.0 * SCALE) as u32, (size.1 * SCALE) as u32);
+    let target = Offscreen::new(&gpu.device, w, h);
+    renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, &mut rt);
+    Frame { w, h, rgba: target.read(&gpu.device) }
+}
+
+/// Two frames side by side over the first's own background, `gap` device pixels apart.
+fn beside(left: &Frame, right: &Frame, gap: u32) -> Frame {
+    let bg = [left.rgba[0], left.rgba[1], left.rgba[2], left.rgba[3]];
+    let (w, h) = (left.w + gap + right.w, left.h.max(right.h));
+    let mut rgba = vec![0u8; (w * h * 4) as usize];
+    for at in rgba.as_chunks_mut::<4>().0 {
+        *at = bg;
+    }
+    for (frame, x0) in [(left, 0), (right, left.w + gap)] {
+        for y in 0..frame.h {
+            let from = (y * frame.w * 4) as usize;
+            let to = ((y * w + x0) * 4) as usize;
+            rgba[to..to + (frame.w * 4) as usize].copy_from_slice(&frame.rgba[from..from + (frame.w * 4) as usize]);
+        }
+    }
+    Frame { w, h, rgba }
+}
+
+fn save(name: &str, frame: &Frame) -> String {
+    let path = std::path::Path::new(OUT).join(format!("{name}.png"));
+    match write_png(&path, frame.w, frame.h, &frame.rgba) {
+        Ok(()) => path.display().to_string(),
+        Err(error) => format!("{name}: failed: {error}"),
+    }
 }
 
 fn main() {
     for font in rune_theme_opencode::FONTS {
         rune::text::add_font(*font);
     }
-    // Markdown's math is rendered on a background worker whose results arrive through this
-    // client; a host that never makes one only ever sees the source (`rune_kit::math`).
-    let math = rune_kit::math::Client::default();
+    if let Err(error) = std::fs::create_dir_all(OUT) {
+        eprintln!("ask_shots: {OUT}: {error}");
+        return;
+    }
     let gpu = Gpu::headless();
-    let mut renderer = Renderer::new(&gpu.device, rune::render::OFFSCREEN_FORMAT);
-    let (w, h) = (SIZE.0 as f32, SIZE.1 as f32);
-    let target = Offscreen::new(&gpu.device, SIZE.0 * SCALE as u32, SIZE.1 * SCALE as u32);
-    for (name, host) in shots() {
-        let dark = host.pal.dark;
-        let log = host.log.clone();
-        let mut rt = Runtime::new(host, view, (w, h), Env::new(dark, SCALE));
-        // Markdown's math is laid out on a background wasm worker, fonts and all: give it frames
-        // to arrive in before the frame that is kept.
-        for _ in 0..200 {
-            let _ = math.changed();
-            rt.frame(1.0 / 60.0);
-            std::thread::sleep(Duration::from_millis(40));
+    let mut renderer = Renderer::new(&gpu.device, OFFSCREEN_FORMAT);
+    for name in SHOTS {
+        for (theme, dark) in [("light", false), ("dark", true)] {
+            let host = shot(name, dark);
+            let log = host.log.clone();
+            let frame = still(host, view, dark, SIZE, &gpu, &mut renderer);
+            println!("{} — {theme}, effects: [{}]", save(&format!("ask-{name}-{theme}"), &frame), log.join(", "));
         }
-        renderer.render_runtime_to_offscreen(&gpu.device, &gpu.queue, &target, &mut rt);
-        let rgba = target.read(&gpu.device);
-        let path = std::path::Path::new(OUT).join(format!("{name}.png"));
-        match write_png(&path, target.width, target.height, &rgba) {
-            Ok(()) => println!("{} — {}, effects: [{}]", path.display(), if dark { "dark" } else { "light" }, log.join(", ")),
-            Err(e) => println!("{name}: failed: {e}"),
-        }
+        println!();
+    }
+    // The proof frame: OpenCode's Classic dock beside Larry's choice question, at the dock's own
+    // width, in both themes.
+    for (theme, dark) in [("light", false), ("dark", true)] {
+        let mut larry = shot("choice", dark);
+        larry.caption = Some("Larry");
+        pick(&mut larry, "q-01HZZ4K8V0", "4 m/s");
+        let left = still(official(dark), official_view, dark, COMPARE, &gpu, &mut renderer);
+        let right = still(larry, view, dark, COMPARE, &gpu, &mut renderer);
+        println!("{} — {theme}, OpenCode's dock beside Larry's", save(&format!("ask-compare-{theme}"), &beside(&left, &right, (16.0 * SCALE) as u32)));
     }
 }
