@@ -78,7 +78,10 @@ that writes evidence onto the spine.
 
 ### P4. Subject knowledge base: your textbook, chunked, embedded, anchored *(spike R2)*
 * Drop files in `<subject>/sources/` and they are ingested (PDF with outline and pages, EPUB, slides,
-  notes), chunked by structure, and indexed with hybrid BM25 (SQLite FTS5) plus a tiny local embedding
+  notes). **PDFs go through [firecrawl/pdf-inspector](https://github.com/firecrawl/pdf-inspector)** (Rust, MIT):
+  reading order, headings, tables, captions, image placeholders, and OCR only for the scanned pages that need it. A
+  selective **formula → LaTeX** step renders only the math regions (via PDFium) and runs a small ONNX formula
+  recognizer. **Figures** are cropped to PNG and linked to their chunk and caption. Everything is then chunked by structure, and indexed with hybrid BM25 (SQLite FTS5) plus a tiny local embedding
   model (model2vec-class: tens of MB, CPU, milliseconds).
 * **Anchoring:** chunks → curriculum units → subskills, proposed by similarity and confirmed by the
   agent, stored in `sources/anchors.json`. Each skill-map row links to its pages, and the tutor cites
