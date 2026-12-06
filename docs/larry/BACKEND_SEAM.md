@@ -591,6 +591,12 @@ not reuse a `toolCallId` across turns; and it must emit exactly one terminal
 
 ## 4. Work packages
 
+> **Relocated (orchestrator, 2026-12-05):** WP-B and WP-C live in `crates/larry-backend`
+> (`machine`, `translate`, `pending`, `read`, `write`, `agent` → WP-B; `store/` → WP-C), not in
+> `apps/desktop/src/workspace/backend/` or `larry-library/src/sessions.rs`, so they build without
+> the desktop app. `apps/desktop` later gains one dependency line (`larry-backend`) and constructs
+> `AcpAgent` from its server registry. The `SessionStore` trait is defined in `larry-backend/src/read.rs`.
+
 Five packages, disjoint file ownership, independently buildable. None of them touches the root
 `Cargo.toml`. Ordering: A first (it is the trait everyone compiles against), B and C in
 parallel after A, D after B, E can start immediately.
