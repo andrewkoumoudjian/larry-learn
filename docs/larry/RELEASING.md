@@ -142,18 +142,10 @@ out of disk. `scripts/release/free-disk.sh` reclaims what the image preinstalls 
 | `scripts/release/sign-windows.ps1` | Authenticode signing |
 | `scripts/release/publish.sh` | gathers the artifacts, writes `SHA256SUMS` and the release body, creates/updates the release, uploads |
 
-## Things that will need changing when `apps/**` finishes its rebrand
+## Release identity
 
-These live in `apps/**` (not here) and the pipeline reads them; the ones marked *blocking* stop a
-platform from building, and the workflow's `env:` block is where the renames land on this side:
-
-- **Blocking macOS**: `apps/desktop/scripts/build-app.sh` compares the built binary's `--version`
-  against `opencode-rune <version> (<channel>)`, but the binary now reports `larry-learn …`
-  (`apps/desktop/src/workspace/lifecycle/launch/boot.rs`). It also still names the bundle
-  `OpenCode (Rune)` by default, which the workflow overrides with `OPENCODE_RUNE_APP_NAME`.
-- **Blocking Windows** (only if you use it instead of `scripts/release/package-windows.ps1`):
-  `apps/installer/scripts/package.ps1` expects the same `opencode-rune` version string, and names
-  its files `OpenCode-Rune-*`.
-- The Windows install folder must keep `opencode-desktop.exe` + `opencode-desktop.dll` until
-  `crates/win-install`'s `EXE` and `apps/desktop-thin`'s library name change together; the workflow
-  passes those two names from its `env:` block.
+The rebrand is complete (BUILDING.md §11). `build-app.sh`, `validate-app.sh` and `package.ps1` expect
+`larry-learn <version> (<channel>)` and name the products `Larry Learn.app` / `Larry-Learn-*`. The
+binaries keep their crate names (`opencode-desktop`, `.exe`, `.dll`) because `crates/win-install`'s
+`EXE` and `apps/desktop-thin`'s library name must change together; the workflow's `env:` block
+already matches. macOS and Windows scripts were edited on Linux and are first exercised by CI.

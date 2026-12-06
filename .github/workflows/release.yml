@@ -46,9 +46,8 @@ env:
   RUST_BACKTRACE: "1"
 
   # ---- The names the build and the packaging steps use --------------------------------
-  # F owns apps/** and is rebranding it: until `[[bin]]` in apps/desktop/Cargo.toml is renamed,
-  # APP_BIN and WIN_* are the names cargo builds and an install folder uses, and BIN_NAME is the
-  # name the Linux package installs. When apps/** changes, change them here and nowhere else.
+  # APP_BIN and WIN_* are the crate's binary names (kept: win-install and desktop-thin depend on
+  # them); APP_NAME/BUNDLE_ID/BIN_NAME are Larry Learn's identity (docs/larry/BUILDING.md §11).
   APP_BIN: opencode-desktop
   WIN_EXE: opencode-desktop
   WIN_DLL: opencode-desktop.dll
