@@ -22,9 +22,10 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use larry_acp::ClientInfo;
+use larry_acp::schema::{SessionConfigOption, SessionConfigOptionCategory, SessionConfigSelectOption};
 use larry_backend::agent::{AcpAgent, Config, Reopen};
 use larry_backend::machine::State;
-use larry_backend::read::SessionStore;
+use larry_backend::read::{SessionStore, View};
 use larry_backend::store::{Header, Store};
 use opencode_kit::client::{Backend, Incoming, Write};
 use opencode_kit::prompt::Prompt;
@@ -116,6 +117,20 @@ fn run(provider: &str, cwd: &str, model: Option<&str>) -> Result<(), String> {
             Err(error) => println!("  {path:<18} {error}"),
         }
     }
+    if let Ok(value) = agent.read("/api/agent") {
+        let ids: Vec<&str> = value["data"].as_array().into_iter().flatten().filter_map(|row| row["id"].as_str()).collect();
+        println!("  agent ids {}", ids.join(", "));
+    }
+
+    // The provider's own mode is never shown, only kept on a value that can run tools (§7).
+    println!();
+    println!("provider mode (the decision a session open makes, on opencode's shape)");
+    for current in ["plan", "build"] {
+        let view = View::new("opencode", "");
+        view.set_config_options(&[mode_option(current)]);
+        println!("  {current:<5} → open forces {:?}", view.tool_mode());
+    }
+
     println!();
     println!("store     after one turn");
     show(&store, &session);
@@ -217,6 +232,20 @@ fn print_event(ty: &str, data: &Value) {
         _ => trim(data, 140),
     };
     println!("event     {ty:<28} {detail}");
+}
+
+/// opencode's `mode` config option as it sends it: a `mode`-category select of build/plan.
+fn mode_option(current: &str) -> SessionConfigOption {
+    SessionConfigOption::select(
+        "mode",
+        "Mode",
+        current.to_owned(),
+        vec![
+            SessionConfigSelectOption::new("build", "Build"),
+            SessionConfigSelectOption::new("plan", "Plan"),
+        ],
+    )
+    .category(SessionConfigOptionCategory::Mode)
 }
 
 /// The app's boot read: top-level, live sessions, newest first.

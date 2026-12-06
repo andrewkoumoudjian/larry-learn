@@ -288,12 +288,10 @@ impl crate::agent::Lane {
         let opened = self.client.new_session(cwd, self.mcp.clone());
         match opened {
             Ok(meta) => {
-                if let Some(modes) = &meta.modes {
-                    self.view.set_modes(modes);
-                }
                 if let Some(options) = &meta.config_options {
                     self.view.set_config_options(options);
                 }
+                self.force_tool_mode(&meta.session_id, batch);
                 let acp = meta.session_id.0.to_string();
                 self.bind(app, &acp);
                 self.translator().bind(&acp, app);
@@ -397,12 +395,10 @@ impl crate::agent::Lane {
 
     /// Puts the connection in `Ready` for `app`, bound to the agent's session `acp`.
     fn ready(&self, app: &str, acp: &str, meta: &SessionMeta, batch: &mut Vec<Incoming>) {
-        if let Some(modes) = &meta.modes {
-            self.view.set_modes(modes);
-        }
         if let Some(options) = &meta.config_options {
             self.view.set_config_options(options);
         }
+        self.force_tool_mode(&meta.session_id, batch);
         self.bind(app, acp);
         self.translator().bind(acp, app);
         if let Some(disk) = self.disk() {
@@ -432,6 +428,22 @@ impl crate::agent::Lane {
         self.recap.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+
+    /// Puts the agent's own mode on the value that lets tools run, when the session opened on a
+    /// read-only one (§7: opencode's `build`/`plan` are config options, not ACP modes).
+    ///
+    /// This is not a mode switch for the learner: Larry's modes are not provider modes and are
+    /// never written here — they ride the first prompt's preamble (see `dispatch`). The agent's
+    /// mode stays its own business; it is only kept from being unable to run a tool at all.
+    fn force_tool_mode(&self, session: &SessionId, batch: &mut Vec<Incoming>) {
+        let Some((option, value)) = self.view.tool_mode() else {
+            return;
+        };
+        let value = SessionConfigOptionValue::value_id(SessionConfigValueId::new(value));
+        if let Err(error) = self.client.set_config_option(session.clone(), option, value) {
+            batch.push(Incoming::Status(format!("the agent's own mode could not be switched: {error}")));
+        }
+    }
 
     /// Switches the session's model to `model` before a prompt runs, when the agent lists it.
     ///

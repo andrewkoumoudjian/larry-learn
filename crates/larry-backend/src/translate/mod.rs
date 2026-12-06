@@ -189,12 +189,9 @@ impl Translator {
                     out.push(event::stamp(session, "command.updated", now, event::session_only(&app)));
                 }
             }
-            SessionUpdate::CurrentModeUpdate(mode) => {
-                if view.set_current_mode(&mode.current_mode_id.0) {
-                    let app = session.app.clone();
-                    out.push(event::stamp(session, "agent.updated", now, event::session_only(&app)));
-                }
-            }
+            // The agent's own mode (`build`/`plan`): never shown, never a Larry mode (§7). The
+            // session is forced onto the tool-capable one when it opens (`write.rs`).
+            SessionUpdate::CurrentModeUpdate(_) => {}
             SessionUpdate::ConfigOptionUpdate(options) => {
                 if view.set_config_options(&options.config_options) {
                     let app = session.app.clone();
