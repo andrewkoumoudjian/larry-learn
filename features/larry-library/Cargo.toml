@@ -1,0 +1,17 @@
+[package]
+name = "opencode-feature-larry-library"
+version = "0.0.1"
+description = "Larry Learn's Library views: the library home and the subject dashboard, built on opencode-ui for OpenCode (Rune)"
+edition = "2024"
+license.workspace = true
+publish = false
+
+[dependencies]
+larry-library = { path = "../../crates/larry-library" }
+opencode-ui = { path = "../../crates/opencode-ui" }
+rune.workspace = true
+rune-kit.workspace = true
+rune-theme-opencode.workspace = true
+
+[lints]
+workspace = true
