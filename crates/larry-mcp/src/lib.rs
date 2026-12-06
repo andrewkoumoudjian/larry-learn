@@ -41,6 +41,9 @@ pub use error::{Error, Result};
 pub use larry_library::ask::{Answer, AskKind, ChoiceOption, Move, Question, QuestionView};
 pub use server::INSTRUCTIONS;
 pub use session::{SessionKey, SessionScope};
+/// The subject knowledge base and its ingest jobs, for the app's own Sources tab: the same
+/// process-wide registry `learn_source_ingest` uses, so the panel sees the jobs the tool started.
+pub use source::{Job, KbSource, Sources, sources};
 
 use ask::DEFAULT_ASK_TIMEOUT;
 use state::{Bridge, Server};

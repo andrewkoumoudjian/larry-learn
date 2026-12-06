@@ -8,6 +8,7 @@
 use larry_library::SourceTarget;
 
 use crate::knowledge::KnowledgeBase;
+use crate::material::MaterialState;
 use crate::state::{Effects, LessonEvent, LessonPanelState, step};
 use crate::view::curriculum::CurriculumState;
 use crate::view::sources::SourcesState;
@@ -127,7 +128,21 @@ pub trait LessonHost {
     fn open_source(&mut self, _target: SourceTarget) {}
     /// *Add material*: the shell opens a file picker and runs the ingest
     /// (`crates/larry-mcp/src/source.rs`'s `start`). The panel asks; it never touches a file.
+    /// A host that keeps [`MaterialState`](crate::material::MaterialState) steps it here with
+    /// `crate::material::dispatch(self, MaterialEvent::Add)`.
     fn add_material(&mut self) {}
+    /// Adding a material's state: the picker, the copy, the index jobs and their stages.
+    fn material(&self) -> &MaterialState {
+        const IDLE: MaterialState = MaterialState::Idle;
+        &IDLE
+    }
+    /// Adding a material's state, for stepping.
+    fn material_mut(&mut self) -> &mut MaterialState;
+    /// Show the host's picker for materials. The panel asks through
+    /// [`MaterialEvent::Add`](crate::material::MaterialEvent); the answer comes back as
+    /// `MaterialEvent::Picked { files }`, and a host that cannot open one now sends
+    /// `MaterialEvent::Failed`.
+    fn pick_materials(&mut self) {}
 }
 
 /// Step the host's panel for `event`, then run the intents the step produced.

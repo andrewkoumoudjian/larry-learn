@@ -6,19 +6,42 @@
 //! surface (DESIGN.md §2). An overlay from the annotation surface draws weaker, so the citation
 //! still reads as the mark the reader came here for.
 
-use opencode_ui::palette::{Pal, over};
+use opencode_ui::palette::Pal;
 use opencode_ui::scroller::{self, Bar};
 use opencode_ui::style::UI_SMALL;
 use rune::{Color, El, Pixels, SurfaceFit, col, el, text};
 
-use crate::host::{Overlay, SourceDoc, SourcesHost};
+use crate::host::{Overlay, OverlayKind, SourceDoc, SourcesHost};
 use crate::view::{Reading, PAD};
 
-/// The cited passage's wash: the accent at 20% of the paper, laid as a code view's notes tint is
-/// (`crates/opencode-code-view/src/notes.rs:164`, `comment_bg`).
-const CITED: f32 = 0.20;
-/// An annotation's wash, half of it: present, never louder than the citation.
-const ANNOTATION: f32 = 0.10;
+/// The washes laid on the page. Each is translucent, so the print shows through it as it does under
+/// a marker; and the page is paper in either theme, so they are the light palette's colours, never
+/// pre-blended against the app's background (which, in the dark theme, made a solid dark bar).
+pub mod wash {
+    use rune::Color;
+
+    /// The passage a citation opened at: the accent, faint, as a code view's notes tint is
+    /// (`crates/opencode-code-view/src/notes.rs:164`, `comment_bg`).
+    pub fn cited() -> Color {
+        opencode_ui::palette::pal(false).accent.alpha(0.16)
+    }
+
+    /// Text being selected: the accent a little stronger, the words still readable under it.
+    pub fn selecting() -> Color {
+        opencode_ui::palette::pal(false).accent.alpha(0.24)
+    }
+
+    /// A highlight the reader kept: a marker's yellow.
+    pub fn marker() -> Color {
+        rune::color::hex("#ffd43b").unwrap_or(Color::WHITE).alpha(0.38)
+    }
+
+    /// A passage carrying a note or a comment: the accent, quieter than a highlight.
+    pub fn noted() -> Color {
+        opencode_ui::palette::pal(false).accent.alpha(0.13)
+    }
+}
+
 /// A page whose bitmap has not landed yet is drawn at this height per unit of width.
 const ASPECT: f32 = 1.3;
 
@@ -35,7 +58,7 @@ pub fn column<H: SourcesHost + crate::annotate::AnnotateHost + 'static>(host: &H
         Some((width, height)) if width > 0 && height > 0 => {
             let tall = drawn * height as f32 / width as f32;
             boxed = boxed.h(tall).child(paper_el(paper.as_ref(), drawn, tall));
-            boxed = boxed.children(washes(p, page, highlight, &boxes, drawn, tall));
+            boxed = boxed.children(washes(page, highlight, &boxes, drawn, tall));
             // The ink layer takes the drag while a tool draws, and the bar and the note field
             // float over the passage they are about.
             boxed = boxed
@@ -88,7 +111,6 @@ fn paper_el(paper: Option<&Pixels>, wide: f32, tall: f32) -> El {
 
 /// The cited chunk's boxes, then whatever the annotation surface knows, as absolute washes.
 fn washes(
-    p: &Pal,
     page: u32,
     highlight: Option<&(u32, Vec<[f32; 4]>)>,
     boxes: &[Overlay],
@@ -101,7 +123,7 @@ fn washes(
         _ => &[],
     };
     for (index, rect) in cited.iter().enumerate() {
-        out.push(rect_el(format!("sources-cited-{index}"), rect, wide, tall, over(p.bg_base, p.accent, CITED)));
+        out.push(rect_el(format!("sources-cited-{index}"), rect, wide, tall, wash::cited()));
     }
     for (index, overlay) in boxes.iter().filter(|overlay| overlay.page == page).enumerate() {
         for (slot, rect) in overlay.rects.iter().enumerate() {
@@ -110,7 +132,10 @@ fn washes(
                 rect,
                 wide,
                 tall,
-                over(p.bg_base, p.accent, ANNOTATION),
+                match overlay.kind {
+                    OverlayKind::Highlight => wash::marker(),
+                    OverlayKind::Comment | OverlayKind::Note => wash::noted(),
+                },
             ));
         }
     }

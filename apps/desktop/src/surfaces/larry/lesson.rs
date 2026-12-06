@@ -20,8 +20,8 @@ use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
 
 use larry_lesson::{
-    CurriculumEvent, CurriculumState, LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, SourcesEvent,
-    SourcesState, Tab,
+    CurriculumEvent, CurriculumState, KnowledgeBase, LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, MaterialState,
+    ObjectiveView, SourcesEvent, SourcesState, Tab,
 };
 use opencode_kernel::Slot;
 use session_view::composer::ComposerHost as _;
@@ -38,6 +38,8 @@ pub struct Surface {
     pub curriculum: CurriculumState,
     /// The Sources tab's machine: the learner's materials and their outlines.
     pub sources: SourcesState,
+    /// Adding a material: the picker, the copy, the index jobs and their stages.
+    pub material: MaterialState,
     /// The subject directory the data was read from, and its fingerprint.
     source: RefCell<Option<(PathBuf, u64)>>,
     /// The frame clock of the last read, so the panel's files are read once a second.
@@ -53,7 +55,7 @@ pub struct Surface {
 
 impl Default for Surface {
     fn default() -> Self {
-        Self { panel: LessonPanelState::Empty, curriculum: CurriculumState::default(), sources: SourcesState::default(), source: RefCell::new(None), checked: Cell::new(0.0), opened: RefCell::new(None), pane: Cell::new((392.0, 0.0)), steer: Cell::new(None) }
+        Self { panel: LessonPanelState::Empty, curriculum: CurriculumState::default(), sources: SourcesState::default(), material: MaterialState::default(), source: RefCell::new(None), checked: Cell::new(0.0), opened: RefCell::new(None), pane: Cell::new((392.0, 0.0)), steer: Cell::new(None) }
     }
 }
 
@@ -129,6 +131,27 @@ impl LessonHost for App {
     fn open_source(&mut self, target: larry_core::SourceTarget) {
         super::open_source(self, target);
     }
+
+    fn knowledge(&self) -> Option<&KnowledgeBase> {
+        super::materials::knowledge(self)
+    }
+
+    fn material(&self) -> &MaterialState {
+        &self.kernel.slots.get(&SURFACE).material
+    }
+
+    fn material_mut(&mut self) -> &mut MaterialState {
+        &mut self.kernel.slots.get_mut(&SURFACE).material
+    }
+
+    fn pick_materials(&mut self) {
+        // Shown by the poll, never mid-frame: the dialog is a sheet on the window this frame draws.
+        super::materials::pick(self);
+    }
+
+    fn add_material(&mut self) {
+        larry_lesson::dispatch_material(self, larry_lesson::MaterialEvent::Add);
+    }
 }
 
 /// The panel's one tab, as the strip lists it: first in the side pane, and the one a session with
@@ -149,7 +172,7 @@ pub(crate) fn view(s: &App, p: &Pal, ctx: &crate::panels::PanelViewCtx<'_>) -> r
 }
 
 /// The once-a-second read of the session's subject, and the steer the learner queued.
-pub(crate) fn poll(s: &mut App) {
+pub(crate) fn poll(s: &mut App, tx: &mut rune::Tx) {
     steer(s);
     let Some(directory) = routed_directory(s) else { return };
     // A session that belongs to a subject opens the lesson panel where the Review panel used to
@@ -168,12 +191,18 @@ pub(crate) fn poll(s: &mut App) {
             open_tabs(s, &id, &shown_tab());
         }
     }
+    // A finished index read lands on the frame it wakes, not a second later.
+    super::materials::land(s, &directory);
     if checked > 0.0 && clock - checked < POLL_SECS {
         return;
     }
     s.kernel.slots.get_mut(&SURFACE).checked.set(clock);
     let Some(subject) = larry_core::Subject::open(&directory).ok() else { return };
     let fingerprint = subject.fingerprint();
+    // The index is read off the frame thread, its result landed by a later poll, and the add's
+    // jobs are read once a second: both run before the fingerprint short-circuit below, or a
+    // subject whose files have not moved would never get either.
+    super::materials::poll(s, tx, &directory, fingerprint);
     let source = s.kernel.slots.untracked(&SURFACE).source.borrow().clone();
     if let Some((seen, seen_stamp)) = &source
         && seen == &directory
@@ -185,18 +214,27 @@ pub(crate) fn poll(s: &mut App) {
     let data = load(&directory);
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
-    load_course(s, &directory);
+    reload_course(s, &directory);
     s.kernel.slots.touch(&SURFACE);
 }
 
 /// The Curriculum and Sources tabs' reads, on the same fingerprint as the lesson's: a few small
-/// files, so they are read where the lesson's are. The index's outlines come from
-/// `sources/index.md` until the knowledge base is handed in (`LessonHost::knowledge`).
-fn load_course(s: &mut App, directory: &std::path::Path) {
-    let curriculum = larry_lesson::curriculum::load(directory, None, &larry_core::date::today());
+/// files, so they are read where the lesson's are. The index (`LessonHost::knowledge`) is handed
+/// in when it has landed, so a unit's chips and a source's pages and outline come with it; a
+/// source the index has not seen yet still reads its outline out of `sources/index.md`.
+pub(crate) fn reload_course(s: &mut App, directory: &std::path::Path) {
+    let today = larry_core::date::today();
+    let curriculum = {
+        let kb = s.knowledge();
+        larry_lesson::curriculum::load(directory, kb, &today)
+    };
     larry_lesson::dispatch_curriculum(s, CurriculumEvent::DataChanged { data: curriculum });
-    let sources = larry_lesson::sources::load(directory, None);
+    let sources = {
+        let kb = s.knowledge();
+        larry_lesson::sources::load(directory, kb)
+    };
     larry_lesson::dispatch_sources(s, SourcesEvent::DataChanged { data: Some(sources) });
+    s.kernel.slots.touch(&SURFACE);
 }
 
 /// The subject and objective the routed session runs in, read once: `subject.json`'s
@@ -285,7 +323,7 @@ pub(crate) fn prime(s: &mut App, directory: &std::path::Path) {
     let data = load(directory);
     let now = *s.clock;
     larry_lesson::dispatch(s, LessonEvent::DataChanged { data, now });
-    load_course(s, directory);
+    reload_course(s, directory);
 }
 
 /// Shows the panel in the routed session's side pane, as a press on its strip tab does: the dock's

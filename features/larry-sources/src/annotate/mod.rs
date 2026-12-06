@@ -49,7 +49,7 @@ pub use ink::{
 };
 pub use overlay::{LETTER, fraction, kind_of, overlays_for, point_rects};
 pub use state::{Effect, Event, Selection, SelectionState, step};
-pub use view::{bar, editor, notes};
+pub use view::{bar, editor, notes, notes_section};
 
 /// A passage put to Larry: what the composer's pending quote card carries.
 ///

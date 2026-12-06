@@ -20,6 +20,7 @@ use rune_theme_opencode::icons as ic;
 
 use crate::host::LessonHost;
 use crate::knowledge::OutlineNode;
+use crate::material::{MaterialState, RowStage};
 use crate::sources::{FileKind, SourceEntry, SourcesData};
 use crate::state::Effects;
 use crate::view::{PAD, ROW_INSET, markdown, section};
@@ -139,31 +140,32 @@ fn toggle(state: &mut SourcesState, source: &str) -> Effects {
 pub fn view<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let panel = host.panel_width();
     let state = host.sources_tab();
+    let material = host.material();
     let frame = col()
         .key("sources-panel")
         .w_full()
         .h_full()
         .min_h(0.0)
         .fill(p.bg_base)
-        .child(header(p, state));
+        .child(header(p, state, material));
     let body = match state.data() {
-        Some(data) if !data.is_empty() => flow::<H>(p, state, data, panel),
-        Some(_) => empty::<H>(p),
+        Some(data) if !data.is_empty() => flow::<H>(p, state, data, material, panel),
+        Some(_) => empty::<H>(p, material),
         None => unknown(p),
     };
     frame.child(body)
 }
 
-/// `Materials`, and how many the index has read.
-fn header(p: &Pal, state: &SourcesState) -> El {
-    let meta = state.data().filter(|data| !data.is_empty()).map(|data| {
+/// `Materials`, and how many the index has read — or what is being added, while it is.
+fn header(p: &Pal, state: &SourcesState, material: &MaterialState) -> El {
+    let meta = material.summary().or_else(|| state.data().filter(|data| !data.is_empty()).map(|data| {
         let total = data.all().count();
         match data.indexed() {
             0 => format!("{total} provided · not indexed"),
             indexed if indexed == total => format!("{total} provided · indexed"),
             indexed => format!("{total} provided · {indexed} indexed"),
         }
-    });
+    }));
     col()
         .key("sources-head")
         .w_full()
@@ -190,23 +192,30 @@ fn header(p: &Pal, state: &SourcesState) -> El {
 }
 
 /// The scrolling list: every material, its outline when open, the catalog, and *Add material*.
-fn flow<H: LessonHost + 'static>(p: &Pal, state: &SourcesState, data: &SourcesData, panel: f32) -> El {
+fn flow<H: LessonHost + 'static>(
+    p: &Pal,
+    state: &SourcesState,
+    data: &SourcesData,
+    material: &MaterialState,
+    panel: f32,
+) -> El {
     let mut content = col().key("sources-flow").w_full().px(ROW_INSET).pt(4.0).pb(20.0);
     let mut list = col().key("sources-list").w_full();
     for entry in data.all() {
         let open = state.is_open(&entry.id);
         list = list
-            .child(source_row::<H>(p, entry, open, panel))
+            .child(source_row::<H>(p, entry, open, material.row_stage(&entry.path), panel))
             .children(open.then(|| outline::<H>(p, entry)));
     }
     content = content
         .child(list)
         .child(section(p, "sources-add-head", "", None, 8.0))
-        .child(add::<H>(p));
+        .child(add::<H>(p))
+        .children(material.failure().map(|message| failure(p, message)));
     if !data.catalog.trim().is_empty() {
         content = content
-            .child(section(p, "sources-catalog-head", "From the catalog", None, SECTION_GAP))
-            .child(markdown::prose(p, &data.catalog, text_width(panel)));
+            .child(section(p, "sources-catalog-head", "Catalog", None, SECTION_GAP))
+            .child(markdown::prose(p, untitled(&data.catalog), text_width(panel)));
     }
     let viewport = col()
         .key("sources-scroll-viewport")
@@ -225,7 +234,13 @@ fn text_width(panel: f32) -> f32 {
 }
 
 /// One material: its file glyph, its title, how much of it there is, and whether it is indexed.
-fn source_row<H: LessonHost + 'static>(p: &Pal, entry: &SourceEntry, open: bool, panel: f32) -> El {
+fn source_row<H: LessonHost + 'static>(
+    p: &Pal,
+    entry: &SourceEntry,
+    open: bool,
+    stage: Option<RowStage>,
+    panel: f32,
+) -> El {
     let target = entry.target();
     let has_outline = !entry.outline.is_empty();
     let id = entry.id.clone();
@@ -283,12 +298,22 @@ fn source_row<H: LessonHost + 'static>(p: &Pal, entry: &SourceEntry, open: bool,
                 .min_w(0.0),
         );
     if panel >= STATUS_W {
+        // While a material is being added its own words replace the kind and page count: it is
+        // not indexed yet, and `indexing…` says more than `PDF · not indexed`.
+        let (words, ink) = match stage {
+            Some(RowStage::Failed(message)) => (message, p.danger),
+            Some(RowStage::Indexing(stage)) => (format!("Indexing… {stage}"), p.faint),
+            Some(RowStage::Preparing) => ("Adding…".to_owned(), p.faint),
+            None => (entry.detail(), p.faint),
+        };
         line = line.child(
-            text(entry.detail())
+            text(words)
                 .key("detail")
                 .font(UI_SMALL)
-                .color(p.faint)
-                .shrink_by(0.0),
+                .color(ink)
+                .truncate()
+                .shrink()
+                .max_w(160.0),
         );
     }
     line
@@ -403,7 +428,7 @@ fn add<H: LessonHost + 'static>(p: &Pal) -> El {
 }
 
 /// A subject with no materials yet: the one sentence, and the same one action.
-fn empty<H: LessonHost + 'static>(p: &Pal) -> El {
+fn empty<H: LessonHost + 'static>(p: &Pal, material: &MaterialState) -> El {
     col()
         .key("sources-empty")
         .w_full()
@@ -427,6 +452,20 @@ fn empty<H: LessonHost + 'static>(p: &Pal) -> El {
                 .align(rune::Align::Center),
         )
         .child(add::<H>(p))
+        .children(material.failure().map(|message| failure(p, message)))
+}
+
+/// A failure the learner must act on: one line, in the danger ink (DESIGN.md §2 — `danger` appears
+/// only where something failed).
+fn failure(p: &Pal, message: &str) -> El {
+    text(message.to_owned())
+        .key("sources-failure")
+        .font(UI_SMALL)
+        .color(p.danger)
+        .w_full()
+        .pl(8.0)
+        .pr(8.0)
+        .pt(2.0)
 }
 
 /// No subject read yet: the tab was opened before a session settled on a directory.
@@ -446,4 +485,14 @@ fn unknown(p: &Pal) -> El {
                 .color(p.faint)
                 .align(rune::Align::Center),
         )
+}
+
+/// The catalog without its own `# Source catalog` title: the section head above it already names
+/// it, and a document title inside a panel section reads louder than the panel's own headings.
+fn untitled(catalog: &str) -> &str {
+    let body = catalog.trim_start();
+    match body.strip_prefix("# ") {
+        Some(rest) => rest.split_once('\n').map_or("", |(_, after)| after),
+        None => body,
+    }
 }

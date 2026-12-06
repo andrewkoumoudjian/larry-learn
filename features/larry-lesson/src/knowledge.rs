@@ -151,6 +151,27 @@ impl OutlineNode {
     }
 }
 
+/// Whether an index's section name reads as a heading a learner would recognise. A book's running
+/// header (`32 1. Basic Notions`, its page number then its chapter), a sentence the indexer caught
+/// mid-line (`consider the…`) and the front matter are left off the chip, which then names the page.
+fn heading_like(section: &str) -> bool {
+    let section = section.trim();
+    let Some(first) = section.chars().next() else { return false };
+    if !(first.is_uppercase() || first.is_ascii_digit()) {
+        return false;
+    }
+    if ["contents", "preface", "index"].contains(&section.to_lowercase().as_str()) {
+        return false;
+    }
+    let mut words = section.split_whitespace();
+    let running_header = matches!(
+        (words.next(), words.next()),
+        (Some(page), Some(next))
+            if page.chars().all(|ch| ch.is_ascii_digit()) && next.starts_with(|ch: char| ch.is_ascii_digit())
+    );
+    !running_header
+}
+
 /// A place in a source the learner can open: the quiet chip's words, and its `larry-src:` target.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reference {
@@ -172,7 +193,7 @@ impl Reference {
     /// The chip for `short` at `section`, `page`, in the label's own order: `Short §3.6 · p. 278`.
     pub fn at(short: &str, section: Option<&str>, page: Option<u32>, target: SourceTarget) -> Self {
         let mut label = short.to_owned();
-        if let Some(section) = section.filter(|section| !section.trim().is_empty()) {
+        if let Some(section) = section.filter(|section| heading_like(section)) {
             label.push_str(&format!(" §{}", section.trim()));
         }
         if let Some(page) = page {

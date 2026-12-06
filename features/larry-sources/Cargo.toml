@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [dependencies]
+freedraw = "1.0.4"
 larry-library = { path = "../../crates/larry-library" }
 opencode-ui = { path = "../../crates/opencode-ui" }
 rune.workspace = true

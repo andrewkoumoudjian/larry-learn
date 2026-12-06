@@ -50,6 +50,7 @@ struct Shot {
     state: LessonPanelState,
     curriculum: CurriculumState,
     sources: SourcesState,
+    material: opencode_feature_larry_lesson::MaterialState,
     objective: ObjectiveView,
     width: f32,
     dark: bool,
@@ -64,6 +65,7 @@ impl Shot {
             state: LessonPanelState::Empty,
             curriculum: CurriculumState::default(),
             sources: SourcesState::default(),
+            material: opencode_feature_larry_lesson::MaterialState::default(),
             objective: ObjectiveView {
                 title: TITLE.to_owned(),
                 mode: MODE.to_owned(),
@@ -145,6 +147,10 @@ impl LessonHost for Shot {
 
     fn sources_tab_mut(&mut self) -> &mut SourcesState {
         &mut self.sources
+    }
+
+    fn material_mut(&mut self) -> &mut opencode_feature_larry_lesson::MaterialState {
+        &mut self.material
     }
 }
 

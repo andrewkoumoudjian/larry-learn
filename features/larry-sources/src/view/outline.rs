@@ -9,7 +9,7 @@ use opencode_ui::panel_chrome::ROW_H;
 use opencode_ui::palette::Pal;
 use opencode_ui::scroller::{self, Bar};
 use opencode_ui::style::UI_SMALL;
-use rune::{Anim, El, Tx, col, row, text};
+use rune::{Anim, El, Tx, col, row, rule, text};
 
 use crate::host::{SourceDoc, SourcesHost, dispatch};
 use crate::state::ViewerEvent;
@@ -20,14 +20,35 @@ const INSTANT: Anim = Anim::INSTANT;
 const INDENT: f32 = 12.0;
 
 /// The outline column, beside the page.
-pub fn column<H: SourcesHost + 'static>(p: &Pal, tab: &str, source: &SourceDoc, page: u32) -> El {
+pub fn column<H: SourcesHost + 'static>(
+    p: &Pal,
+    tab: &str,
+    source: &SourceDoc,
+    page: u32,
+    headings: bool,
+    notes: Option<El>,
+) -> El {
     let reading = reading(source, page);
     let mut rows = col().key("sources-outline-rows").w_full().pb(12.0);
-    for (index, row_at) in source.outline.iter().enumerate() {
-        rows = rows.child(heading::<H>(p, tab, index, &row_at.title, row_at.level, row_at.page, reading));
+    if headings {
+        for (index, row_at) in source.outline.iter().enumerate() {
+            rows = rows.child(heading::<H>(p, tab, index, &row_at.title, row_at.level, row_at.page, reading));
+        }
+    }
+    // What the reader marked in this source sits under its contents, in the same column and the
+    // same scroller, so the two lists scroll together (`annotate::notes_section`).
+    if let Some(notes) = notes {
+        if headings {
+            rows = rows.child(rule(0.5, p.border_muted));
+        }
+        rows = rows.child(notes);
     }
     let viewport = col().key("sources-outline-viewport").w_full().grow(1.0).min_h(0.0);
     let scroll = scroller::scroller("sources-outline-scroll").bar(Bar::Native).build::<H>(p, viewport, rows);
+    // With the headings put away the column is the notes alone, which carry their own title.
+    if !headings {
+        return col().key("sources-outline").w(OUTLINE_W).shrink_by(0.0).h_full().min_h(0.0).pt(6.0).child(scroll);
+    }
     col()
         .key("sources-outline")
         .w(OUTLINE_W)

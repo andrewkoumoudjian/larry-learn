@@ -90,6 +90,8 @@ impl SourceEntry {
             Some(1) if self.indexed => format!("{word} · 1 page"),
             Some(pages) if self.indexed => format!("{word} · {pages} pages"),
             _ if self.indexed => word,
+            // Only a PDF is ever indexed; a text source is read as it is, so it has nothing missing.
+            _ if !matches!(self.kind, FileKind::Pdf) => word,
             _ => format!("{word} · not indexed"),
         }
     }
@@ -139,9 +141,9 @@ impl SourcesData {
     }
 }
 
-/// The files a subject's `sources/` folder may not list as materials: the catalog and the locator
-/// index are furniture, not sources.
-const FURNITURE: [&str; 2] = ["catalog.md", "index.md"];
+/// The files a subject's `sources/` folder may not list as materials: the catalog, the locator
+/// index, the index's anchors and the reader's annotations are Larry's own furniture, not sources.
+const FURNITURE: [&str; 4] = ["catalog.md", "index.md", "anchors.json", "annotations.jsonl"];
 
 /// Read a subject's materials. Missing folders read as empty, so a half-built subject still shows.
 pub fn load(subject_dir: &Path, kb: Option<&KnowledgeBase>) -> SourcesData {

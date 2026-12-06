@@ -214,6 +214,23 @@ pub(crate) fn page_points(s: &App, source: &str) -> Option<[f32; 2]> {
     showing(s.kernel.slots.untracked(&SURFACE), source)?.text.values().next().map(|(_, size)| *size)
 }
 
+/// `source`'s file and its bytes, for a render that runs off the frame thread: the viewer already
+/// holds both while the page is on screen. A browser build has no PDFium and never asks.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn source_pdf(s: &App, source: &str) -> Option<(PathBuf, Arc<Vec<u8>>)> {
+    let surface = s.kernel.slots.untracked(&SURFACE);
+    let open = showing(surface, source)?;
+    (!open.bytes.is_empty()).then(|| (open.path.clone(), open.bytes.clone()))
+}
+
+/// The window drawn again once a worker lands something: the waker the render threads use.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn wake() {
+    if let Some(wake) = WAKER.get() {
+        wake();
+    }
+}
+
 /// The source the open viewer tab `tab` shows, as its annotations name it.
 pub(crate) fn source_of(s: &App, tab: &str) -> Option<String> {
     match &s.kernel.slots.untracked(&SURFACE).open.get(tab)?.state {

@@ -114,7 +114,7 @@ impl Renderer {
 }
 
 /// Encode RGBA8 pixels as a PNG.
-fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn encode_png(width: u32, height: u32, rgba: &[u8]) -> Result<Vec<u8>> {
     let mut out = Vec::new();
     {
         let mut encoder = png::Encoder::new(&mut out, width, height);

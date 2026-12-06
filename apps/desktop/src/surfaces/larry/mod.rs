@@ -21,6 +21,7 @@
 pub mod ask;
 pub mod lesson;
 pub mod library;
+pub mod materials;
 pub mod annotate;
 pub mod sources;
 pub mod viewer;
@@ -89,6 +90,7 @@ impl Feature<App> for LarryFeature {
         // call site this crate owns, so a build with `larry` off never reaches them either.
         builder.register_slot(&library::SURFACE);
         builder.register_slot(&lesson::SURFACE);
+        builder.register_slot(&materials::SURFACE);
         builder.register_slot(&ask::SURFACE);
         builder.register_slot(&viewer::SURFACE);
         builder.register_slot(&annotate::SURFACE);
@@ -97,7 +99,7 @@ impl Feature<App> for LarryFeature {
         builder
             .schedule(crate::tick::stage::REACT_PANELS, "larry.poll", |s: &mut App, _now, tx| {
                 library::poll(s);
-                lesson::poll(s);
+                lesson::poll(s, tx);
                 sources::drain(s, tx);
                 viewer::poll(s);
                 annotate::poll(s);

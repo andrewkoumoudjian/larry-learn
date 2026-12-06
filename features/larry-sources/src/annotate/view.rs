@@ -14,6 +14,8 @@ use rune::{Anim, El, Transition, Tx, row, text};
 use rune_kit::{ButtonVariant, TextInput};
 
 use crate::annotate::{AnnotateHost, Event, SelectionState};
+use crate::host::{SourcesHost, dispatch};
+use crate::state::ViewerEvent;
 
 const INSTANT: Anim = Anim::INSTANT;
 
@@ -181,7 +183,10 @@ pub fn notes<H: AnnotateHost + 'static>(host: &H, p: &Pal, source: &str) -> El {
     }
     let mut rows = rune::col().key("annotate-notes-rows").w_full().pb(12.0);
     for annotation in items {
-        rows = rows.child(note_row::<H>(p, annotation));
+        let owned = annotation.clone();
+        rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, _: &mut Tx| {
+            s.post(Event::Open(Box::new(owned.clone())));
+        }));
     }
     rune::col()
         .key("annotate-notes-section")
@@ -192,15 +197,25 @@ pub fn notes<H: AnnotateHost + 'static>(host: &H, p: &Pal, source: &str) -> El {
 
 /// One row: a 2 pt mark (strong for the tutor's point, the border for the reader's own), the quote,
 /// and the locator under it.
-fn note_row<H: AnnotateHost + 'static>(p: &Pal, annotation: &Annotation) -> El {
-    let quote = annotation.quote.split_whitespace().collect::<Vec<_>>().join(" ");
-    let clip: String = quote.chars().take(120).collect();
-    let locator = annotation.locator();
+fn note_row<H: AnnotateHost + 'static>(
+    p: &Pal,
+    annotation: &Annotation,
+    press: impl Fn(&mut H, &mut Tx) + 'static,
+) -> El {
+    // The words first: the reader's own note, else the passage, else what a drawing is. The line
+    // under it says what kind of mark it is and where, without the source the column is already in.
+    let words = annotation.note.as_deref().filter(|note| !note.trim().is_empty()).unwrap_or(&annotation.quote);
+    let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
+    let clip: String = if words.is_empty() && annotation.is_ink() {
+        "Drawing".to_owned()
+    } else {
+        words.chars().take(120).collect()
+    };
+    let locator = mark_locator(annotation, &clip);
     let mark = match annotation.author {
         Author::Tutor => p.text,
         Author::Learner => p.border,
     };
-    let owned = annotation.clone();
     row()
         .key(format!("annotate-note-{}", annotation.id))
         .w_full()
@@ -216,7 +231,7 @@ fn note_row<H: AnnotateHost + 'static>(p: &Pal, annotation: &Annotation) -> El {
         .label(annotation.quote.clone())
         .on_press_tx(move |s: &mut H, tx: &mut Tx| {
             tx.instant();
-            s.post(Event::Open(Box::new(owned.clone())));
+            press(s, tx);
         })
         .child(
             rune::el()
@@ -235,6 +250,80 @@ fn note_row<H: AnnotateHost + 'static>(p: &Pal, annotation: &Annotation) -> El {
                 .child(text(clip).font(UI_SMALL).color(p.muted).truncate())
                 .child(text(locator).font(UI_SMALL).color(p.faint).truncate()),
         )
+}
+
+/// `Highlight · p. 3 · §2.2 Linear independence`, and `· Larry` on a passage the tutor pointed at.
+///
+/// The kind is left out when the row's first line already is it (a drawing has no words).
+fn mark_locator(annotation: &Annotation, first_line: &str) -> String {
+    let kind = match annotation.kind {
+        larry_library::annotations::AnnotationKind::Highlight => "Highlight",
+        larry_library::annotations::AnnotationKind::Note => "Note",
+        larry_library::annotations::AnnotationKind::Question => "Question",
+        larry_library::annotations::AnnotationKind::Ink => "Drawing",
+    };
+    let mut parts: Vec<String> = Vec::new();
+    if first_line != kind {
+        parts.push(kind.to_owned());
+    }
+    if let Some(page) = annotation.page {
+        parts.push(format!("p. {page}"));
+    }
+    if let Some(heading) = annotation.heading.as_deref() {
+        parts.push(format!("§{heading}"));
+    }
+    if annotation.author == Author::Tutor {
+        parts.push("Larry".to_owned());
+    }
+    parts.join(" · ")
+}
+
+/// The viewer's side column section: every annotation on `source`, newest first, each row opening
+/// the page it was made on.
+///
+/// `None` when the source has nothing marked, so a source nobody annotated shows no empty section
+/// (DESIGN.md §6: an empty state is one sentence and one action, and a section is neither). The rows
+/// are the same ones [`notes`] draws; a press jumps to the page, because in the side column the job
+/// is to get the reader to the mark, not to open its field over a page they cannot see.
+pub fn notes_section<H: AnnotateHost + SourcesHost + 'static>(
+    host: &H,
+    p: &Pal,
+    tab: &str,
+    source: &str,
+) -> Option<El> {
+    let mut items: Vec<&Annotation> = host
+        .annotations()
+        .iter()
+        .filter(|annotation| same_source(&annotation.source, source) && annotation.page.is_some())
+        .collect();
+    if items.is_empty() {
+        return None;
+    }
+    items.sort_by(|a, b| b.created.cmp(&a.created));
+    let head = row()
+        .key("annotate-notes")
+        .w_full()
+        .h(24.0)
+        .px(10.0)
+        .pt(10.0)
+        .center_y()
+        .child(text("Notes").font(UI_SMALL).color(p.faint));
+    let mut rows = rune::col().key("annotate-notes-rows").w_full().pb(12.0);
+    for annotation in items {
+        let page = annotation.page.unwrap_or(1);
+        let tab = tab.to_owned();
+        rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, tx: &mut Tx| {
+            tx.instant();
+            dispatch(s, &tab, ViewerEvent::OutlinePick { page });
+        }));
+    }
+    Some(
+        rune::col()
+            .key("annotate-notes-section")
+            .w_full()
+            .child(head)
+            .child(rows),
+    )
 }
 
 /// Whether two source ids name the same file, with or without a leading `sources/`.

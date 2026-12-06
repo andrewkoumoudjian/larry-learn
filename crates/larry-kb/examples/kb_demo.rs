@@ -72,7 +72,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         now: now_rfc3339(),
         crop_media: true,
         pdfium: std::env::var_os("PDFIUM_LIB_PATH").map(PathBuf::from),
-        license: "CC BY 4.0".to_string(),
+        // The licence the source is under is the caller's to say (`KB_DEMO_LICENSE`); the demo
+        // never claims one for a book it did not check.
+        license: std::env::var_os("KB_DEMO_LICENSE")
+            .and_then(|value| value.into_string().ok())
+            .unwrap_or_else(|| "unspecified".to_string()),
     };
     let started = Instant::now();
     let report = kb.ingest(&pdf, &options)?;
@@ -211,9 +215,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if let Some(parent) = map.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(&map, CURRICULUM_MAP)?;
+    // A subject's own map is the learner's: align against it, and write the demo's only where
+    // there is none.
+    let curriculum = match std::fs::read_to_string(&map) {
+        Ok(existing) if !existing.trim().is_empty() => existing,
+        _ => {
+            std::fs::write(&map, CURRICULUM_MAP)?;
+            CURRICULUM_MAP.to_string()
+        }
+    };
     let started = Instant::now();
-    let anchors = kb.propose_anchors(CURRICULUM_MAP, &now_rfc3339(), 4)?;
+    let anchors = kb.propose_anchors(&curriculum, &now_rfc3339(), 4)?;
     println!(
         "proposed {} targets in {} ms",
         anchors.targets.len(),

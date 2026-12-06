@@ -1,0 +1,2968 @@
+{
+  "now": 1792659400000,
+  "home": "/home/learner",
+  "agents": [
+    "learn",
+    "review",
+    "practice",
+    "diagnose",
+    "assess",
+    "design_curriculum",
+    "ask"
+  ],
+  "agent_list": [
+    {
+      "id": "learn",
+      "name": "Learn",
+      "mode": "primary",
+      "description": "Socratic tutoring: one question at a time, telling kept rare."
+    },
+    {
+      "id": "review",
+      "name": "Review",
+      "mode": "primary",
+      "description": "Spaced, unannounced re-tests; weak subskills drilled to target."
+    },
+    {
+      "id": "practice",
+      "name": "Practice",
+      "mode": "primary",
+      "description": "Problems where the needed idea is not named first."
+    },
+    {
+      "id": "diagnose",
+      "name": "Diagnose",
+      "mode": "primary",
+      "description": "Measure only: the short diagnostic, then the map."
+    },
+    {
+      "id": "assess",
+      "name": "Assess",
+      "mode": "primary",
+      "description": "The final mixed assessment; no feedback until the end."
+    },
+    {
+      "id": "design_curriculum",
+      "name": "Design curriculum",
+      "mode": "primary",
+      "description": "Draft a curriculum; nothing is active until approved."
+    },
+    {
+      "id": "ask",
+      "name": "Ask",
+      "mode": "primary",
+      "description": "Plain answers, no tutoring loop."
+    }
+  ],
+  "files": [
+    {
+      "path": "notes/independence.md",
+      "type": "file"
+    },
+    {
+      "path": "notes/rank-nullity.md",
+      "type": "file"
+    },
+    {
+      "path": "notes/",
+      "type": "directory"
+    },
+    {
+      "path": "sources/math221-syllabus.md",
+      "type": "file"
+    },
+    {
+      "path": "sources/index.md",
+      "type": "file"
+    },
+    {
+      "path": "objectives/rank-nullity/objective.json",
+      "type": "file"
+    }
+  ],
+  "commands": [
+    {
+      "name": "progress",
+      "description": "show the skill map and where each subskill stands"
+    },
+    {
+      "name": "state",
+      "description": "copy the save-state block for this objective"
+    }
+  ],
+  "skills": [
+    {
+      "id": "larry-viz",
+      "name": "larry-viz",
+      "description": "Live visuals for a prediction step, checked before they are sent."
+    }
+  ],
+  "models": [
+    {
+      "id": "claude-opus-5-5",
+      "provider": "anthropic",
+      "group": "Anthropic",
+      "name": "Claude Opus 5.5",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "group": "Anthropic",
+      "name": "Claude Sonnet 5.5",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "provider": "openai",
+      "group": "OpenAI",
+      "name": "GPT-6 Astra",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 400000
+      }
+    },
+    {
+      "id": "gemini-4-argon",
+      "provider": "google",
+      "group": "Google",
+      "name": "Gemini 4 Argon",
+      "variants": [
+        "low",
+        "high"
+      ],
+      "limit": {
+        "context": 1048576
+      }
+    }
+  ],
+  "projects": [
+    {
+      "id": "6c696e6561722d61",
+      "canonical": "/home/learner/library/linear-algebra",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792659340000,
+        "active": 1792659340000
+      },
+      "sandboxes": [
+        "/home/learner/library/worktrees/linear-algebra/independence"
+      ]
+    },
+    {
+      "id": "727573742d6f776e65",
+      "canonical": "/home/learner/library/rust-ownership",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792657000000,
+        "active": 1792657000000
+      },
+      "sandboxes": []
+    },
+    {
+      "id": "6f7267616e69632d",
+      "canonical": "/home/learner/library/organic-chemistry",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792648600000,
+        "active": 1792648600000
+      },
+      "sandboxes": []
+    },
+    {
+      "id": "737461746973746963",
+      "canonical": "/home/learner/library/statistics",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792565800000,
+        "active": 1792565800000
+      },
+      "sandboxes": []
+    },
+    {
+      "id": "63656c6c2d62696f",
+      "canonical": "/home/learner/library/cell-biology",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792400200000,
+        "active": 1792400200000
+      },
+      "sandboxes": []
+    },
+    {
+      "id": "6d6163726f65636f6e",
+      "canonical": "/home/learner/library/macroeconomics",
+      "vcs": "git",
+      "time": {
+        "created": 1790067400000,
+        "updated": 1792141000000,
+        "active": 1792141000000
+      },
+      "sandboxes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 1.84,
+      "tokens": {
+        "input": 6140,
+        "output": 5116,
+        "reasoning": 900,
+        "cache": {
+          "read": 61400,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792658140000,
+        "updated": 1792659340000,
+        "idle": 1792659340000,
+        "viewed": true
+      },
+      "title": "Linear independence: the zero-combination test",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_fx0002aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "ask",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.31,
+      "tokens": {
+        "input": 2200,
+        "output": 1833,
+        "reasoning": 900,
+        "cache": {
+          "read": 22000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792657960000,
+        "updated": 1792659160000
+      },
+      "title": "Quick answer: why is it called a trivial solution?",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      },
+      "parentID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+      "outcome": "succeeded"
+    },
+    {
+      "id": "ses_fx0003aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792656100000,
+        "updated": 1792657300000,
+        "idle": 1792657300000,
+        "viewed": 1792657600000
+      },
+      "title": "Why a basis can't have spare vectors",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_fx0004aaaaaaaaaaaaaaaaaa",
+      "projectID": "727573742d6f776e65",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792655800000,
+        "updated": 1792657000000
+      },
+      "title": "Borrowing: why &mut is exclusive",
+      "location": {
+        "directory": "/home/learner/library/rust-ownership"
+      }
+    },
+    {
+      "id": "ses_fx0005aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "practice",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792647400000,
+        "updated": 1792648600000,
+        "idle": 1792648600000,
+        "viewed": 1792645000000
+      },
+      "title": "Span by hand: which vectors reach (1,2,3)?",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_fx0006aaaaaaaaaaaaaaaaaa",
+      "projectID": "6f7267616e69632d",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.64,
+      "tokens": {
+        "input": 4200,
+        "output": 3100,
+        "reasoning": 400,
+        "cache": {
+          "read": 58000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792647400000,
+        "updated": 1792648600000,
+        "idle": 1792648600000
+      },
+      "title": "SN1 vs SN2 on a tertiary carbon",
+      "location": {
+        "directory": "/home/learner/library/organic-chemistry"
+      }
+    },
+    {
+      "id": "ses_fx0007aaaaaaaaaaaaaaaaaa",
+      "projectID": "727573742d6f776e65",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792640200000,
+        "updated": 1792641400000,
+        "idle": 1792641400000
+      },
+      "title": "Lifetimes on a function returning a reference",
+      "location": {
+        "directory": "/home/learner/library/rust-ownership"
+      }
+    },
+    {
+      "id": "ses_fx0008aaaaaaaaaaaaaaaaaa",
+      "projectID": "737461746973746963",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792564600000,
+        "updated": 1792565800000,
+        "idle": 1792565800000,
+        "viewed": true
+      },
+      "title": "What a p-value is not",
+      "location": {
+        "directory": "/home/learner/library/statistics"
+      }
+    },
+    {
+      "id": "ses_fx0009aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792561000000,
+        "updated": 1792562200000,
+        "idle": 1792562200000,
+        "viewed": true
+      },
+      "title": "Reading a determinant as an area",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_fx0010aaaaaaaaaaaaaaaaaa",
+      "projectID": "6f7267616e69632d",
+      "agent": "practice",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792485400000,
+        "updated": 1792486600000
+      },
+      "title": "Assign R/S to a careless drawing",
+      "location": {
+        "directory": "/home/learner/library/organic-chemistry"
+      }
+    },
+    {
+      "id": "ses_fx0011aaaaaaaaaaaaaaaaaa",
+      "projectID": "63656c6c2d62696f",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792399000000,
+        "updated": 1792400200000
+      },
+      "title": "Why the Krebs cycle turns twice per glucose",
+      "location": {
+        "directory": "/home/learner/library/cell-biology"
+      }
+    },
+    {
+      "id": "ses_fx0012aaaaaaaaaaaaaaaaaa",
+      "projectID": "6d6163726f65636f6e",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 4800,
+        "output": 4000,
+        "reasoning": 900,
+        "cache": {
+          "read": 48000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792139800000,
+        "updated": 1792141000000
+      },
+      "title": "Crowding out, in one diagram",
+      "location": {
+        "directory": "/home/learner/library/macroeconomics"
+      }
+    },
+    {
+      "id": "ses_fx0013aaaaaaaaaaaaaaaaaa",
+      "projectID": "737461746973746963",
+      "agent": "practice",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792100000000,
+        "updated": 1792100060000
+      },
+      "title": "Two dice: which sum do you bet on?",
+      "location": {
+        "directory": "/home/learner/library/statistics"
+      }
+    },
+    {
+      "id": "ses_fx0014aaaaaaaaaaaaaaaaaa",
+      "projectID": "6f7267616e69632d",
+      "agent": "ask",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792096400000,
+        "updated": 1792096460000
+      },
+      "title": "Does a bulky base always give the Hofmann product?",
+      "location": {
+        "directory": "/home/learner/library/organic-chemistry"
+      }
+    },
+    {
+      "id": "ses_fx0015aaaaaaaaaaaaaaaaaa",
+      "projectID": "737461746973746963",
+      "agent": "review",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792092800000,
+        "updated": 1792092860000
+      },
+      "title": "Review: the standard error, unannounced",
+      "location": {
+        "directory": "/home/learner/library/statistics"
+      }
+    },
+    {
+      "id": "ses_fx0016aaaaaaaaaaaaaaaaaa",
+      "projectID": "63656c6c2d62696f",
+      "agent": "ask",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792089200000,
+        "updated": 1792089260000
+      },
+      "title": "Is ATP synthase a motor?",
+      "location": {
+        "directory": "/home/learner/library/cell-biology"
+      }
+    },
+    {
+      "id": "ses_fx0017aaaaaaaaaaaaaaaaaa",
+      "projectID": "6d6163726f65636f6e",
+      "agent": "review",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792085600000,
+        "updated": 1792085660000
+      },
+      "title": "Review: the multiplier, re-tested",
+      "location": {
+        "directory": "/home/learner/library/macroeconomics"
+      }
+    },
+    {
+      "id": "ses_fx0018aaaaaaaaaaaaaaaaaa",
+      "projectID": "727573742d6f776e65",
+      "agent": "practice",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792082000000,
+        "updated": 1792082060000
+      },
+      "title": "Find the use-after-move",
+      "location": {
+        "directory": "/home/learner/library/rust-ownership"
+      }
+    },
+    {
+      "id": "ses_fx0019aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "review",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.02,
+      "tokens": {
+        "input": 800,
+        "output": 120,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 0
+        }
+      },
+      "time": {
+        "created": 1792078400000,
+        "updated": 1792078460000
+      },
+      "title": "Review: independence and span checkpoints",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_fx0020aaaaaaaaaaaaaaaaaa",
+      "projectID": "6c696e6561722d61",
+      "agent": "learn",
+      "model": {
+        "id": "claude-opus-5-5",
+        "providerID": "anthropic",
+        "variant": "high"
+      },
+      "cost": 0.64,
+      "tokens": {
+        "input": 4200,
+        "output": 3100,
+        "reasoning": 400,
+        "cache": {
+          "read": 58000,
+          "write": 2400
+        }
+      },
+      "time": {
+        "created": 1792078540000,
+        "updated": 1792078900000
+      },
+      "title": "Rank-nullity, counted on a 3×4 matrix",
+      "location": {
+        "directory": "/home/learner/library/linear-algebra"
+      }
+    }
+  ],
+  "messages": {
+    "ses_fx0001aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a162c155c0001fixture01",
+        "type": "user",
+        "text": "I'm on the last checkpoint of objective 2. I've read §2.2 twice and I can repeat the definition, but I'm not confident I'd spot a dependent set if one was put in front of me. Can we test that instead of re-reading it?",
+        "time": {
+          "created": 1792658200000
+        }
+      },
+      {
+        "id": "msg_001a162c15d90002fixture01",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "They can quote §2.2, which is the easy half. The test is whether they can say, unprompted, which solution the definition singles out. Ask that and stop.",
+            "time": {
+              "created": 1792658202200,
+              "completed": 1792658203100
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_source_1000",
+            "name": "learn_source_search",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "query": "zero combination"
+              }
+            },
+            "time": {
+              "created": 1792658202500,
+              "completed": 1792658203200
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_1010",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/notes/independence.md"
+              }
+            },
+            "time": {
+              "created": 1792658203000,
+              "completed": 1792658203700
+            }
+          },
+          {
+            "type": "text",
+            "text": "Then we test it rather than re-read it.\n\n§2.2's wording is this: `v1, v2, …, vk` are independent when `c1·v1 + c2·v2 + … + ck·vk = 0` has exactly one solution — [Linear Algebra Notes §2.2, p. 3](larry-src:linear-algebra-notes#page=3&sec=2.2%20Linear%20independence).\n\nWhich one is it, written out?"
+          }
+        ],
+        "time": {
+          "created": 1792658202000,
+          "firstToken": 1792658203500,
+          "streamed": 1792658209000,
+          "completed": 1792658210000
+        },
+        "finish": "stop",
+        "cost": 0.08,
+        "tokens": {
+          "input": 6,
+          "output": 340,
+          "reasoning": 120,
+          "cache": {
+            "read": 41000,
+            "write": 900
+          }
+        }
+      },
+      {
+        "id": "msg_001a162c32a80003fixture01",
+        "type": "user",
+        "text": "All the coefficients zero: c1 = c2 = … = ck = 0. That solution always works, so independence is the claim that it's the only one.",
+        "time": {
+          "created": 1792658320000
+        }
+      },
+      {
+        "id": "msg_001a162c36130004fixture01",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Yes — and note which half of your sentence carries the test.\n\nUse it on a set: `v1 = (1, 0, 0)`, `v2 = (0, 1, 0)`, `v3 = (1, 1, 0)`. Is that set independent? Give me the coefficients that decide it."
+          }
+        ],
+        "time": {
+          "created": 1792658334000,
+          "firstToken": 1792658334600,
+          "streamed": 1792658338000,
+          "completed": 1792658339000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 6,
+          "output": 180,
+          "reasoning": 60,
+          "cache": {
+            "read": 44000,
+            "write": 400
+          }
+        }
+      },
+      {
+        "id": "msg_001a162c52650005fixture01",
+        "type": "user",
+        "text": "Three vectors in R³ — three directions, three coordinates. (1, 1, 0) isn't a multiple of either of the others, so yes, independent. Any three vectors in R³ are independent unless one is a multiple of another, right?",
+        "time": {
+          "created": 1792658450000
+        }
+      },
+      {
+        "id": "msg_001a162c53200006fixture01",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "That's the misconception: three is the dimension, so three must be independent. Don't correct it from authority. One substitution and one question, and their own numbers do the arguing.",
+            "time": {
+              "created": 1792658453200,
+              "completed": 1792658454100
+            }
+          },
+          {
+            "type": "text",
+            "text": "Take your rule to one case. Keep `c3 = 1` and put `v3 = v1 + v2`. What does `c1·v1 + c2·v2 + c3·v3 = 0` leave for `c1` and `c2`?"
+          }
+        ],
+        "time": {
+          "created": 1792658453000,
+          "firstToken": 1792658453400,
+          "streamed": 1792658459500,
+          "completed": 1792658460000
+        },
+        "finish": "stop",
+        "cost": 0.06,
+        "tokens": {
+          "input": 6,
+          "output": 220,
+          "reasoning": 90,
+          "cache": {
+            "read": 46000,
+            "write": 600
+          }
+        }
+      },
+      {
+        "id": "msg_001a162c7be60007fixture01",
+        "type": "user",
+        "text": "c3 = 1 makes it c1·v1 + c2·v2 = -(1, 1, 0), so c1 = -1 and c2 = -1. That's (-1)·v1 + (-1)·v2 + 1·v3 = 0, and the coefficients aren't all zero. So the set is dependent, and my rule was wrong.",
+        "time": {
+          "created": 1792658620000
+        }
+      }
+    ],
+    "ses_fx0002aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a162cd8ac0001fixture02",
+        "type": "user",
+        "text": "Quick one, no teaching: why does §2.2 call c1 = c2 = … = ck = 0 the *trivial* solution?",
+        "time": {
+          "created": 1792659000000
+        }
+      },
+      {
+        "id": "msg_001a162cd9290002fixture02",
+        "type": "assistant",
+        "agent": "ask",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Because it costs nothing to have: the zero combination always solves `c1·v1 + … + ck·vk = 0`, whatever the vectors are, so the definition only has to rule out every other solution.\n\nIf you want the version you can use under a time limit, say so and I'll start a Learn session on it rather than answer it here."
+          }
+        ],
+        "time": {
+          "created": 1792659002000,
+          "firstToken": 1792659002500,
+          "streamed": 1792659007000,
+          "completed": 1792659008000
+        },
+        "finish": "stop",
+        "cost": 0.03,
+        "tokens": {
+          "input": 4,
+          "output": 160,
+          "reasoning": 40,
+          "cache": {
+            "read": 30000,
+            "write": 300
+          }
+        }
+      }
+    ],
+    "ses_fx0003aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a162af0640001fixture03",
+        "type": "user",
+        "text": "If a basis has no spare vectors, what breaks when I add a fourth vector to a basis of R³?",
+        "time": {
+          "created": 1792657000000
+        }
+      },
+      {
+        "id": "msg_001a162af0e10002fixture03",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_read_2100",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/notes/basis.md"
+              }
+            },
+            "time": {
+              "created": 1792657002200,
+              "completed": 1792657002900
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_source_2200",
+            "name": "learn_source_search",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "query": "minimal spanning set"
+              }
+            },
+            "time": {
+              "created": 1792657002600,
+              "completed": 1792657003300
+            }
+          },
+          {
+            "type": "text",
+            "text": "Choose the fourth vector yourself and answer this: with four vectors in R³ you can write `c1·v1 + … + c4·v4 = 0`. How many equations is that, how many unknowns are there, and which way does the difference point?"
+          }
+        ],
+        "time": {
+          "created": 1792657002000,
+          "firstToken": 1792657002800,
+          "streamed": 1792657007500,
+          "completed": 1792657008000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 260,
+          "reasoning": 80,
+          "cache": {
+            "read": 38000,
+            "write": 600
+          }
+        }
+      }
+    ],
+    "ses_fx0004aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a162abf900001fixture04",
+        "type": "user",
+        "text": "Why can't two &mut exist at the same time, if only one of them ever writes?",
+        "time": {
+          "created": 1792656800000
+        }
+      },
+      {
+        "id": "msg_001a162ac00d0002fixture04",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Two mutable references aren't two writers. They're two promises that the value won't move out from under the other.\n\nSuppose you write `let a = &mut v;` and then `let b = &mut v;`. What could `a` do to `v` that would leave a read through `b` with nothing to point at?"
+          }
+        ],
+        "time": {
+          "created": 1792656802000,
+          "firstToken": 1792656802600,
+          "streamed": 1792656809500,
+          "completed": 1792656810000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 280,
+          "reasoning": 90,
+          "cache": {
+            "read": 36000,
+            "write": 500
+          }
+        }
+      }
+    ],
+    "ses_fx0005aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a16225b200001fixture05",
+        "type": "user",
+        "text": "Span by hand is where I get slow. Which vectors reach (1, 2, 3) — is it the two columns I have, or do I need a third?",
+        "time": {
+          "created": 1792648000000
+        }
+      },
+      {
+        "id": "msg_001a16225b9d0002fixture05",
+        "type": "assistant",
+        "agent": "practice",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Don't add a third yet. Write `(1, 2, 3) = a·u + b·w` for your two vectors, one equation per coordinate. What happens to the three equations when you try to solve the first two?"
+          }
+        ],
+        "time": {
+          "created": 1792648002000,
+          "firstToken": 1792648002600,
+          "streamed": 1792648009000,
+          "completed": 1792648010000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 240,
+          "reasoning": 70,
+          "cache": {
+            "read": 34000,
+            "write": 500
+          }
+        }
+      }
+    ],
+    "ses_fx0006aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a1629fc400001fixture06",
+        "type": "user",
+        "text": "Our exam keeps asking why a tertiary halide goes SN1 even when the nucleophile is strong. I can never hold the reason in my head.",
+        "time": {
+          "created": 1792656000000
+        }
+      },
+      {
+        "id": "msg_001a1629fc720002fixture06",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "They want the reason, not the label. Start from the carbocation they can draw and ask what the substrate is doing. Read the syllabus first, so the question uses the exam's own wording.",
+            "time": {
+              "created": 1792656001000,
+              "completed": 1792656001900
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_todo_6100",
+            "name": "todowrite",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "todos": [
+                  {
+                    "content": "Draw the carbocation a tertiary halide would form",
+                    "status": "completed",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Say what a strong nucleophile can and cannot do to a carbocation",
+                    "status": "in_progress",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Predict the product for 2-bromo-2-methylpropane",
+                    "status": "pending",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Explain back why heat pushes the same substrate to E1",
+                    "status": "pending",
+                    "priority": "medium"
+                  }
+                ]
+              }
+            },
+            "time": {
+              "created": 1792656001500,
+              "completed": 1792656002200
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_6200",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/organic-chemistry/sources/math221-syllabus.md"
+              }
+            },
+            "time": {
+              "created": 1792656002000,
+              "completed": 1792656002700
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_grep_6300",
+            "name": "grep",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "pattern": "SN1|SN2|tertiary",
+                "path": "/home/learner/library/organic-chemistry/notes"
+              }
+            },
+            "time": {
+              "created": 1792656002600,
+              "completed": 1792656003300
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_6400",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/organic-chemistry/notes/sn1-sn2.md",
+                "offset": 1,
+                "limit": 40
+              }
+            },
+            "time": {
+              "created": 1792656003000,
+              "completed": 1792656003700
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_todo_6500",
+            "name": "todowrite",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "todos": [
+                  {
+                    "content": "Draw the carbocation a tertiary halide would form",
+                    "status": "completed",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Say what a strong nucleophile can and cannot do to a carbocation",
+                    "status": "in_progress",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Predict the product for 2-bromo-2-methylpropane",
+                    "status": "pending",
+                    "priority": "medium"
+                  },
+                  {
+                    "content": "Explain back why heat pushes the same substrate to E1",
+                    "status": "pending",
+                    "priority": "medium"
+                  }
+                ]
+              }
+            },
+            "time": {
+              "created": 1792656003500,
+              "completed": 1792656004200
+            }
+          }
+        ],
+        "time": {
+          "created": 1792656000800,
+          "firstToken": 1792656003600,
+          "streamed": 1792656009700,
+          "completed": 1792656009800
+        },
+        "finish": "tool-calls",
+        "cost": 0.14,
+        "tokens": {
+          "input": 4,
+          "output": 620,
+          "reasoning": 180,
+          "cache": {
+            "read": 52000,
+            "write": 1800
+          }
+        }
+      },
+      {
+        "id": "msg_001a1629fed00003fixture06",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Draw `(CH3)3C-Br` and take the bond apart. Who leaves, and what is left behind — and can a nucleophile attack that thing before it exists?"
+          },
+          {
+            "type": "tool",
+            "id": "call_source_6600",
+            "name": "learn_source_search",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "query": "carbocation stability"
+              }
+            },
+            "time": {
+              "created": 1792656010600,
+              "completed": 1792656011300
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_6700",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/organic-chemistry/notes/carbocations.md"
+              }
+            },
+            "time": {
+              "created": 1792656010900,
+              "completed": 1792656011600
+            }
+          }
+        ],
+        "time": {
+          "created": 1792656010500,
+          "firstToken": 1792656011000,
+          "streamed": 1792656012700,
+          "completed": 1792656012800
+        },
+        "finish": "stop",
+        "cost": 0.09,
+        "tokens": {
+          "input": 4,
+          "output": 380,
+          "reasoning": 110,
+          "cache": {
+            "read": 56000,
+            "write": 900
+          }
+        }
+      }
+    ],
+    "ses_fx0007aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a161b7d500001fixture07",
+        "type": "user",
+        "text": "Why does a function that returns a reference need a lifetime, when the reference it returns lives in the caller anyway?",
+        "time": {
+          "created": 1792640800000
+        }
+      },
+      {
+        "id": "msg_001a161b7dcd0002fixture07",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "'Lives in the caller' is the part to check. When the function returns `&str`, what does the compiler have to know about the inputs before it will believe the returned borrow is still alive?"
+          }
+        ],
+        "time": {
+          "created": 1792640802000,
+          "firstToken": 1792640802600,
+          "streamed": 1792640809500,
+          "completed": 1792640810000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 260,
+          "reasoning": 90,
+          "cache": {
+            "read": 40000,
+            "write": 600
+          }
+        }
+      }
+    ],
+    "ses_fx0008aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a15d333740001fixture08",
+        "type": "user",
+        "text": "Is a p-value the probability that my null hypothesis is true?",
+        "time": {
+          "created": 1792565000000
+        }
+      },
+      {
+        "id": "msg_001a15d333f10002fixture08",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "No — and the quickest way to see why: the number is computed *as if* the null hypothesis were true, so it can't be the probability of that hypothesis.\n\nWhat is it a probability of, then?"
+          }
+        ],
+        "time": {
+          "created": 1792565002000,
+          "firstToken": 1792565002600,
+          "streamed": 1792565009500,
+          "completed": 1792565010000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 300,
+          "reasoning": 90,
+          "cache": {
+            "read": 42000,
+            "write": 600
+          }
+        }
+      }
+    ],
+    "ses_fx0009aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a15cfc48c0001fixture09",
+        "type": "user",
+        "text": "Why is the determinant an area? It looks like a rule for 2×2 blocks that happens to be useful.",
+        "time": {
+          "created": 1792561400000
+        }
+      },
+      {
+        "id": "msg_001a15cfc5090002fixture09",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Take the unit square with corners `(0,0)` and `(1,1)`, and the matrix that sends `e1` to `(a, c)` and `e2` to `(b, d)`. Where do the four corners land, and what is the area of the shape between them?"
+          }
+        ],
+        "time": {
+          "created": 1792561402000,
+          "firstToken": 1792561402600,
+          "streamed": 1792561409500,
+          "completed": 1792561410000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 300,
+          "reasoning": 100,
+          "cache": {
+            "read": 43000,
+            "write": 700
+          }
+        }
+      }
+    ],
+    "ses_fx0010aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a1587dc580001fixture10",
+        "type": "user",
+        "text": "I get R and S backwards every time the lowest priority group points at me.",
+        "time": {
+          "created": 1792486000000
+        }
+      },
+      {
+        "id": "msg_001a1587dcd50002fixture10",
+        "type": "assistant",
+        "agent": "practice",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Then don't turn the molecule around; turn the rule around. With the lowest group coming out of the page, which way does 1 → 2 → 3 have to run for the configuration to be S?"
+          }
+        ],
+        "time": {
+          "created": 1792486002000,
+          "firstToken": 1792486002600,
+          "streamed": 1792486009500,
+          "completed": 1792486010000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 240,
+          "reasoning": 80,
+          "cache": {
+            "read": 33000,
+            "write": 500
+          }
+        }
+      }
+    ],
+    "ses_fx0011aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a153576980001fixture11",
+        "type": "user",
+        "text": "Why does the Krebs cycle turn twice for one glucose? Two turns, one per pyruvate — but where does the second pyruvate come from?",
+        "time": {
+          "created": 1792399600000
+        }
+      },
+      {
+        "id": "msg_001a153577150002fixture11",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Two questions in one, and the second is the good one. Let them trace the carbon back to glucose themselves instead of naming glycolysis for them.",
+            "time": {
+              "created": 1792399602200,
+              "completed": 1792399603100
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_7100",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/cell-biology/notes/respiration.md"
+              }
+            },
+            "time": {
+              "created": 1792399602600,
+              "completed": 1792399603300
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_grep_7200",
+            "name": "grep",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "pattern": "pyruvate",
+                "path": "/home/learner/library/cell-biology/notes"
+              }
+            },
+            "time": {
+              "created": 1792399603000,
+              "completed": 1792399603700
+            }
+          },
+          {
+            "type": "text",
+            "text": "Follow the carbons. Glucose has six; one turn of the cycle takes in two. How many turns do six carbons buy you, and what has to happen to glucose before the cycle can start at all?"
+          }
+        ],
+        "time": {
+          "created": 1792399602000,
+          "firstToken": 1792399603200,
+          "streamed": 1792399609500,
+          "completed": 1792399610000
+        },
+        "finish": "stop",
+        "cost": 0.07,
+        "tokens": {
+          "input": 4,
+          "output": 340,
+          "reasoning": 120,
+          "cache": {
+            "read": 47000,
+            "write": 800
+          }
+        }
+      }
+    ],
+    "ses_fx0012aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a143e45580001fixture12",
+        "type": "user",
+        "text": "Crowding out. I can draw the two curves but I can't say *why* government borrowing moves them.",
+        "time": {
+          "created": 1792140400000
+        }
+      },
+      {
+        "id": "msg_001a143e45d50002fixture12",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Then draw it in order and stop at the third step. The government sells bonds. What does that do to the price of bonds, and what does that price do to the interest rate everyone else pays?"
+          }
+        ],
+        "time": {
+          "created": 1792140402000,
+          "firstToken": 1792140402600,
+          "streamed": 1792140409500,
+          "completed": 1792140410000
+        },
+        "finish": "stop",
+        "cost": 0.05,
+        "tokens": {
+          "input": 4,
+          "output": 280,
+          "reasoning": 90,
+          "cache": {
+            "read": 39000,
+            "write": 600
+          }
+        }
+      }
+    ],
+    "ses_fx0013aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a1417be100001fixture13",
+        "type": "user",
+        "text": "Two dice: which sum do you bet on, and why is it not the one I keep guessing?",
+        "time": {
+          "created": 1792100000000
+        }
+      },
+      {
+        "id": "msg_001a1417be8d0002fixture13",
+        "type": "assistant",
+        "agent": "practice",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [],
+        "time": {
+          "created": 1792100002000,
+          "completed": 1792100003000
+        },
+        "error": {
+          "type": "provider.free-limit",
+          "message": "Free limit reached",
+          "retryAfterMs": 14400000
+        }
+      }
+    ],
+    "ses_fx0014aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a14144f280001fixture14",
+        "type": "user",
+        "text": "Does a bulky base always give the Hofmann product?",
+        "time": {
+          "created": 1792096400000
+        }
+      },
+      {
+        "id": "msg_001a14144fa50002fixture14",
+        "type": "assistant",
+        "agent": "ask",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Almost, and the exception is the interesting part: a bulky base is a slow nucleophile, so it takes the proton that is easiest to reach, and that proton is on the least substituted carbon.\n\nThat's the answer. Do you want me to teach the elimination rules properly, one question at a time?"
+          }
+        ],
+        "time": {
+          "created": 1792096402000,
+          "firstToken": 1792096402600,
+          "streamed": 1792096409500,
+          "completed": 1792096410000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 260,
+          "reasoning": 60,
+          "cache": {
+            "read": 31000,
+            "write": 400
+          }
+        }
+      }
+    ],
+    "ses_fx0015aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a1410e0400001fixture15",
+        "type": "user",
+        "text": "Review is due. Don't tell me which subskills you picked.",
+        "time": {
+          "created": 1792092800000
+        }
+      },
+      {
+        "id": "msg_001a1410e0bd0002fixture15",
+        "type": "assistant",
+        "agent": "review",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Then I won't. Start here: you have a sample mean of 12 from 25 observations with `s = 5`. What does the standard error of the mean come out to, and what does it buy you?"
+          }
+        ],
+        "time": {
+          "created": 1792092802000,
+          "firstToken": 1792092802600,
+          "streamed": 1792092809500,
+          "completed": 1792092810000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 250,
+          "reasoning": 70,
+          "cache": {
+            "read": 32000,
+            "write": 500
+          }
+        }
+      }
+    ],
+    "ses_fx0016aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a140d71580001fixture16",
+        "type": "user",
+        "text": "Is ATP synthase a motor or a pump?",
+        "time": {
+          "created": 1792089200000
+        }
+      },
+      {
+        "id": "msg_001a140d71d50002fixture16",
+        "type": "assistant",
+        "agent": "ask",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "A motor, and it is run backwards by one: protons flow down their gradient and turn the rotor, and the cell can spend ATP to turn it the other way and pump protons back.\n\nThe mechanics are worth doing properly. Shall I teach them?"
+          }
+        ],
+        "time": {
+          "created": 1792089202000,
+          "firstToken": 1792089202600,
+          "streamed": 1792089209500,
+          "completed": 1792089210000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 240,
+          "reasoning": 60,
+          "cache": {
+            "read": 30000,
+            "write": 400
+          }
+        }
+      }
+    ],
+    "ses_fx0017aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a140a02700001fixture17",
+        "type": "user",
+        "text": "Go ahead, review. I'm expecting the multiplier to be weaker than I think.",
+        "time": {
+          "created": 1792085600000
+        }
+      },
+      {
+        "id": "msg_001a140a02ed0002fixture17",
+        "type": "assistant",
+        "agent": "review",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "We'll see. Spending rises by 40 with a marginal propensity to consume of 0.8. What is the total change in income, and which step of the chain are you least sure of?"
+          }
+        ],
+        "time": {
+          "created": 1792085602000,
+          "firstToken": 1792085602600,
+          "streamed": 1792085609500,
+          "completed": 1792085610000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 4,
+          "output": 260,
+          "reasoning": 70,
+          "cache": {
+            "read": 31000,
+            "write": 500
+          }
+        }
+      }
+    ],
+    "ses_fx0018aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a140693880001fixture18",
+        "type": "user",
+        "text": "Here's my code from the exercise. It compiles, so I must have the borrow wrong somewhere else.",
+        "time": {
+          "created": 1792082000000
+        }
+      },
+      {
+        "id": "msg_001a140694050002fixture18",
+        "type": "assistant",
+        "agent": "practice",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [],
+        "time": {
+          "created": 1792082002000
+        }
+      }
+    ],
+    "ses_fx0019aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a140323a60001fixture19",
+        "type": "agent-switched",
+        "agent": "review",
+        "previous": "learn",
+        "time": {
+          "created": 1792078396000
+        }
+      },
+      {
+        "id": "msg_001a140323e40002fixture19",
+        "type": "model-switched",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "previous": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "time": {
+          "created": 1792078397000
+        }
+      },
+      {
+        "id": "msg_001a140324a00003fixture19",
+        "type": "user",
+        "text": "Before we start: I'd rather review independence today than span.",
+        "time": {
+          "created": 1792078400000
+        }
+      },
+      {
+        "id": "msg_001a1403251d0004fixture19",
+        "type": "assistant",
+        "agent": "review",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Then independence it is, and I won't say which subskills are due.\n\nStart with this: if `c1·v1 + c2·v2 + c3·v3 = 0` has a solution other than all zeros, what does that let you say about the span of `{v1, v2, v3}`?"
+          }
+        ],
+        "time": {
+          "created": 1792078402000,
+          "firstToken": 1792078402500,
+          "streamed": 1792078408800,
+          "completed": 1792078409000
+        },
+        "finish": "stop",
+        "cost": 0.03,
+        "tokens": {
+          "input": 4,
+          "output": 200,
+          "reasoning": 60,
+          "cache": {
+            "read": 21000,
+            "write": 300
+          }
+        }
+      },
+      {
+        "id": "msg_001a140329820005fixture19",
+        "type": "model-switched",
+        "model": {
+          "id": "gpt-6-astra",
+          "providerID": "openai",
+          "variant": "high"
+        },
+        "previous": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "time": {
+          "created": 1792078420000
+        }
+      },
+      {
+        "id": "msg_001a140329c00006fixture19",
+        "type": "location-switched",
+        "location": {
+          "directory": "/home/learner/library/worktrees/linear-algebra/independence"
+        },
+        "time": {
+          "created": 1792078421000
+        }
+      },
+      {
+        "id": "msg_001a140329ff0007fixture19",
+        "type": "system",
+        "text": "…",
+        "description": "Instructions updated: library/linear-algebra/AGENTS.md",
+        "time": {
+          "created": 1792078422000
+        }
+      },
+      {
+        "id": "msg_001a14032a3d0008fixture19",
+        "type": "synthetic",
+        "text": "",
+        "metadata": {
+          "notice": "restart"
+        },
+        "time": {
+          "created": 1792078423000
+        }
+      }
+    ],
+    "ses_fx0020aaaaaaaaaaaaaaaaaa": [
+      {
+        "id": "msg_001a140355740001fixture20",
+        "type": "user",
+        "text": "Rank and nullity on a 3×4 matrix. I can compute both and still not believe their sum is 4.",
+        "time": {
+          "created": 1792078600000
+        }
+      },
+      {
+        "id": "msg_001a140355f10002fixture20",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "They can compute rank and nullity but not say what either counts. Don't restate the theorem; let the counting argument come off their own matrix.",
+            "time": {
+              "created": 1792078602200,
+              "completed": 1792078603100
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_list_8100",
+            "name": "list",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "path": "/home/learner/library/linear-algebra"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "library/linear-algebra/\n  notes/\n  objectives/\n  sources/\n"
+                }
+              ]
+            },
+            "time": {
+              "created": 1792078602500,
+              "completed": 1792078603200
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_glob_8200",
+            "name": "glob",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "path": "/home/learner/library/linear-algebra",
+                "pattern": "objectives/**/objective.json"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "/home/learner/library/linear-algebra/objectives/rank-nullity/objective.json\n"
+                }
+              ],
+              "metadata": {
+                "count": 1
+              }
+            },
+            "time": {
+              "created": 1792078602800,
+              "completed": 1792078603500
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_8300",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/objectives/rank-nullity/objective.json"
+              }
+            },
+            "time": {
+              "created": 1792078603100,
+              "completed": 1792078603800
+            }
+          },
+          {
+            "type": "text",
+            "text": "Let me start from your map and your own matrix, so we don't re-count what you already passed."
+          }
+        ],
+        "time": {
+          "created": 1792078602000,
+          "firstToken": 1792078603300,
+          "streamed": 1792078609700,
+          "completed": 1792078609800
+        },
+        "finish": "tool-calls",
+        "cost": 0.08,
+        "tokens": {
+          "input": 4,
+          "output": 420,
+          "reasoning": 60,
+          "cache": {
+            "read": 54000,
+            "write": 900
+          }
+        }
+      },
+      {
+        "id": "msg_001a140358620003fixture20",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_source_8400",
+            "name": "learn_source_search",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "query": "rank nullity theorem"
+              }
+            },
+            "time": {
+              "created": 1792078612100,
+              "completed": 1792078612800
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_8500",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/notes/rank-nullity.md"
+              }
+            },
+            "time": {
+              "created": 1792078612400,
+              "completed": 1792078613100
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_8600",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/objectives/rank-nullity/skill-map.json"
+              }
+            },
+            "time": {
+              "created": 1792078612700,
+              "completed": 1792078613400
+            }
+          },
+          {
+            "type": "text",
+            "text": "Your notes compute both numbers and never say what either one counts. That's the gap I'd like to close."
+          }
+        ],
+        "time": {
+          "created": 1792078612000,
+          "firstToken": 1792078612900,
+          "streamed": 1792078619700,
+          "completed": 1792078619800
+        },
+        "finish": "tool-calls",
+        "cost": 0.08,
+        "tokens": {
+          "input": 4,
+          "output": 420,
+          "reasoning": 60,
+          "cache": {
+            "read": 54000,
+            "write": 900
+          }
+        }
+      },
+      {
+        "id": "msg_001a14035ad30004fixture20",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_grep_8700",
+            "name": "grep",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "pattern": "nullity",
+                "path": "/home/learner/library/linear-algebra/notes"
+              }
+            },
+            "time": {
+              "created": 1792078622100,
+              "completed": 1792078622800
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_read_8800",
+            "name": "read",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "filePath": "/home/learner/library/linear-algebra/notes/rank-nullity.md",
+                "offset": 1,
+                "limit": 20
+              }
+            },
+            "time": {
+              "created": 1792078622400,
+              "completed": 1792078623100
+            }
+          },
+          {
+            "type": "text",
+            "text": "Take your 3×4 matrix and row-reduce it. How many pivots are there, how many columns are left without one, and what does each of those two counts describe in the map from R⁴ to R³?"
+          }
+        ],
+        "time": {
+          "created": 1792078622000,
+          "firstToken": 1792078622600,
+          "streamed": 1792078629900,
+          "completed": 1792078630000
+        },
+        "finish": "stop",
+        "cost": 0.09,
+        "tokens": {
+          "input": 4,
+          "output": 460,
+          "reasoning": 90,
+          "cache": {
+            "read": 58000,
+            "write": 1200
+          }
+        }
+      }
+    ]
+  },
+  "open": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+  "tabs": [
+    "ses_fx0001aaaaaaaaaaaaaaaaaa",
+    "ses_fx0003aaaaaaaaaaaaaaaaaa",
+    "ses_fx0006aaaaaaaaaaaaaaaaaa",
+    "ses_fx0004aaaaaaaaaaaaaaaaaa",
+    "ses_fx0008aaaaaaaaaaaaaaaaaa",
+    "ses_fx0010aaaaaaaaaaaaaaaaaa",
+    "ses_fx0007aaaaaaaaaaaaaaaaaa",
+    "ses_fx0005aaaaaaaaaaaaaaaaaa"
+  ],
+  "running": [
+    "ses_fx0006aaaaaaaaaaaaaaaaaa",
+    "ses_fx0018aaaaaaaaaaaaaaaaaa"
+  ],
+  "requests": [
+    {
+      "sessionID": "ses_fx0008aaaaaaaaaaaaaaaaaa",
+      "id": "per_fx0001"
+    }
+  ],
+  "status_events": [
+    {
+      "t": 0.5,
+      "type": "session.execution.started",
+      "data": {
+        "sessionID": "ses_fx0004aaaaaaaaaaaaaaaaaa"
+      }
+    },
+    {
+      "t": 1.5,
+      "type": "permission.replied",
+      "data": {
+        "sessionID": "ses_fx0008aaaaaaaaaaaaaaaaaa",
+        "requestID": "per_fx0001",
+        "reply": "once"
+      }
+    },
+    {
+      "t": 2.5,
+      "type": "session.execution.succeeded",
+      "data": {
+        "sessionID": "ses_fx0003aaaaaaaaaaaaaaaaaa"
+      }
+    }
+  ],
+  "stream": {
+    "session": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+    "events": {
+      "session": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+      "events": [
+        {
+          "t": 0.25,
+          "type": "session.execution.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00"
+          }
+        },
+        {
+          "t": 0.25,
+          "type": "session.step.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "agent": "learn",
+            "model": {
+              "id": "claude-opus-5-5",
+              "providerID": "anthropic",
+              "variant": "high"
+            },
+            "started": 1792659400000
+          }
+        },
+        {
+          "t": 0.6,
+          "type": "session.step.first-token",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00"
+          }
+        },
+        {
+          "t": 0.6,
+          "type": "session.reasoning.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0
+          }
+        },
+        {
+          "t": 0.66,
+          "type": "session.reasoning.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "They found the non-trivial solution themselves, so "
+          }
+        },
+        {
+          "t": 0.72,
+          "type": "session.reasoning.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "the rule about three vectors is already "
+          }
+        },
+        {
+          "t": 0.78,
+          "type": "session.reasoning.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "broken. Don't hand them the repaired rule: "
+          }
+        },
+        {
+          "t": 0.84,
+          "type": "session.reasoning.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "ask what they would check this time."
+          }
+        },
+        {
+          "t": 1.1,
+          "type": "session.reasoning.ended",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "text": "They found the non-trivial solution themselves, so the rule about three vectors is already broken. Don't hand them the repaired rule: ask what they would check this time."
+          }
+        },
+        {
+          "t": 1.35,
+          "type": "session.tool.input.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_read_stream",
+            "name": "read"
+          }
+        },
+        {
+          "t": 1.5,
+          "type": "session.tool.called",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_read_stream",
+            "input": {
+              "filePath": "/home/learner/library/linear-algebra/notes/independence.md"
+            },
+            "executed": true
+          }
+        },
+        {
+          "t": 1.95,
+          "type": "session.tool.success",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_read_stream",
+            "executed": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "…"
+              }
+            ]
+          }
+        },
+        {
+          "t": 2.25,
+          "type": "session.text.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0
+          }
+        },
+        {
+          "t": 2.3,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "Then the number of vectors "
+          }
+        },
+        {
+          "t": 2.35,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "was never the test.\n\nTake a "
+          }
+        },
+        {
+          "t": 2.4,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "new set: `v1 = (1, "
+          }
+        },
+        {
+          "t": 2.45,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "0, 0)`, `v2 = (0, "
+          }
+        },
+        {
+          "t": 2.5,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "1, 0)`, `v3 = (0, "
+          }
+        },
+        {
+          "t": 2.55,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "0, 1)`. Before you answer, "
+          }
+        },
+        {
+          "t": 2.6,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "what will you check this "
+          }
+        },
+        {
+          "t": 2.65,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "time?\n\n[Linear Algebra Notes §2.2, p. "
+          }
+        },
+        {
+          "t": 2.7,
+          "type": "session.text.delta",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "delta": "4](larry-src:linear-algebra-notes#page=4&sec=2.2%20Linear%20independence)"
+          }
+        },
+        {
+          "t": 2.8,
+          "type": "session.text.ended",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "ordinal": 0,
+            "text": "Then the number of vectors was never the test.\n\nTake a new set: `v1 = (1, 0, 0)`, `v2 = (0, 1, 0)`, `v3 = (0, 0, 1)`. Before you answer, what will you check this time?\n\n[Linear Algebra Notes §2.2, p. 4](larry-src:linear-algebra-notes#page=4&sec=2.2%20Linear%20independence)"
+          }
+        },
+        {
+          "t": 2.85,
+          "type": "session.tool.input.started",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_source_stream",
+            "name": "learn_source_search"
+          }
+        },
+        {
+          "t": 2.95,
+          "type": "session.tool.called",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_source_stream",
+            "name": "learn_source_search",
+            "input": {
+              "query": "linearly independent",
+              "page": 4
+            },
+            "executed": true
+          }
+        },
+        {
+          "t": 3.2,
+          "type": "session.tool.success",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "id": "call_source_stream",
+            "executed": true,
+            "content": [
+              {
+                "type": "text",
+                "text": "…"
+              }
+            ]
+          }
+        },
+        {
+          "t": 3.3,
+          "type": "session.step.streamed",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00"
+          }
+        },
+        {
+          "t": 3.3,
+          "type": "session.step.ended",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00",
+            "finish": "stop",
+            "cost": 0.07,
+            "tokens": {
+              "input": 6,
+              "output": 240,
+              "reasoning": 90,
+              "cache": {
+                "read": 48000,
+                "write": 600
+              }
+            }
+          }
+        },
+        {
+          "t": 3.3,
+          "type": "session.execution.succeeded",
+          "data": {
+            "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+            "assistantMessageID": "msg_fxstrea00010001fixture00"
+          }
+        }
+      ]
+    }
+  },
+  "reply": [
+    {
+      "t": 0.5,
+      "type": "session.execution.started",
+      "data": {}
+    },
+    {
+      "t": 0.8,
+      "type": "session.step.started",
+      "data": {
+        "agent": "learn",
+        "model": {
+          "id": "claude-opus-5-5",
+          "providerID": "anthropic",
+          "variant": "high"
+        }
+      }
+    },
+    {
+      "t": 0.85,
+      "type": "session.reasoning.started",
+      "data": {
+        "ordinal": 0
+      }
+    },
+    {
+      "t": 0.88,
+      "type": "session.reasoning.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "A new answer. Before judging it, "
+      }
+    },
+    {
+      "t": 0.9,
+      "type": "session.reasoning.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "make them put their own coefficients "
+      }
+    },
+    {
+      "t": 0.92,
+      "type": "session.reasoning.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "back into the equation; their numbers "
+      }
+    },
+    {
+      "t": 0.94,
+      "type": "session.reasoning.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "decide, not my verdict."
+      }
+    },
+    {
+      "t": 1.0,
+      "type": "session.reasoning.ended",
+      "data": {
+        "ordinal": 0,
+        "text": "A new answer. Before judging it, make them put their own coefficients back into the equation; their numbers decide, not my verdict."
+      }
+    },
+    {
+      "t": 1.06,
+      "type": "session.tool.input.started",
+      "data": {
+        "id": "call_reply_read",
+        "name": "read"
+      }
+    },
+    {
+      "t": 1.16,
+      "type": "session.tool.called",
+      "data": {
+        "id": "call_reply_read",
+        "input": {
+          "filePath": "/home/learner/library/linear-algebra/notes/independence.md"
+        },
+        "executed": true
+      }
+    },
+    {
+      "t": 1.46,
+      "type": "session.tool.success",
+      "data": {
+        "id": "call_reply_read",
+        "content": [
+          {
+            "type": "text",
+            "text": "…"
+          }
+        ],
+        "executed": true
+      }
+    },
+    {
+      "t": 1.56,
+      "type": "session.tool.input.started",
+      "data": {
+        "id": "call_reply_grep",
+        "name": "grep"
+      }
+    },
+    {
+      "t": 1.66,
+      "type": "session.tool.called",
+      "data": {
+        "id": "call_reply_grep",
+        "input": {
+          "pattern": "independence",
+          "path": "/home/learner/library/linear-algebra/notes"
+        },
+        "executed": true
+      }
+    },
+    {
+      "t": 1.96,
+      "type": "session.tool.success",
+      "data": {
+        "id": "call_reply_grep",
+        "content": [
+          {
+            "type": "text",
+            "text": "…"
+          }
+        ],
+        "executed": true
+      }
+    },
+    {
+      "t": 2.16,
+      "type": "session.text.started",
+      "data": {
+        "ordinal": 0
+      }
+    },
+    {
+      "t": 2.21,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "Before I say anything about "
+      }
+    },
+    {
+      "t": 2.26,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "it: which coefficients did you "
+      }
+    },
+    {
+      "t": 2.31,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "produce, and what does `c1·v1 "
+      }
+    },
+    {
+      "t": 2.36,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "+ c2·v2 + c3·v3 = "
+      }
+    },
+    {
+      "t": 2.41,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "0` look like with them "
+      }
+    },
+    {
+      "t": 2.46,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "in place?\n\n[Linear Algebra Notes §2.2, "
+      }
+    },
+    {
+      "t": 2.51,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "p. 3](larry-src:linear-algebra-notes#page=3&sec=2.2%20Linear%20independence)"
+      }
+    },
+    {
+      "t": 2.66,
+      "type": "session.text.ended",
+      "data": {
+        "ordinal": 0,
+        "text": "Before I say anything about it: which coefficients did you produce, and what does `c1·v1 + c2·v2 + c3·v3 = 0` look like with them in place?\n\n[Linear Algebra Notes §2.2, p. 3](larry-src:linear-algebra-notes#page=3&sec=2.2%20Linear%20independence)"
+      }
+    },
+    {
+      "t": 3.16,
+      "type": "session.step.ended",
+      "data": {
+        "finish": "stop",
+        "cost": 0.01
+      }
+    },
+    {
+      "t": 3.21,
+      "type": "session.execution.succeeded",
+      "data": {}
+    }
+  ],
+  "question": {
+    "id": "frm_fx0001",
+    "sessionID": "ses_fx0001aaaaaaaaaaaaaaaaaa",
+    "title": "",
+    "fields": [
+      {
+        "key": "q0",
+        "type": "string",
+        "title": "Quick check",
+        "description": "Is the set `{v1, v2, v1 + v2}` linearly independent?",
+        "custom": true,
+        "options": [
+          {
+            "value": "Yes — the third is v1 + v2",
+            "label": "Yes — the third is v1 + v2",
+            "description": "The third vector is built from the other two."
+          },
+          {
+            "value": "No — three vectors in R³ are always independent",
+            "label": "No — three vectors in R³ are always independent",
+            "description": "Three is the dimension, so no combination can reach zero."
+          },
+          {
+            "value": "Can't tell without row-reducing",
+            "label": "Can't tell without row-reducing",
+            "description": "It depends on what v1 and v2 are."
+          }
+        ]
+      }
+    ]
+  },
+  "vcs": {
+    "provider": "git",
+    "branch": {
+      "current": "main",
+      "default": "main"
+    }
+  },
+  "diffs": {
+    "git": [],
+    "branch": [],
+    "turn": []
+  },
+  "file_contents": {
+    "notes/independence.md": "# Independence (my notes)\n\n§2.2: `v1 … vk` are independent when `c1·v1 + … + ck·vk = 0` has only the trivial solution.\n\n- dependent = some ci ≠ 0 gives the zero vector\n- a basis is independent and spans\n- open: how do I check a 3×4 quickly?\n",
+    "notes/rank-nullity.md": "# Rank and nullity\n\nrank = number of pivots, nullity = number of free variables.\n\nCounted on a 3×4: rank ≤ 3, nullity ≥ 1, and rank + nullity = 4 (the columns).\n",
+    "notes/basis.md": "# Basis\n\nA basis is a minimal spanning set, or a maximal independent set. Both readings say: no spare vectors.\n",
+    "objectives/rank-nullity/objective.json": "{\n  \"title\": \"Rank and nullity\",\n  \"target_level\": 4,\n  \"phase\": \"learning\"\n}\n",
+    "sources/math221-syllabus.md": "# Math 221 — Linear Algebra\n\n## 2.2 Linear independence\nReading: §2.2 up to the basis theorem. Checkpoint: state the zero-combination test, then use it on a set of three vectors in R³.\n\n## 2.3 Span\nReading: §2.3. Exercises 4-11.\n\nThe final exam is cumulative; §2.2 and §2.4 carry the most weight.\n",
+    "sources/index.md": "# Sources\n\n- Math 221 syllabus — sections, reading order and the exam's emphasis.\n- Linear Algebra Notes — §2.1 to §2.6, with the worked examples the checkpoints use.\n"
+  }
+}

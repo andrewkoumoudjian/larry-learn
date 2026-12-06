@@ -279,3 +279,151 @@ pub fn title(pdf: &[u8]) -> Option<String> {
     let text = text.trim();
     (!text.is_empty()).then(|| text.to_owned())
 }
+
+/// One stroke's outline to paint into a region crop, and the colour to fill it.
+///
+/// `polygon` is in page fractions — the unit a region's `rect` is in — so a caller that drew the
+/// stroke on the page can pass `larry-sources`' `ink::outline(points, width)` straight through.
+pub struct Ink {
+    /// The outline, as page fractions, in order.
+    pub polygon: Vec<[f32; 2]>,
+    /// The fill, straight alpha: the ink's own colour on the sheet.
+    pub rgba: [u8; 4],
+}
+
+/// The long side a region crop lands at, at most.
+const MAX_REGION: u32 = 2400;
+/// The smallest region crop: a scribble in a corner is still a picture.
+const MIN_REGION: u32 = 160;
+
+/// `page`'s size in points, without extracting its text: what a region crop sizes itself from.
+pub fn page_points(pdf: &[u8], page: u32) -> Result<[f32; 2]> {
+    let pdfium = library()?;
+    let document = open(&pdfium, pdf)?;
+    let handle = page_at(&document, page)?;
+    let size = handle.size();
+    Ok([size.width.max(1.0), size.height.max(1.0)])
+}
+
+/// `rect` of `page` as a PNG, its long side about `max_px` pixels.
+///
+/// `rect` is `[x0, y0, x1, y1]` in page fractions, top-left origin — the unit an annotation's
+/// `ink_bounds` answers in — and is clamped to the page, so a stroke drawn over the edge still
+/// crops to something.
+pub fn render_region(pdf: &[u8], page: u32, rect: [f32; 4], max_px: u32) -> Result<Vec<u8>> {
+    render_region_with(pdf, page, rect, max_px, &[])
+}
+
+/// [`render_region`] with the learner's ink painted into the crop, so a picture of a drawing shows
+/// the circles and arrows and not just the printed page under them.
+///
+/// The ink is filled with a scanline pass, nonzero, straight alpha: this crate has no rasterizer
+/// and a stroke is a closed polygon, so a polygon fill is the whole of what is needed. Filled
+/// after the crop, so a stroke that runs past the region is cut at its edge as paper would.
+pub fn render_region_with(pdf: &[u8], page: u32, rect: [f32; 4], max_px: u32, ink: &[Ink]) -> Result<Vec<u8>> {
+    let rect = clamp_rect(rect);
+    let [page_w, page_h] = page_points(pdf, page)?;
+    let aspect = (page_h / page_w).max(0.05);
+    let (span_x, span_y) = ((rect[2] - rect[0]).max(0.02), (rect[3] - rect[1]).max(0.02));
+    // The crop's longer side is `span_y * aspect` of the page's width when the region is tall.
+    let long = span_x.max(span_y * aspect);
+    let want = ((max_px.clamp(MIN_REGION, MAX_REGION) as f32) / long).round() as u32;
+    let (width, height, rgba) = render_page(pdf, page, want)?;
+    let (left, top, right, bottom) = crop_box(&rect, width, height);
+    let (crop_w, crop_h) = (right - left, bottom - top);
+    if crop_w == 0 || crop_h == 0 {
+        return Err(Error::Model(format!("pdfium crop {page}: the region is off the page")));
+    }
+    let mut crop = Vec::with_capacity((crop_w * crop_h * 4) as usize);
+    for row in top..bottom {
+        let start = ((row * width + left) * 4) as usize;
+        let end = start + (crop_w * 4) as usize;
+        if end <= rgba.len() {
+            crop.extend_from_slice(&rgba[start..end]);
+        }
+    }
+    for piece in ink {
+        paint(&mut crop, crop_w, crop_h, &rect, piece);
+    }
+    crate::media::encode_png(crop_w, crop_h, &crop)
+}
+
+/// A region clamped to the page, with a minimum span so a dot still crops.
+fn clamp_rect(rect: [f32; 4]) -> [f32; 4] {
+    let x0 = rect[0].min(rect[2]).clamp(0.0, 1.0);
+    let y0 = rect[1].min(rect[3]).clamp(0.0, 1.0);
+    let x1 = rect[0].max(rect[2]).clamp(0.0, 1.0);
+    let y1 = rect[1].max(rect[3]).clamp(0.0, 1.0);
+    [x0, y0, x1.max(x0 + 0.01).min(1.0), y1.max(y0 + 0.01).min(1.0)]
+}
+
+/// The region's pixel box in a `width` × `height` render: `(left, top, right, bottom)`.
+fn crop_box(rect: &[f32; 4], width: u32, height: u32) -> (u32, u32, u32, u32) {
+    let at = |fraction: f32, of: u32| ((fraction * of as f32).round() as u32).min(of);
+    let left = at(rect[0], width);
+    let top = at(rect[1], height);
+    let right = at(rect[2], width).max(left + 1).min(width);
+    let bottom = at(rect[3], height).max(top + 1).min(height);
+    (left, top, right, bottom)
+}
+
+/// Fill one stroke's polygon into `crop`, mapped from page fractions through `rect`.
+fn paint(crop: &mut [u8], width: u32, height: u32, rect: &[f32; 4], piece: &Ink) {
+    if piece.polygon.len() < 3 {
+        return;
+    }
+    let (span_x, span_y) = ((rect[2] - rect[0]).max(1e-4), (rect[3] - rect[1]).max(1e-4));
+    let points: Vec<[f32; 2]> = piece
+        .polygon
+        .iter()
+        .map(|[x, y]| [(x - rect[0]) / span_x * width as f32, (y - rect[1]) / span_y * height as f32])
+        .collect();
+    // Each crossing carries its edge's direction, and a span is inside while the running winding
+    // is nonzero: a freehand outline crosses itself at its caps and sharp turns, which even-odd
+    // would punch out as holes (the page draws it the same way, `Shape::fill_path`).
+    let mut crossings: Vec<(f32, i32)> = Vec::with_capacity(8);
+    for row in 0..height {
+        let at = row as f32 + 0.5;
+        crossings.clear();
+        for index in 0..points.len() {
+            let (a, b) = (points[index], points[(index + 1) % points.len()]);
+            if (a[1] <= at) != (b[1] <= at) {
+                let t = (at - a[1]) / (b[1] - a[1]);
+                crossings.push((a[0] + t * (b[0] - a[0]), if b[1] > a[1] { 1 } else { -1 }));
+            }
+        }
+        if crossings.len() < 2 {
+            continue;
+        }
+        crossings.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
+        let mut winding = 0;
+        for pair in crossings.windows(2) {
+            winding += pair[0].1;
+            if winding == 0 {
+                continue;
+            }
+            let start = pair[0].0.floor().max(0.0) as u32;
+            let end = (pair[1].0.ceil().max(0.0) as u32).min(width);
+            for column in start..end {
+                let at = ((row * width + column) * 4) as usize;
+                if let Some(pixel) = crop.get_mut(at..at + 4) {
+                    blend(pixel, piece.rgba);
+                }
+            }
+        }
+    }
+}
+
+/// `src` over one straight-alpha pixel.
+fn blend(pixel: &mut [u8], src: [u8; 4]) {
+    let alpha = u16::from(src[3]);
+    if alpha == 0 {
+        return;
+    }
+    let keep = 255 - alpha;
+    for channel in 0..3 {
+        let under = u16::from(pixel[channel]);
+        pixel[channel] = ((u16::from(src[channel]) * alpha + under * keep) / 255) as u8;
+    }
+    pixel[3] = 255;
+}

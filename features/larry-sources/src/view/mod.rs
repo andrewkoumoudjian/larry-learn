@@ -80,18 +80,22 @@ fn body<H: SourcesHost + AnnotateHost + 'static>(host: &H, p: &Pal, tab: &str, r
         return note(p, "Open this source in the desktop app");
     }
     let outlined = reading.outline == Outline::Shown && !reading.source.outline.is_empty();
+    // The reader's marks on this source, in the same column under its contents. They outlast the
+    // Contents lever: putting the headings away keeps what the learner wrote in view.
+    let notes = crate::annotate::notes_section::<H>(host, p, tab, &reading.source.id);
+    let side = outlined || notes.is_some();
     let mut pane = row()
         .key("sources-body")
         .w_full()
         .grow(1.0)
         .min_h(0.0)
         .items_stretch();
-    if outlined {
+    if side {
         pane = pane
-            .child(outline::column::<H>(p, tab, reading.source, reading.page))
+            .child(outline::column::<H>(p, tab, reading.source, reading.page, outlined, notes))
             .child(rule(0.5, p.border_muted));
     }
-    let room = (host.pane().0 - 2.0 * PAD - if outlined { OUTLINE_W } else { 0.0 }).max(120.0);
+    let room = (host.pane().0 - 2.0 * PAD - if side { OUTLINE_W } else { 0.0 }).max(120.0);
     pane.child(page::column::<H>(host, p, tab, &reading, room))
 }
 

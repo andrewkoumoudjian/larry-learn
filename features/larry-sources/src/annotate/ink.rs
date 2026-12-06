@@ -20,10 +20,9 @@
 //! word drawn in four strokes is one record, one row in the Notes list, one thing to erase. A page
 //! turn or a closing tab calls [`Ink::close`], which writes at once.
 //!
-//! **Smoothing** is [`outline`]: a minimal perfect-freehand outline (a tapered polygon round the
-//! points, with round caps), because the `freedraw` crate is not vendored here and the registry is not
-//! reachable from the build sandbox. It is the reference's behaviour on the shapes a page takes — a
-//! thin slow line, a fat fast one, a dot — in about seventy lines.
+//! **Smoothing** is [`outline`]: the `freedraw` crate (perfect-freehand's Rust port, MIT) turns the
+//! points into a tapered polygon with round caps; [`outline_port`], a minimal port of the same
+//! outline, draws what the crate hands back too little of (a tap, a one-sample stroke).
 //!
 //! **The layer reads, the machine decides.** A rub's hits and a drag's characters need the record set
 //! and the page's text, which only the host has, so the layer computes them (it has the host) and
@@ -31,16 +30,11 @@
 
 use larry_library::annotations::{Annotation, AnnotationKind, Author, InkColor, Stroke};
 use larry_library::source_link::SourceTarget;
-use opencode_ui::palette::{Pal, over};
-use opencode_ui::style::UI_SMALL;
 use rune::machine::{Attempt, Effects, Seq};
-use rune::{Anim, Color, Drag, El, Phase, Shape, Tx, canvas_with, el, row, text};
 
 use crate::annotate::overlay::point_rects;
-use crate::annotate::state::Event as SelectionEvent;
-use crate::annotate::{AnnotateHost, Selection};
+use crate::annotate::Selection;
 
-const INSTANT: Anim = Anim::INSTANT;
 
 /// How long a pen-up waits for another stroke on the same page before its group is written.
 pub const JOIN: f64 = 1.2;
@@ -487,10 +481,38 @@ pub fn lines(rects: &[[f32; 4]]) -> Vec<[f32; 4]> {
 
 /// The stroke's outline: a polygon round the points, tapering with pressure, with round caps.
 ///
-/// A minimal perfect-freehand port: the nib's radius at a sample is half the width, scaled by the
-/// pressure (`0.45` at a feather touch, `1.0` at full); each sample is offset along the stroke's
-/// normal; and the ends are closed with a half-turn of the nib, so a stroke ends as a pen's does.
+/// `freedraw` draws it — a Rust port of perfect-freehand, MIT, in this crate's dependencies for its
+/// one call — with thinning fixed at `0.55` and no simulated pressure, because the record carries the
+/// pen's real press. [`outline_port`] takes over when the crate hands back fewer than three points
+/// (a tap, a one-sample stroke), so a dot is still a dot.
 pub fn outline(points: &[[f32; 3]], width: f32) -> Vec<[f32; 2]> {
+    let input: Vec<freedraw::InputPoint> = points
+        .iter()
+        .map(|point| freedraw::InputPoint::Array([f64::from(point[0]), f64::from(point[1])], Some(f64::from(point[2].clamp(0.0, 1.0)))))
+        .collect();
+    let options = freedraw::StrokeOptions {
+        size: Some(f64::from(width.max(0.6))),
+        thinning: Some(0.55),
+        smoothing: Some(0.5),
+        streamline: Some(0.5),
+        simulate_pressure: Some(false),
+        last: Some(true),
+        closed: Some(false),
+        ..freedraw::StrokeOptions::default()
+    };
+    let smooth = freedraw::get_stroke(&input, &options);
+    if smooth.len() >= 3 {
+        return smooth.iter().map(|point| [point[0] as f32, point[1] as f32]).collect();
+    }
+    outline_port(points, width)
+}
+
+/// The outline without the crate: a minimal perfect-freehand port, kept as the fallback.
+///
+/// The nib's radius at a sample is half the width, scaled by the pressure (`0.45` at a feather
+/// touch, `1.0` at full); each sample is offset along the stroke's normal; the ends are closed with a
+/// half-turn of the nib, so a stroke ends as a pen's does.
+pub fn outline_port(points: &[[f32; 3]], width: f32) -> Vec<[f32; 2]> {
     let width = width.max(0.6);
     let radius = |index: usize| width / 2.0 * (0.45 + 0.55 * points[index][2].clamp(0.0, 1.0));
     match points.len() {
@@ -543,223 +565,10 @@ fn disc(at: [f32; 2], radius: f32) -> Vec<[f32; 2]> {
         .collect()
 }
 
-/// A named ink as a palette colour: the page's own ink for graphite, and the theme's syntax colours
-/// for red and green — hue appears only where the learner put it (DESIGN.md §2).
-pub fn ink_color(p: &Pal, ink: InkColor) -> Color {
-    // Ink lies on the page, and the page is paper in either theme: the light palette's inks, so a
-    // stroke drawn in the dark theme is not white on white.
-    let _ = p;
-    let p = opencode_ui::palette::pal(false);
-    match ink {
-        InkColor::Graphite => p.text,
-        InkColor::Accent => p.accent,
-        InkColor::Red => p.diff_del,
-        InkColor::Green => p.diff_add,
-    }
-}
 
-/// Every stroke's points, in the element's own points.
-fn element_points(points: &[[f32; 3]], drawn: [f32; 2]) -> Vec<[f32; 3]> {
-    points.iter().map(|point| [point[0] * drawn[0], point[1] * drawn[1], point[2]]).collect()
-}
+pub mod view;
 
-/// The ink layer over a page: every drawing, the group still being drawn, the live selection, and the
-/// drag.
-///
-/// `drawn_w`/`drawn_h` are the page element's size in points: the layer covers exactly it, and a press
-/// is a fraction (`g.x / drawn_w`). With Select on, the layer takes no drag and the viewer's own
-/// pointer behaviour is untouched.
-pub fn ink_layer<H: AnnotateHost + 'static>(
-    host: &H,
-    p: &Pal,
-    source: &str,
-    page: u32,
-    drawn_w: f32,
-    drawn_h: f32,
-) -> El {
-    let tool = host.ink().tool;
-    let drawn = [drawn_w.max(1.0), drawn_h.max(1.0)];
-    let mut inked: Vec<(Stroke, Color)> = host
-        .annotations()
-        .iter()
-        .filter(|annotation| annotation.is_ink() && annotation.page == Some(page) && same_source(&annotation.source, source))
-        .flat_map(|annotation| annotation.strokes.iter().map(move |stroke| (stroke.clone(), ink_color(p, stroke.color))))
-        .collect();
-    for stroke in host.ink().state.pending(page) {
-        let color = ink_color(p, stroke.color);
-        inked.push((stroke, color));
-    }
-    let canvas = canvas_with(move |[w, h], _scale| {
-        let mut shape = Shape::new();
-        for (stroke, color) in &inked {
-            let points = element_points(&stroke.points, [w, h]);
-            let polygon = outline(&points, stroke.width * w);
-            if polygon.len() >= 3 {
-                shape = shape.fill(polygon, *color);
-            }
-        }
-        shape
-    })
-    .key("ink-canvas")
-    .absolute(0.0, 0.0)
-    .size(drawn[0], drawn[1]);
-    let mut layer = el()
-        .key("ink-layer")
-        .absolute(0.0, 0.0)
-        .size(drawn[0], drawn[1])
-        .child(canvas)
-        .children(wash(p, host, source, page, drawn));
-    if tool.draws() {
-        let owned = source.to_owned();
-        layer = layer.on_drag(move |s: &mut H, g: &mut Drag, tx: &mut Tx| drag(s, g, tx, &owned, page, drawn));
-    }
-    layer
-}
-
-/// The live selection wash: the lines the current highlight drag covers.
-fn wash<H: AnnotateHost + 'static>(p: &Pal, host: &H, source: &str, page: u32, drawn: [f32; 2]) -> Vec<El> {
-    let Some((from, to)) = host.ink().state.selecting(page) else {
-        return Vec::new();
-    };
-    let Some(boxes) = host.page_text(source, page) else {
-        return Vec::new();
-    };
-    let Some((start, end)) = covered(boxes, from, to) else {
-        return Vec::new();
-    };
-    let tint = over(p.bg_base, p.accent, 0.18);
-    lines(&boxes[start..=end].iter().map(|(_, rect)| *rect).collect::<Vec<_>>())
-        .into_iter()
-        .enumerate()
-        .map(|(index, rect)| {
-            el().key(format!("ink-wash-{index}"))
-                .absolute(rect[0] * drawn[0], rect[1] * drawn[1])
-                .size(((rect[2] - rect[0]) * drawn[0]).max(1.0), ((rect[3] - rect[1]) * drawn[1]).max(1.0))
-                .radius(2.0)
-                .fill(tint)
-        })
-        .collect()
-}
-
-/// The drag, as the machine's events. The eraser's hits and the selection's characters are read here,
-/// because only the host has them; every state stays in [`step`].
-fn drag<H: AnnotateHost + 'static>(s: &mut H, g: &mut Drag, tx: &mut Tx, source: &str, page: u32, drawn: [f32; 2]) {
-    tx.instant();
-    let at = [(g.x / drawn[0]).clamp(0.0, 1.0), (g.y / drawn[1]).clamp(0.0, 1.0)];
-    let now = tx.clock();
-    let tool = s.ink().tool;
-    match g.phase {
-        Phase::Down => {
-            s.post_ink(source, Event::Down { page, at, pressure: 1.0, now });
-            if tool == ToolState::Eraser {
-                rub(s, source, page, at);
-            }
-            if tool.ink().is_some() {
-                // The group's deadline, so a stroke is written even if the pointer never moves again.
-                tx.wake_at(now + JOIN);
-            }
-        }
-        Phase::Move => {
-            s.post_ink(source, Event::Move { at, pressure: 1.0 });
-            if tool == ToolState::Eraser {
-                rub(s, source, page, at);
-            }
-        }
-        Phase::Up => {
-            let from = s.ink().state.selecting(page).map(|(from, _)| from);
-            let settled = match (tool, from) {
-                (ToolState::Highlight, Some(from)) => {
-                    let boxes = s.page_text(source, page).map(<[(char, [f32; 4])]>::to_vec);
-                    let points = s.page_points(source);
-                    boxes.and_then(|boxes| selection(source, page, from, at, &boxes, points, drawn))
-                }
-                _ => None,
-            };
-            s.post_ink(source, Event::Up { at, pressure: 1.0, now });
-            if let Some(selection) = settled {
-                s.post(SelectionEvent::Select(selection));
-            }
-            if tool.ink().is_some() {
-                tx.wake_at(now + JOIN);
-            }
-        }
-    }
-}
-
-/// The eraser's hit test, posted as the ids it found.
-fn rub<H: AnnotateHost + 'static>(s: &mut H, source: &str, page: u32, at: [f32; 2]) {
-    let ids = erased(s.annotations(), source, page, at);
-    if !ids.is_empty() {
-        s.post_ink(source, Event::Erase { ids });
-    }
-}
-
-/// The viewer toolbar's tool control: Select · Highlight · Pen · Eraser, and the four inks while the
-/// pen is on. The same 25 pt faces the bar's other levers use (`view/toolbar.rs`), with words where a
-/// glyph would be, because a mode has to be readable at a glance.
-pub fn tools_bar<H: AnnotateHost + 'static>(host: &H, p: &Pal) -> El {
-    let tool = host.ink().tool;
-    let mut line = row().key("sources-tools").h(28.0).gap(2.0).center_y();
-    for (state, label) in [
-        (ToolState::Select, "Select"),
-        (ToolState::Highlight, "Highlight"),
-        (ToolState::Pen { color: tool.ink().unwrap_or_default() }, "Pen"),
-        (ToolState::Eraser, "Eraser"),
-    ] {
-        let on = std::mem::discriminant(&tool) == std::mem::discriminant(&state);
-        line = line.child(toggle::<H>(p, label, on, state));
-    }
-    if let Some(color) = tool.ink() {
-        let mut swatches = row().key("sources-inks").gap(2.0).pl(6.0).center_y();
-        for ink in InkColor::ALL {
-            swatches = swatches.child(swatch::<H>(p, ink, ink == color));
-        }
-        line = line.child(swatches);
-    }
-    line
-}
-
-/// One tool: a 25 pt face, the row's own fill while it is the tool, the pointer's otherwise.
-fn toggle<H: AnnotateHost + 'static>(p: &Pal, label: &'static str, on: bool, tool: ToolState) -> El {
-    el().key(format!("sources-tool-{}", label.to_lowercase()))
-        .h(25.0)
-        .px(8.0)
-        .radius(5.0)
-        .center_y()
-        .fill(if on { p.row_active } else { Color::TRANSPARENT })
-        .hover(p.hover)
-        .press(p.pressed)
-        .hover_motion(INSTANT, INSTANT)
-        .role("button")
-        .label(label)
-        .help(label.to_owned())
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| {
-            tx.instant();
-            s.set_tool(tool);
-        })
-        .child(text(label).font(UI_SMALL).color(if on { p.text } else { p.faint }))
-}
-
-/// One ink: a 12 pt dot in the ink itself, on a 20 pt face ringed while it is the pen's.
-fn swatch<H: AnnotateHost + 'static>(p: &Pal, ink: InkColor, on: bool) -> El {
-    let color = ink_color(p, ink);
-    el().key(format!("sources-ink-{}", ink.as_str()))
-        .size(20.0, 20.0)
-        .center()
-        .radius(4.0)
-        .fill(if on { p.row_active } else { Color::TRANSPARENT })
-        .hover(p.hover)
-        .press(p.pressed)
-        .hover_motion(INSTANT, INSTANT)
-        .role("button")
-        .label(ink.as_str())
-        .help(ink.as_str().to_owned())
-        .on_press_tx(move |s: &mut H, tx: &mut Tx| {
-            tx.instant();
-            s.set_tool(ToolState::Pen { color: ink });
-        })
-        .child(el().key("sources-ink-dot").size(12.0, 12.0).radius(6.0).fill(color))
-}
+pub use view::{ink_color, ink_layer, tools_bar};
 
 /// Whether two source ids name the same file, with or without a leading `sources/`.
 fn same_source(stored: &str, wanted: &str) -> bool {
