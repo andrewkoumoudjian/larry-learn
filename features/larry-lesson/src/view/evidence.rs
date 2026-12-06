@@ -7,6 +7,7 @@
 
 use opencode_ui::palette::Pal;
 use opencode_ui::popover::{self, MENU};
+use opencode_ui::scroller::{self, Bar};
 use opencode_ui::style::{UI_MED, UI_SMALL};
 use rune::{Align, El, Side, col, el, row, text};
 
@@ -19,9 +20,24 @@ const KIND_COL: f32 = 74.0;
 /// group headers and the rows share one edge.
 const ROW_PAD: f32 = MENU.pad_l;
 
+/// The most the card may take in a `pane_h` tall pane: half of it, so whichever side of the row
+/// it opens on has room, inside 200 pt and a menu's own ceiling (docs/larry/DESIGN.md §1).
+fn card_room(pane_h: f32) -> f32 {
+    (pane_h * 0.5).clamp(200.0, 480.0)
+}
+
+/// What the head and the surface's own padding take above the list.
+const HEAD_H: f32 = 56.0;
+
 /// The card for `node`, anchored above the row keyed `anchor` and flipped below when the room is
-/// above it.
-pub fn card<H: LessonHost + 'static>(p: &Pal, node: &SkillNode, anchor: &str, width: f32) -> El {
+/// above it. Its head stays put; the trail and the misconceptions scroll inside it.
+pub fn card<H: LessonHost + 'static>(
+    p: &Pal,
+    node: &SkillNode,
+    anchor: &str,
+    width: f32,
+    pane_h: f32,
+) -> El {
     let mut card = popover::surface::<H>(
         p,
         MENU,
@@ -29,27 +45,37 @@ pub fn card<H: LessonHost + 'static>(p: &Pal, node: &SkillNode, anchor: &str, wi
         format!("{} evidence", node.name),
     )
     .w(width)
+    .max_h(card_room(pane_h))
     .pt(ROW_PAD)
     .pb(ROW_PAD - 2.0)
     .gap(2.0)
     .anchored_fit(anchor.to_owned(), Side::Top, Align::Start, 6.0)
     .child(head(p, node));
+    if node.trail.is_empty() && node.misconceptions.is_empty() {
+        return card.child(
+            text("No entries yet")
+                .key("evidence-empty")
+                .font(UI_SMALL)
+                .color(p.faint)
+                .px(ROW_PAD)
+                .py(6.0),
+        );
+    }
+    let mut body = col().key("evidence-body").w_full();
     if !node.trail.is_empty() {
-        card = card
-            .child(popover::divider(p, "evidence-rule"))
-            .child(popover::group_header(
-                p,
-                MENU,
-                "trail-head",
-                "Evidence",
-                8.0,
-            ));
+        body = body.child(popover::group_header(
+            p,
+            MENU,
+            "trail-head",
+            "Evidence",
+            8.0,
+        ));
         for (index, entry) in node.trail.iter().enumerate() {
-            card = card.child(trail_row(p, entry).key(format!("trail-{index}")));
+            body = body.child(trail_row(p, entry).key(format!("trail-{index}")));
         }
     }
     if !node.misconceptions.is_empty() {
-        card = card.child(popover::group_header(
+        body = body.child(popover::group_header(
             p,
             MENU,
             "misconceptions-head",
@@ -60,8 +86,19 @@ pub fn card<H: LessonHost + 'static>(p: &Pal, node: &SkillNode, anchor: &str, wi
         for (index, item) in node.misconceptions.iter().enumerate() {
             list = list.child(misconception_row(p, item).key(format!("misconception-{index}")));
         }
-        card = card.child(list);
+        body = body.child(list);
     }
+    // The head stays put; this takes what the card has left and scrolls inside it.
+    let viewport = col()
+        .key("evidence-scroll-viewport")
+        .w_full()
+        .max_h((card_room(pane_h) - HEAD_H).max(72.0))
+        .scroll_edge_fade(6.0);
+    card = card.child(popover::divider(p, "evidence-rule")).child(
+        scroller::scroller("lesson-evidence-scroll")
+            .bar(Bar::MenuScroll)
+            .build::<H>(p, viewport, body),
+    );
     card
 }
 

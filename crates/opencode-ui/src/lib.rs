@@ -14,6 +14,7 @@ pub mod focus;
 pub mod inline;
 pub mod keycap;
 pub mod keymap;
+pub mod level_meter;
 pub mod model_paint;
 pub mod odometer;
 pub mod palette;

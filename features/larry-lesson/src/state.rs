@@ -10,42 +10,6 @@
 use crate::host::LessonIntent;
 use crate::model::LessonData;
 
-/// Which of the panel's two views the strip selects.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
-pub enum Tab {
-    /// The skill map (the panel's home).
-    #[default]
-    SkillMap,
-    /// The plan, as the agent todo list writes it.
-    Plan,
-}
-
-impl Tab {
-    /// The strip's labels, in order.
-    pub const ALL: [Tab; 2] = [Tab::SkillMap, Tab::Plan];
-
-    /// A tab's word.
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::SkillMap => "Skill map",
-            Self::Plan => "Plan",
-        }
-    }
-
-    /// The tab's index in [`Self::ALL`].
-    pub fn index(self) -> usize {
-        match self {
-            Self::SkillMap => 0,
-            Self::Plan => 1,
-        }
-    }
-
-    /// A tab from its index, for the strip's callback.
-    pub fn from_index(index: usize) -> Option<Self> {
-        Self::ALL.get(index).copied()
-    }
-}
-
 /// The evidence popover: closed, previewed under the pointer, or pinned by a press.
 ///
 /// Two open states rather than a `pinned` flag: a preview closes when the pointer leaves,
@@ -124,7 +88,6 @@ impl LevelFx {
 /// The panel with a map to show.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Ready {
-    pub tab: Tab,
     pub data: LessonData,
     pub popover: Popover,
     /// Level changes still being drawn, oldest first.
@@ -136,7 +99,6 @@ pub struct Ready {
 impl Ready {
     fn new(data: LessonData, now: f64) -> Self {
         Self {
-            tab: Tab::SkillMap,
             data,
             popover: Popover::Closed,
             fx: Vec::new(),
@@ -190,14 +152,6 @@ impl LessonPanelState {
         }
     }
 
-    /// The tab in view; the empty state has no header to select one.
-    pub fn tab(&self) -> Tab {
-        match self {
-            Self::Empty => Tab::SkillMap,
-            Self::Ready(ready) => ready.tab,
-        }
-    }
-
     /// The open popover, if any.
     pub fn popover(&self) -> Option<&str> {
         match self {
@@ -242,8 +196,6 @@ pub enum LessonEvent {
         /// The panel's clock at the change, so a raise starts where the reader is.
         now: f64,
     },
-    /// The header's segmented control picked a view.
-    SelectTab(Tab),
     /// The pointer entered (`over`) or left a subskill row.
     HoverSubskill { subskill: String, over: bool },
     /// A row was pressed: pin or unpin its evidence card.
@@ -300,7 +252,6 @@ impl Effects {
 pub fn step(state: &mut LessonPanelState, event: LessonEvent) -> Effects {
     match event {
         LessonEvent::DataChanged { data, now } => data_changed(state, data, now),
-        LessonEvent::SelectTab(tab) => select_tab(state, tab),
         LessonEvent::HoverSubskill { subskill, over } => hover(state, &subskill, over),
         LessonEvent::PressSubskill { subskill } => press(state, &subskill),
         LessonEvent::DismissPopover => dismiss(state),
@@ -328,16 +279,14 @@ fn data_changed(state: &mut LessonPanelState, data: Option<LessonData>, now: f64
         LessonPanelState::Empty => None,
         LessonPanelState::Ready(ready) => Some(&*ready),
     };
-    let (tab, popover, fx) = match carried {
+    let (popover, fx) = match carried {
         Some(ready) => (
-            ready.tab,
             keep_popover(&ready.popover, &data),
             changed_levels(&ready.data, &data, now),
         ),
-        None => (Tab::SkillMap, Popover::Closed, Vec::new()),
+        None => (Popover::Closed, Vec::new()),
     };
     *state = LessonPanelState::Ready(Box::new(Ready {
-        tab,
         popover,
         fx,
         now,
@@ -379,26 +328,10 @@ fn changed_levels(old: &LessonData, new: &LessonData, now: f64) -> Vec<LevelFx> 
     fx
 }
 
-fn select_tab(state: &mut LessonPanelState, tab: Tab) -> Effects {
-    let LessonPanelState::Ready(ready) = state else {
-        return Effects::NONE;
-    };
-    if ready.tab == tab {
-        return Effects::NONE;
-    }
-    ready.tab = tab;
-    // The evidence card is anchored to a row of the map, so it cannot outlive the map's tab.
-    ready.popover = Popover::Closed;
-    Effects::redraw()
-}
-
 fn hover(state: &mut LessonPanelState, subskill: &str, over: bool) -> Effects {
     let LessonPanelState::Ready(ready) = state else {
         return Effects::NONE;
     };
-    if ready.tab != Tab::SkillMap {
-        return Effects::NONE;
-    }
     // A preview closes on its own row's leave only: moving between rows delivers the leave and
     // the enter in either order, and a pinned card ignores both.
     if over {
@@ -421,9 +354,6 @@ fn press(state: &mut LessonPanelState, subskill: &str) -> Effects {
     let LessonPanelState::Ready(ready) = state else {
         return Effects::NONE;
     };
-    if ready.tab != Tab::SkillMap {
-        return Effects::NONE;
-    }
     ready.popover = if ready.popover.is_pinned_to(subskill) {
         Popover::Closed
     } else {

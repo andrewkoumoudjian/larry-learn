@@ -217,7 +217,6 @@ impl SkillNode {
     pub fn review_in(&self) -> Option<i64> {
         self.review_days.filter(|days| *days > 0)
     }
-
 }
 
 /// A row of the map: a subskill and how deep it sits in the two-level tree.

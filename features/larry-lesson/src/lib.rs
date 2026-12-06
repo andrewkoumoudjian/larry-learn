@@ -44,7 +44,5 @@ pub use host::{LessonHost, LessonIntent, ObjectiveView, dispatch, wake_after};
 pub use model::{
     LessonData, Misconception, SkillNode, SkillRow, TrailEntry, TrailKind, TrailResult,
 };
-pub use state::{
-    Effects, FxKind, LessonEvent, LessonPanelState, LevelFx, Popover, Ready, Tab, step,
-};
+pub use state::{Effects, FxKind, LessonEvent, LessonPanelState, LevelFx, Popover, Ready, step};
 pub use view::{panel, skillmap};

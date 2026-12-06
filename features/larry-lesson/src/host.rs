@@ -54,6 +54,8 @@ pub trait LessonHost {
     /// The pane's width in points, so the panel can fall back to its compact layouts and never
     /// read a hard-coded viewport.
     fn panel_width(&self) -> f32;
+    /// The pane's height in points: the evidence popover caps its list to the room it has.
+    fn panel_height(&self) -> f32;
     /// Take an intent. The panel calls this from [`dispatch`]; a host that keeps a queue pushes
     /// it there and runs it after the frame.
     fn request(&mut self, intent: LessonIntent);

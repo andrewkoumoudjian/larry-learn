@@ -1,29 +1,28 @@
 //! The skill map: one row per subskill on the file tree's rhythm, a five-segment meter in ink,
-//! the current focus's rail, and the review line.
+//! the current focus's rail, and the review line. It is the panel's first section, and never
+//! leaves the screen (SOCRATIC.md §3.4).
 //!
 //! It is the visual counterpart of [`SkillMap::render_ascii`](larry_library::SkillMap::render_ascii)
 //! and keeps its meanings: the level as a meter, `<- current focus` as the accent rail on the
 //! first subskill below the target, and `5` as a full meter. The words are in the meter's tooltip,
 //! where the doctrine has them, and a number never repeats what the segments already say.
 
+use opencode_ui::level_meter;
 use opencode_ui::palette::Pal;
 use opencode_ui::panel_chrome::INDENT;
 use opencode_ui::style::{INSTANT, UI, UI_MED, UI_SMALL, hover_reveal};
-use rune::{El, ScrollSpec, Tx, col, el, row, text};
+use rune::{El, Tx, col, el, row, text};
 use rune_theme_opencode::icons as ic;
 
 use crate::host::{LessonHost, dispatch};
 use crate::model::{LEVEL_MAX, SkillNode, SkillRow};
 use crate::state::{FxKind, LessonEvent, LevelFx, Ready};
-use crate::view::{ROW_INSET, evidence, mastery};
 
-/// A meter segment's width and height, and its narrower pair in a small pane.
-pub const SEG_W: f32 = 12.0;
-pub const SEG_SMALL: f32 = 10.0;
-pub const SEG_H: f32 = 3.0;
-const SEG_GAP: f32 = 2.0;
 /// A row's height: the tree's 28 (`opencode_ui::panel_chrome::ROW_H`).
 const ROW_H: f32 = 28.0;
+/// The row's action slot: two 20 pt buttons, 2 apart. It is reserved on every subskill row so the
+/// meter's right edge never moves (docs/larry/DESIGN.md §5).
+const ACTIONS_W: f32 = 42.0;
 /// Below this pane width the review line steps aside for the name.
 const DUE_W: f32 = 300.0;
 /// Below this one the meter takes its narrower segments: the panel system's own side-pane
@@ -37,29 +36,14 @@ pub fn row_key(subskill: &str) -> String {
     format!("lesson-row-{subskill}")
 }
 
-/// The whole map: the mastery line when every subskill is at target, the groups and their
-/// subskills, then the evidence popover for the row in hand.
+/// The map's rows, one group of subskills after another.
 pub fn map<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let Some(ready) = host.lesson().ready_state() else {
         return col();
     };
     let panel = host.panel_width();
     let data = &ready.data;
-    let mut list = col()
-        .key("lesson-map")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(ROW_INSET)
-        .pt(8.0)
-        .pb(16.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_edge_fade(10.0);
-    if data.view.mastered {
-        list = list.child(mastery::state(host, p));
-    }
+    let mut list = col().key("lesson-map").w_full();
     for (index, skill) in data.view.rows.iter().enumerate() {
         let new_group = skill.depth == 0
             && index > 0
@@ -69,22 +53,7 @@ pub fn map<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
         }
         list = list.child(skill_row::<H>(p, ready, skill, panel));
     }
-    if let Some(subskill) = ready.popover.subskill()
-        && let Some(row) = data.view.row(subskill)
-    {
-        list = list.child(evidence::card::<H>(
-            p,
-            &row.node,
-            &row_key(subskill),
-            card_width(panel),
-        ));
-    }
     list
-}
-
-/// The popover's width: the pane's, less its insets and the row's, up to a menu's own.
-fn card_width(panel: f32) -> f32 {
-    (panel - 2.0 * (ROW_INSET + 8.0)).clamp(196.0, 360.0)
 }
 
 fn skill_row<H: LessonHost + 'static>(p: &Pal, ready: &Ready, skill: &SkillRow, panel: f32) -> El {
@@ -197,7 +166,15 @@ fn actions<H: LessonHost + 'static>(
     is_focus: bool,
     ready: &Ready,
 ) -> El {
-    let mut slot = row().key("actions").gap(2.0).center_y().shrink_by(0.0);
+    // The slot is the same width whether it holds one button or two, so the meter's right edge
+    // never moves from row to row (docs/larry/DESIGN.md §5).
+    let mut slot = row()
+        .key("actions")
+        .w(ACTIONS_W)
+        .gap(2.0)
+        .center_y()
+        .justify_end()
+        .shrink_by(0.0);
     if node.due_days().is_some() {
         let id = node.id.clone();
         slot = slot.child(icon_button(
@@ -258,11 +235,10 @@ fn icon_button<H: LessonHost + 'static>(
         .child(rune::icon(glyph, 16.0).color(p.icon_muted))
 }
 
-/// The five-segment meter: one ink, a track for the levels not yet reached, and one segment
-/// filling (or emptying) for a level that just moved.
+/// The row's meter: the shared one (`opencode_ui::level_meter`), with the level's own words in its
+/// tooltip and only the changed segment moving.
 pub fn meter(p: &Pal, node: &SkillNode, fx: Option<&LevelFx>, now: f64, compact: bool) -> El {
-    let width = if compact { SEG_SMALL } else { SEG_W };
-    // The segment the change is about, and how full it is right now: the new one fills on a
+    // Which segment the change is about, and how full it is right now: the new one fills on a
     // raise, the lost one empties on a drop. Only that segment moves (DESIGN.md §7).
     let moved: Option<(u8, f32)> = fx.map(|fx| {
         let done = fx.progress(now);
@@ -271,23 +247,10 @@ pub fn meter(p: &Pal, node: &SkillNode, fx: Option<&LevelFx>, now: f64, compact:
             FxKind::Drop => (node.level, 1.0 - done),
         }
     });
-    let mut meter = row()
-        .key("meter")
-        .gap(SEG_GAP)
-        .center_y()
-        .shrink_by(0.0)
-        .help(format!("{} · {}", node.level, node.words()));
-    for index in 0..LEVEL_MAX {
-        let full = index < node.level;
-        let held = moved
-            .filter(|(at, _)| *at == index)
-            .map_or(if full { 1.0 } else { 0.0 }, |(_, part)| part);
-        meter = meter.child(
-            el().key(format!("seg-{index}"))
-                .size(width, SEG_H)
-                .fill(p.border)
-                .child(el().key("fill").h_full().w_frac(held).fill(p.muted)),
-        );
-    }
-    meter
+    let meter = match moved {
+        Some(at) => level_meter::meter_tween(p, node.level, LEVEL_MAX, at, compact),
+        None if compact => level_meter::meter_compact(p, node.level, LEVEL_MAX),
+        None => level_meter::meter(p, node.level, LEVEL_MAX),
+    };
+    meter.help(format!("{} · {}", node.level, node.words()))
 }

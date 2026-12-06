@@ -1,5 +1,6 @@
 //! The plan, drawn as the agent todo list draws it (`features/timeline-extras/src/todos.rs`,
-//! `opencode_ui::plan_list`): a mark and a line per step, in dependency order.
+//! `opencode_ui::plan_list`): a mark and a line per step, in dependency order. It is the panel's
+//! second section, under the map.
 //!
 //! The dependency graph survives as one weak second line: a step whose prerequisite is not the
 //! row directly above it says `after Lifetime elision`, so reading down the list is still reading
@@ -9,55 +10,34 @@ use larry_library::{NodeState, Plan};
 use opencode_ui::palette::Pal;
 use opencode_ui::plan_list::{self, Step};
 use opencode_ui::style::UI_SMALL;
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, col, row, text};
 
 use crate::host::LessonHost;
-use crate::view::ROW_INSET;
 
-/// The plan tab: how much of it is done, then its steps.
-pub fn view<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
+/// `2 of 8 done`: the plan's own accounting, beside its section's title.
+pub fn progress<H: LessonHost + 'static>(host: &H) -> Option<String> {
+    let plan = host.lesson().data()?.plan()?;
+    let done = plan
+        .nodes
+        .iter()
+        .filter(|node| node.state == NodeState::Done)
+        .count();
+    Some(format!("{done} of {} done", plan.nodes.len()))
+}
+
+/// The plan's steps in dependency order.
+pub fn rows<H: LessonHost + 'static>(host: &H, p: &Pal) -> El {
     let Some(ready) = host.lesson().ready_state() else {
         return col();
     };
     let Some(plan) = ready.data.plan() else {
         return empty(p);
     };
-    let done = plan
-        .nodes
-        .iter()
-        .filter(|node| node.state == NodeState::Done)
-        .count();
-    let mut body = col()
-        .key("lesson-plan")
-        .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(ROW_INSET)
-        .pt(10.0)
-        .pb(16.0)
-        .scroll(ScrollSpec {
-            stick_bottom: false,
-        })
-        .scroll_edge_fade(10.0)
-        .child(caption(p, done, plan.nodes.len()));
+    let mut list = col().key("lesson-plan").w_full();
     for step in ordered(plan) {
-        body = body.child(step_row(p, &step));
+        list = list.child(step_row(p, &step));
     }
-    body
-}
-
-/// `2 of 8 done`, on the labels' edge: the todo list's own accounting.
-fn caption(p: &Pal, done: usize, steps: usize) -> El {
-    row()
-        .key("lesson-plan-caption")
-        .w_full()
-        .pl(30.0)
-        .pb(6.0)
-        .child(
-            text(format!("{done} of {steps} done"))
-                .font(UI_SMALL)
-                .color(p.faint),
-        )
+    list
 }
 
 /// One step: the todo mark, the words, and the prerequisite when it is not the row above.
@@ -158,21 +138,18 @@ fn topo(plan: &Plan) -> Vec<usize> {
 }
 
 fn empty(p: &Pal) -> El {
-    col()
+    row()
         .key("lesson-plan-empty")
         .w_full()
-        .grow(1.0)
-        .min_h(0.0)
-        .px(ROW_INSET + 20.0)
-        .items_center()
-        .justify_center()
+        .pl(8.0)
+        .pr(8.0)
+        .pt(2.0)
+        .pb(4.0)
         .child(
             text("The plan is written once placement places every subskill")
                 .key("lesson-plan-empty-line")
                 .font(UI_SMALL)
-                .color(p.muted)
-                .align(rune::Align::Center)
-                .wrap()
-                .max_w(260.0),
+                .color(p.faint)
+                .truncate(),
         )
 }

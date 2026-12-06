@@ -7,16 +7,16 @@
 //! put Larry's surface beside the rune surface it borrows from, at the same size
 //! (docs/larry/DESIGN.md §8).
 
+mod sample;
+
 use std::error::Error;
 use std::path::{Path, PathBuf};
 
-use larry_library::{
-    Evidence, EvidenceKind, EvidenceResult, ExplainReason, Library, NodeState, Phase, Plan,
-    PlanNode, SkillMap,
-};
+use larry_library::{Phase, Plan, SkillMap};
+
 use opencode_feature_larry_lesson::{
-    LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, Tab,
-    dispatch, panel, step,
+    LessonData, LessonEvent, LessonHost, LessonIntent, LessonPanelState, ObjectiveView, dispatch,
+    panel, step,
 };
 use opencode_ui::palette::{Pal, pal};
 use opencode_ui::panel_chrome;
@@ -24,6 +24,7 @@ use opencode_ui::plan_list::{self, Step};
 use opencode_ui::style::UI_SMALL;
 use rune::render::{Gpu, OFFSCREEN_FORMAT, Offscreen, Renderer, write_png};
 use rune::{Cx, El, Env, Runtime, col, el, row, text};
+use sample::{at_target, sample_library};
 
 /// The day due reviews are measured against: a fixed date, so the shots are the same every run.
 const TODAY: &str = "2026-12-08";
@@ -52,6 +53,7 @@ struct Shot {
     dark: bool,
     intents: Vec<LessonIntent>,
     proof: Option<Proof>,
+    height: f32,
 }
 
 impl Shot {
@@ -66,6 +68,7 @@ impl Shot {
             dark,
             intents: Vec::new(),
             proof: None,
+            height: 600.0,
         }
     }
 
@@ -74,10 +77,9 @@ impl Shot {
         self
     }
 
-    fn on(self, tab: Tab) -> Self {
-        let mut shot = self;
-        dispatch(&mut shot, LessonEvent::SelectTab(tab));
-        shot
+    fn in_height(mut self, height: f32) -> Self {
+        self.height = height;
+        self
     }
 
     fn with_popover(mut self, subskill: &str) -> Self {
@@ -115,6 +117,10 @@ impl LessonHost for Shot {
 
     fn panel_width(&self) -> f32 {
         self.width
+    }
+
+    fn panel_height(&self) -> f32 {
+        self.height
     }
 
     fn request(&mut self, intent: LessonIntent) {
@@ -234,54 +240,64 @@ fn main() -> Result<(), Box<dyn Error>> {
     let (map, plan) = sample_library()?;
     let gpu = Gpu::headless();
 
-    // The map: the focus rail, a due line, a review in two days, and a group's children.
+    // The panel: one flow, Skills then Plan. The focus rail, a due line, a review in two days,
+    // and the plan's `after` lines are all in one screen.
     for dark in [false, true] {
-        let shot = Shot::new(392.0, dark).with(data(&map, &plan, Phase::Learning, false));
-        snap(
-            &gpu,
-            shot,
-            (392.0, 330.0),
-            3,
-            out.join(shot_name("skillmap", dark)),
-        )?;
-    }
-
-    // The evidence popover on a row with a fail, a `told` entry and two misconceptions.
-    for dark in [false, true] {
-        let shot = Shot::new(392.0, dark)
-            .with(data(&map, &plan, Phase::Learning, false))
-            .with_popover("drops");
+        let shot =
+            Shot::new(392.0, dark)
+                .in_height(700.0)
+                .with(data(&map, &plan, Phase::Learning, false));
         snap(
             &gpu,
             shot,
             (392.0, 700.0),
             3,
+            out.join(shot_name("panel", dark)),
+        )?;
+    }
+
+    // The evidence popover: the trail's entries, a `told` entry's words, a fail, and the open
+    // misconception under them.
+    for dark in [false, true] {
+        let shot = Shot::new(392.0, dark)
+            .in_height(820.0)
+            .with(data(&map, &plan, Phase::Learning, false))
+            .with_popover("lifetimes");
+        snap(
+            &gpu,
+            shot,
+            (392.0, 820.0),
+            3,
             out.join(shot_name("evidence", dark)),
         )?;
     }
 
-    // The plan as the todo list draws it: dependency order, two `after` lines.
+    // Eight entries in a short pane: the head stays put and the list scrolls under it.
     for dark in [false, true] {
         let shot = Shot::new(392.0, dark)
+            .in_height(400.0)
             .with(data(&map, &plan, Phase::Learning, false))
-            .on(Tab::Plan);
+            .with_popover("drops");
         snap(
             &gpu,
             shot,
-            (392.0, 430.0),
+            (392.0, 400.0),
             3,
-            out.join(shot_name("plan", dark)),
+            out.join(shot_name("evidence-short", dark)),
         )?;
     }
 
     // The narrowest pane the panel system allows (`SIDE_PANE_MIN_W`): the meter takes its
     // narrower segments before a name truncates.
     for dark in [false, true] {
-        let shot = Shot::new(320.0, dark).with(data(&map, &plan, Phase::Learning, false));
+        let shot =
+            Shot::new(320.0, dark)
+                .in_height(700.0)
+                .with(data(&map, &plan, Phase::Learning, false));
         snap(
             &gpu,
             shot,
-            (320.0, 420.0),
+            (320.0, 700.0),
             3,
             out.join(shot_name("narrow", dark)),
         )?;
@@ -299,14 +315,19 @@ fn main() -> Result<(), Box<dyn Error>> {
         )?;
     }
 
-    // Every subskill at target: the mastery state.
+    // Every subskill at target: the mastery state, then the plan it leads to.
     let mastered: SkillMap = at_target(&map);
     for dark in [false, true] {
-        let shot = Shot::new(392.0, dark).with(data(&mastered, &plan, Phase::Mastered, false));
+        let shot = Shot::new(392.0, dark).in_height(700.0).with(data(
+            &mastered,
+            &plan,
+            Phase::Mastered,
+            false,
+        ));
         snap(
             &gpu,
             shot,
-            (392.0, 450.0),
+            (392.0, 700.0),
             3,
             out.join(shot_name("mastery", dark)),
         )?;
@@ -317,38 +338,42 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // A question is on screen: no focus rail, no strong name (SOCRATIC.md §3.4).
     for dark in [false, true] {
-        let shot = Shot::new(392.0, dark).with(data(&map, &plan, Phase::Learning, true));
+        let shot =
+            Shot::new(392.0, dark)
+                .in_height(460.0)
+                .with(data(&map, &plan, Phase::Learning, true));
         snap(
             &gpu,
             shot,
-            (392.0, 330.0),
+            (392.0, 460.0),
             3,
             out.join(shot_name("question-open", dark)),
         )?;
     }
 
-    // The proof: the map beside the file tree, the plan beside the todo list.
+    // The proof: the panel beside the file tree, and beside the todo list.
     for dark in [false, true] {
         let shot = Shot::new(392.0, dark)
+            .in_height(640.0)
             .with(data(&map, &plan, Phase::Learning, false))
             .proving(Proof::MapTree);
         snap(
             &gpu,
             shot,
-            (800.0, 470.0),
+            (800.0, 640.0),
             3,
             out.join(shot_name("beside-tree", dark)),
         )?;
     }
     for dark in [false, true] {
         let shot = Shot::new(392.0, dark)
+            .in_height(640.0)
             .with(data(&map, &plan, Phase::Learning, false))
-            .on(Tab::Plan)
             .proving(Proof::PlanTodos);
         snap(
             &gpu,
             shot,
-            (800.0, 470.0),
+            (800.0, 640.0),
             3,
             out.join(shot_name("beside-todos", dark)),
         )?;
@@ -405,7 +430,7 @@ fn raise_frames(gpu: &Gpu, map: &SkillMap, plan: &Plan, out: &Path) -> Result<()
         .iter()
         .enumerate()
         {
-            let frames = if index == 0 { 7 } else { 18 };
+            let frames = if index == 0 { 10 } else { 18 };
             for _ in 0..frames {
                 left += 1;
                 rt.state.tick(left as f64 * DT);
@@ -476,316 +501,4 @@ fn snap(
     write_png(&path, w, h, &target.read(&gpu.device))?;
     println!("{}", path.display());
     Ok(())
-}
-
-/// Write the sample objective through the library's own writers, then read it back: the shots
-/// are of what `larry-library` actually stores, not of a model built beside it.
-fn sample_library() -> Result<(SkillMap, Plan), Box<dyn Error>> {
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .ancestors()
-        .nth(2)
-        .ok_or("no repository root")?
-        .join("target/larry-lesson-sandbox");
-    if root.exists() {
-        std::fs::remove_dir_all(&root)?;
-    }
-    let mut library = Library::open(&root)?;
-    let mut subject = library.create_subject("Rust Ownership")?;
-    let objective = subject.create_objective(
-        "Read and write ownership-correct Rust",
-        "Predict, explain and fix ownership and borrow errors without the compiler.",
-        4,
-    )?;
-    let map = sample_map();
-    objective.save_skill_map(&map)?;
-    let plan = sample_plan();
-    objective.save_plan(&plan)?;
-    let reloaded = subject.objective(objective.slug())?;
-    Ok((reloaded.skill_map()?, reloaded.plan()?))
-}
-
-fn sample_map() -> SkillMap {
-    let mut map = SkillMap::new("Rust ownership", 4);
-    skill(&mut map, "mem", "Memory model", None, 4, &[], None);
-    skill(
-        &mut map,
-        "moves",
-        "Move semantics",
-        Some("mem"),
-        4,
-        &[
-            graded(
-                "2026-11-20T10:05:00Z",
-                EvidenceKind::Diagnostic,
-                EvidenceResult::Pass,
-                true,
-                "named the three ownership rules",
-            ),
-            graded(
-                "2026-11-26T09:40:00Z",
-                EvidenceKind::Check,
-                EvidenceResult::Pass,
-                true,
-                "moved a String into a function and said who owns it",
-            ),
-            graded(
-                "2026-12-01T18:12:00Z",
-                EvidenceKind::Recall,
-                EvidenceResult::Pass,
-                false,
-                "predicted the moved-from state unprompted",
-            ),
-            graded(
-                "2026-12-04T11:20:00Z",
-                EvidenceKind::Practice,
-                EvidenceResult::Partial,
-                false,
-                "fixed the code, but only after the compiler said so",
-            ),
-        ],
-        None,
-    );
-    skill(
-        &mut map,
-        "drops",
-        "Drop order",
-        Some("mem"),
-        3,
-        &[
-            graded(
-                "2026-11-22T09:10:00Z",
-                EvidenceKind::Check,
-                EvidenceResult::Pass,
-                true,
-                "traced a block's drops in declaration order",
-            ),
-            graded(
-                "2026-11-28T17:45:00Z",
-                EvidenceKind::Recall,
-                EvidenceResult::Fail,
-                false,
-                "said a moved-from value still runs Drop",
-            ),
-            told(
-                "2026-11-28T17:52:00Z",
-                ExplainReason::AfterAttempts,
-                "the moved-from binding is dead, so its destructor never runs",
-            ),
-            graded(
-                "2026-12-02T10:30:00Z",
-                EvidenceKind::Review,
-                EvidenceResult::Partial,
-                false,
-                "got the struct field order right, not the temporaries",
-            ),
-        ],
-        Some("2026-12-06"),
-    );
-    skill(
-        &mut map,
-        "borrows",
-        "Borrowing",
-        Some("mem"),
-        4,
-        &[
-            graded(
-                "2026-11-24T14:00:00Z",
-                EvidenceKind::Check,
-                EvidenceResult::Pass,
-                true,
-                "one mutable borrow at a time",
-            ),
-            graded(
-                "2026-11-30T16:05:00Z",
-                EvidenceKind::Teachback,
-                EvidenceResult::Pass,
-                false,
-                "taught shared vs mutable borrows back",
-            ),
-        ],
-        Some("2026-12-10"),
-    );
-    skill(&mut map, "life", "Borrow checker", None, 3, &[], None);
-    skill(
-        &mut map,
-        "lifetimes",
-        "Lifetime elision",
-        Some("life"),
-        2,
-        &[
-            graded(
-                "2026-11-25T11:15:00Z",
-                EvidenceKind::Diagnostic,
-                EvidenceResult::Fail,
-                true,
-                "could not say what 'a on a struct ties together",
-            ),
-            graded(
-                "2026-12-03T15:40:00Z",
-                EvidenceKind::Check,
-                EvidenceResult::Partial,
-                true,
-                "elided the output lifetime after the input was named",
-            ),
-            told(
-                "2026-12-03T15:48:00Z",
-                ExplainReason::LearnerRequested,
-                "showed the elision rules, then asked for the same signature cold",
-            ),
-        ],
-        Some("2026-12-08"),
-    );
-    skill(
-        &mut map,
-        "nll",
-        "Non-lexical lifetimes",
-        Some("life"),
-        3,
-        &[
-            graded(
-                "2026-11-27T13:20:00Z",
-                EvidenceKind::Check,
-                EvidenceResult::Pass,
-                true,
-                "read a borrow as ending at its last use",
-            ),
-            graded(
-                "2026-12-05T09:15:00Z",
-                EvidenceKind::Recall,
-                EvidenceResult::Fail,
-                false,
-                "still thought the borrow lasts the block",
-            ),
-        ],
-        None,
-    );
-    map.updated = "2026-12-08T09:12:00Z".to_owned();
-    map
-}
-
-fn sample_plan() -> Plan {
-    let nodes = vec![
-        node("diag", "What you already know", NodeState::Done, &[]),
-        node(
-            "moves",
-            "Moves and the moved-from state",
-            NodeState::Done,
-            &["diag"],
-        ),
-        node(
-            "drop",
-            "Drop order by scope",
-            NodeState::Current,
-            &["moves"],
-        ),
-        node(
-            "borrow",
-            "Borrowing without copies",
-            NodeState::Todo,
-            &["moves"],
-        ),
-        node(
-            "nll",
-            "Non-lexical lifetimes",
-            NodeState::Todo,
-            &["drop", "borrow"],
-        ),
-        node("life", "Lifetime elision", NodeState::Todo, &["nll"]),
-        node(
-            "generics",
-            "Ownership in generic code",
-            NodeState::Todo,
-            &["borrow", "nll"],
-        ),
-        node(
-            "interior",
-            "Interior mutability and its cost",
-            NodeState::Todo,
-            &["life", "generics"],
-        ),
-    ];
-    Plan::new(nodes)
-}
-
-fn node(id: &str, label: &str, state: NodeState, deps: &[&str]) -> PlanNode {
-    PlanNode {
-        id: id.to_owned(),
-        label: label.to_owned(),
-        subskill: None,
-        deps: deps.iter().map(|dep| (*dep).to_owned()).collect(),
-        state,
-    }
-}
-
-fn skill(
-    map: &mut SkillMap,
-    id: &str,
-    name: &str,
-    parent: Option<&str>,
-    level: u8,
-    evidence: &[Evidence],
-    next_review: Option<&str>,
-) {
-    let mut subskill = larry_library::Subskill::new(id, name);
-    subskill.parent = parent.map(|parent| parent.to_owned());
-    subskill.level = level;
-    subskill.evidence = evidence.to_vec();
-    subskill.next_review = next_review.map(|day| day.to_owned());
-    subskill.last_reviewed = evidence.last().map(|entry| entry.at[..10].to_owned());
-    subskill.misconceptions = match id {
-        "drops" => vec![
-            midway(
-                "A moved-from value still runs its destructor.",
-                "2026-11-28T17:45:00Z",
-                None,
-            ),
-            midway(
-                "Drop order follows declaration order even for temporaries.",
-                "2026-11-22T09:10:00Z",
-                Some("2026-12-02T10:30:00Z"),
-            ),
-        ],
-        "lifetimes" => vec![midway(
-            "'static means the value lives forever.",
-            "2026-12-03T15:40:00Z",
-            None,
-        )],
-        _ => Vec::new(),
-    };
-    map.subskills.push(subskill);
-}
-
-fn midway(text: &str, at: &str, resolved: Option<&str>) -> larry_library::skillmap::Misconception {
-    let mut item = larry_library::skillmap::Misconception::new(text, None);
-    item.at = at.to_owned();
-    item.resolved_at = resolved.map(|at| at.to_owned());
-    item
-}
-
-fn graded(
-    at: &str,
-    kind: EvidenceKind,
-    result: EvidenceResult,
-    prompted: bool,
-    note: &str,
-) -> Evidence {
-    let mut entry = Evidence::new(kind, result, prompted).with_note(note);
-    entry.at = at.to_owned();
-    entry
-}
-
-fn told(at: &str, reason: ExplainReason, summary: &str) -> Evidence {
-    let mut entry = Evidence::told(reason, summary);
-    entry.at = at.to_owned();
-    entry
-}
-
-/// The map with every subskill at the target level: the mastery state's input.
-fn at_target(map: &SkillMap) -> SkillMap {
-    let mut mastered = map.clone();
-    for subskill in &mut mastered.subskills {
-        subskill.level = subskill.level.max(4);
-        subskill.next_review = None;
-    }
-    mastered
 }
