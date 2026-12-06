@@ -27,6 +27,9 @@ Decoupled Rust feature crates in a flat, parallel layer with zero cross-feature 
 | `features/find` | `opencode-feature-find` | Session timeline Find (`Cmd/Ctrl+F`) state machine, incremental transcript search index, match highlighting, and find bar |
 | `features/history` | `opencode-feature-history` | Session timeline message navigation, Jump to message dialog, Rewind (`/undo`, `/redo`), and Fork from message dialog |
 | `features/inbox` | `opencode-feature-inbox` | Session prompt queue strip, drag/edit/rewrite state machines, durable prompt outbox, and delivery receipt checks |
+| `features/larry-ask` | `opencode-feature-larry-ask` | Larry's Socratic question dock (`learn_ask`): choice/free/explain-back answers, optional think-out-loud, confidence, the command bar (Just tell me, Harder, Easier, Show progress, Save state), and the `DockState` machine |
+| `features/larry-lesson` | `opencode-feature-larry-lesson` | Larry lesson panel: the current objective, level ladder, misconceptions, and sitting progress beside the session |
+| `features/larry-library` | `opencode-feature-larry-library` | Larry Library home (classes, subjects, due reviews) and the subject dashboard |
 | `features/mcp` | `opencode-feature-mcp` | MCP server toggle state machine, MCPs dialog, and browser OAuth sign-in dialog |
 | `features/mentions` | `opencode-feature-mentions` | Composer `@` mentions popover, search state machine, badges, session chips, and wire encoding |
 | `features/narrow` | `opencode-feature-narrow` | Narrow-window (`< 768` px) layout mode, view switcher, tabs/More drawers, and draggable sheets |
