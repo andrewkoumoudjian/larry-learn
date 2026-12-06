@@ -47,6 +47,10 @@ pub type Emitted = (String, Value);
 pub struct Translator {
     view: Arc<View>,
     sessions: HashMap<String, Session>,
+    /// The app session a `session/new` in flight will be filed under. The agent may send
+    /// session-scoped updates (`available_commands_update`) before it answers with the ACP id, and
+    /// those carry the same `data.sessionID` as the rest of the turn (§7).
+    opening: Option<String>,
 }
 
 /// Per-ACP-session translation state: the counters and open parts the events need.
@@ -86,23 +90,35 @@ pub(crate) struct Session {
 impl Translator {
     /// A translator whose pickers answer from `view`.
     pub fn new(view: Arc<View>) -> Translator {
-        Translator { view, sessions: HashMap::new() }
+        Translator { view, sessions: HashMap::new(), opening: None }
     }
 
     /// Names the app's session for `acp` (what the agent's updates are shown as).
     pub fn bind(&mut self, acp: &str, app: &str) {
         let session = self.sessions.entry(acp.to_owned()).or_default();
-        if session.app.is_empty() {
+        if session.app.is_empty() || session.app.starts_with("ses_acp_") {
             session.app = app.to_owned();
         }
+    }
+
+    /// Names the app's session for a `session/new` the write lane just sent, before its ACP id is
+    /// known; `None` once the id arrived and [`Translator::bind`] has taken over.
+    pub fn opening(&mut self, app: Option<&str>) {
+        self.opening = app.map(str::to_owned);
+    }
+
+    /// The app's id for an ACP session nothing has named yet: the one opening, else a placeholder.
+    fn unbound(&self, key: &str) -> String {
+        self.opening.clone().unwrap_or_else(|| format!("ses_acp_{key}"))
     }
 
     /// The app's id for the ACP session `session_id`, binding the synthesised one on first sight.
     pub fn app_session(&mut self, session_id: &SessionId) -> String {
         let key = session_id.0.to_string();
-        let session = self.sessions.entry(key.clone()).or_default();
+        let unbound = self.unbound(&key);
+        let session = self.sessions.entry(key).or_default();
         if session.app.is_empty() {
-            session.app = format!("ses_acp_{key}");
+            session.app = unbound;
         }
         session.app.clone()
     }
@@ -143,10 +159,11 @@ impl Translator {
     pub fn update(&mut self, session_id: &SessionId, update: &SessionUpdate) -> Vec<Emitted> {
         let key = session_id.0.to_string();
         let now = now_ms();
-        let Translator { view, sessions } = self;
-        let session = sessions.entry(key.clone()).or_default();
+        let Translator { view, sessions, opening } = self;
+        let unbound = opening.clone().unwrap_or_else(|| format!("ses_acp_{key}"));
+        let session = sessions.entry(key).or_default();
         if session.app.is_empty() {
-            session.app = format!("ses_acp_{key}");
+            session.app = unbound;
         }
         let mut out = Vec::new();
         match update {

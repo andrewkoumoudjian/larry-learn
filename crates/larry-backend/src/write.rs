@@ -282,7 +282,11 @@ impl crate::agent::Lane {
             }
         }
         let cwd = if directory.is_empty() { self.directory.clone() } else { std::path::PathBuf::from(directory) };
-        match self.client.new_session(cwd, self.mcp.clone()) {
+        // The agent may speak about the session before it answers with its id
+        // (`available_commands_update`): the translator files those under `app` from here on.
+        self.translator().opening(Some(app));
+        let opened = self.client.new_session(cwd, self.mcp.clone());
+        match opened {
             Ok(meta) => {
                 if let Some(modes) = &meta.modes {
                     self.view.set_modes(modes);
@@ -293,6 +297,7 @@ impl crate::agent::Lane {
                 let acp = meta.session_id.0.to_string();
                 self.bind(app, &acp);
                 self.translator().bind(&acp, app);
+                self.translator().opening(None);
                 if let Some(disk) = self.disk() {
                     disk.record_acp_session(app, &acp);
                 }
@@ -308,6 +313,7 @@ impl crate::agent::Lane {
                 Some(meta.session_id)
             }
             Err(error) => {
+                self.translator().opening(None);
                 batch.push(Incoming::Failed(WireError::new("POST", "/api/session", WireKind::Other(error.to_string()))));
                 None
             }
@@ -366,13 +372,18 @@ impl crate::agent::Lane {
                 }
             }
         }
+        self.translator().opening(Some(app));
         let opened = self.client.new_session(self.directory.clone(), self.mcp.clone());
         let meta = match opened {
             Ok(meta) => meta,
-            Err(error) => return Err(refuse(&error.to_string())),
+            Err(error) => {
+                self.translator().opening(None);
+                return Err(refuse(&error.to_string()));
+            }
         };
         let acp = meta.session_id.0.to_string();
         self.ready(app, &acp, &meta, &mut batch);
+        self.translator().opening(None);
         if let Some(disk) = self.disk() {
             let recap = disk.replay_preamble(app);
             if !recap.trim().is_empty() {

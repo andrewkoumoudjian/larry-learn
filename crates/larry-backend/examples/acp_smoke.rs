@@ -235,7 +235,21 @@ fn show(store: &Store, session: &str) {
     for message in &messages {
         println!("            {}", one_line(message));
     }
-    println!("  lines     {} events in the file", store.transcript(session).len());
+    // The file itself: a replay that appended again would show more event lines the second time.
+    let lines = store
+        .get(session)
+        .and_then(|row| row["path"].as_str().map(str::to_owned))
+        .and_then(|path| std::fs::read_to_string(path).ok())
+        .unwrap_or_default();
+    let mut events = 0;
+    let mut metadata = 0;
+    for line in lines.lines().filter(|line| !line.trim().is_empty()) {
+        match serde_json::from_str::<Value>(line) {
+            Ok(value) if value["type"] == "event" => events += 1,
+            _ => metadata += 1,
+        }
+    }
+    println!("  file      {events} event lines, {metadata} header/metadata lines");
 }
 
 /// One folded message on one line: its kind and its text.

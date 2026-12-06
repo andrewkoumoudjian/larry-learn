@@ -287,7 +287,8 @@ impl Lane {
     /// session: those lines are already on disk, and a second copy would fold into the transcript
     /// twice (§3.5).
     pub(crate) fn record(&self, session: &str, ty: &str, data: &Value) {
-        if !self.translator().replaying_app(session) {
+        let replayed = self.translator().replaying_app(session);
+        if !replayed {
             self.store.append(session, ty, data);
         }
     }
