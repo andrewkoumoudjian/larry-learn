@@ -16,8 +16,8 @@ impl Error {
         Self { message: message.into() }
     }
 
-    /// A library error prefixed with the tool that hit it.
-    pub fn tool(tool: &str, error: larry_library::Error) -> Self {
+    /// A library or knowledge-base error prefixed with the tool that hit it.
+    pub fn tool(tool: &str, error: impl fmt::Display) -> Self {
         Self::new(format!("{tool}: {error}"))
     }
 

@@ -611,7 +611,7 @@ struct Rpc {
 
 impl Rpc {
     fn new(url: &str, token: &str) -> Self {
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let agent: ureq::Agent = net_trust::agent_config()
             .timeout_global(Some(Duration::from_secs(120)))
             .build()
             .into();

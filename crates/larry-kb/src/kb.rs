@@ -88,6 +88,28 @@ impl Kb {
         })
     }
 
+    /// Open a subject's index only when it already exists, read-only in effect: no directory is
+    /// created and no schema is written, so a search never touches the subject's files.
+    pub fn open_existing(subject: &Path, model_cache: Option<&Path>) -> Result<Option<Self>> {
+        let layout = Layout::new(subject);
+        let Some(store) = Store::open_existing(&layout.db(), POTION_8M.dim)? else {
+            return Ok(None);
+        };
+        let cache = model_cache.map_or_else(|| layout.model_cache(), Path::to_path_buf);
+        let embedder = Embedder::open(&cache).ok();
+        let model = if embedder.is_some() {
+            POTION_8M.id.to_string()
+        } else {
+            "none (lexical only)".to_string()
+        };
+        Ok(Some(Self {
+            layout,
+            store,
+            embedder,
+            model,
+        }))
+    }
+
     /// The on-disk layout.
     pub fn layout(&self) -> &Layout {
         &self.layout
@@ -110,6 +132,18 @@ impl Kb {
 
     /// Ingest one PDF, incrementally.
     pub fn ingest(&mut self, path: &Path, options: &IngestOptions) -> Result<IngestReport> {
+        self.ingest_with(path, options, &mut |_| {})
+    }
+
+    /// [`Kb::ingest`], reporting each phase as it starts: what a tool shows while a textbook is
+    /// indexed. The callback gets one line of human-readable progress per phase.
+    pub fn ingest_with(
+        &mut self,
+        path: &Path,
+        options: &IngestOptions,
+        progress: &mut dyn FnMut(&str),
+    ) -> Result<IngestReport> {
+        progress("reading the file");
         let bytes = std::fs::read(path).map_err(|error| Error::io(path, error))?;
         let hash = blake3::hash(&bytes).to_hex().to_string();
         let stem = path
@@ -129,19 +163,35 @@ impl Kb {
             return Ok(report);
         }
 
+        progress(&format!(
+            "extracting text from a {} MiB PDF",
+            bytes.len() / 1048576
+        ));
         let extract = PdfExtract::run(&bytes)?;
+        progress(&format!(
+            "{} pages, {} ms of layout",
+            extract.pages_count, extract.ms_markdown + extract.ms_items
+        ));
         report.folio_offset = extract.folio_offset.unwrap_or(0);
         report.folio_votes = extract.folio_votes.clone();
         report.ms_extract = extract.ms_markdown + extract.ms_items;
         report.pages = extract.pages_count;
+        progress("reading formula regions as LaTeX");
         let repair = math::repair(&bytes, &extract)?;
+        progress(&format!(
+            "{} formulas in the Markdown of {} found, {} refused",
+            repair.replaced,
+            repair.spans.len(),
+            repair.bad + repair.refused
+        ));
         report.ms_math = repair.ms;
         report.formulas = repair.replaced as u32;
-        report.formulas_rejected = repair
-            .spans
-            .iter()
-            .filter(|span| span.latex.is_empty())
-            .count() as u32;
+        report.formulas_rejected = repair.refused as u32;
+        report.formulas_bad_latex = repair.bad as u32;
+        report.formulas_unmatched = repair.unmatched as u32;
+        report.math_reasons = math::reasons(&repair);
+        report.math_samples = math::samples(&repair, 10);
+        progress("building the section tree, figures and exercises");
         let mut doc = structure::build(&id, &extract, repair.pages);
         report.figures = doc.figures.len() as u32;
         report.exercises = doc.exercises.len() as u32;
@@ -157,10 +207,26 @@ impl Kb {
             report.crops = self.crop_figures(&bytes, &extract, &mut doc.figures, &renderer)?;
         }
 
+        progress(&format!(
+            "chunking {} figures, {} exercises",
+            doc.figures.len(),
+            doc.exercises.len()
+        ));
         let mut chunks = Chunker::default().build(&doc);
         align::link_figures(&mut chunks, &doc.figures, &format!("media/{id}"));
         chunk::stamp(&mut chunks, &id);
+        // The gate's proof: re-read every math span of the chunks as they will be stored. A span
+        // here that `quality` refuses is a bug in the replacement, not a tolerated fragment.
+        for chunk in &chunks {
+            for (_, latex) in math::spans_in(&chunk.text) {
+                report.formulas_in_chunks += 1;
+                if math::quality(&latex, &latex).is_err() {
+                    report.formulas_in_chunks_bad += 1;
+                }
+            }
+        }
 
+        progress(&format!("embedding {} chunks", chunks.len()));
         let started = std::time::Instant::now();
         let vectors: Vec<(String, Vec<f32>)> = match &self.embedder {
             Some(embedder) => {
@@ -201,6 +267,7 @@ impl Kb {
             license: options.license.clone(),
             indexed_at: options.now.clone(),
         };
+        progress("writing the index");
         let started = std::time::Instant::now();
         self.store.remove_source(&id)?;
         self.store.write_document(NewDocument {
@@ -448,11 +515,9 @@ impl Kb {
             if rect[2] - rect[0] < 24.0 || rect[3] - rect[1] < 24.0 {
                 continue;
             }
-            let file = format!(
-                "{}-{}.png",
-                figure.page,
-                figure.number.clone().unwrap_or_else(|| figure.id.clone())
-            );
+            // The figure's own id is unique; a caption number is not (the book repeats "Figure 3.12"
+            // in its list of figures), and two crops must never overwrite each other.
+            let file = format!("{}-{}.png", figure.page, figure.id);
             let target = self.layout.media_for(&figure.source).join(&file);
             renderer.crop_png(bytes, figure.page, rect, &target)?;
             figure.path = Some(PathBuf::from(&file));

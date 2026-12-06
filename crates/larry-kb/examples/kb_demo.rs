@@ -85,12 +85,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         kb.store().counts()?.0,
         kb.store().counts()?.1
     );
+    let found = report.formulas + report.formulas_rejected + report.formulas_bad_latex;
     println!(
-        "formulas     {} regions, {} replaced, {} rejected (gate)",
-        report.formulas + report.formulas_rejected,
-        report.formulas,
-        report.formulas_rejected
+        "formulas     {found} regions: {} replaced, {} refused (pdf-inspector gate), {} bad latex, {} unmatched",
+        report.formulas, report.formulas_rejected, report.formulas_bad_latex, report.formulas_unmatched
     );
+    println!(
+        "gate         {} spans in chunks, {} refused there (must be 0)",
+        report.formulas_in_chunks, report.formulas_in_chunks_bad
+    );
+    println!("reasons      {:?}", report.math_reasons);
+    for (reason, raw, latex) in &report.math_samples {
+        println!("  {reason:<28} raw={raw:.60?} latex={latex:.60?}");
+    }
     println!(
         "figures      {} captions, {} crops",
         report.figures, report.crops

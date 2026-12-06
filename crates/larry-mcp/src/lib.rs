@@ -23,6 +23,7 @@ mod error;
 mod http;
 mod server;
 mod session;
+mod source;
 mod state;
 mod stdio;
 mod tools;

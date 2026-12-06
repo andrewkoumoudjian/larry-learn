@@ -18,17 +18,25 @@ pdf-inspector = "1.27"
 firecrawl-pdfium = "0.1"
 # Bookmarks/outline only (pdf-inspector does not expose /Outlines). Same major as pdf-inspector's.
 lopdf = "0.45"
+# Every HTTPS request (the model download, the PDFium download) goes through this crate's agent: the
+# compiled-in roots plus the operating system's store, per scripts/guardrails/net-trust.mjs.
+net-trust = { path = "../net-trust" }
 # Static (model2vec) embeddings: one table lookup per token, no ONNX runtime, no GPU.
 # `fancy-regex` instead of the default `onig` keeps the build free of C++ (oniguruma).
 model2vec-rs = { version = "0.6", default-features = false, features = ["fancy-regex"] }
 # SQLite with FTS5 (bundled; the workspace's LIBSQLITE3_FLAGS keeps FTS5 and drops the rest).
 rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
 png = "0.18"
+# PDFium's pinned archive: gunzip, then a 512-byte-header walk to the one member we want.
+flate2 = "1"
+# The download's integrity check: SHA-256 against the digest the pin records.
+sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"
-# Model download on first use (plain HTTPS; no hf-hub, no async runtime).
-ureq = { version = "3", features = ["rustls", "platform-verifier"] }
+# Model download on first use (plain HTTPS; no hf-hub, no async runtime). The TLS roots come from
+# net-trust's agent, not from this crate's features.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
 
 [dev-dependencies]
 # Comparison baseline only (`examples/extract_eval.rs`): the plain per-page text of a well-known

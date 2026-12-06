@@ -1,6 +1,8 @@
 # Knowledge base spike (worker R2) — a per-subject textbook index in Rust
 
-Status: research + spike, `crates/larry-kb`. Nothing here is wired into the app yet.
+Status: phase 2. `crates/larry-kb` is the library, and it is **wired into the tutor**:
+`learn_source_search` and `learn_source_ingest` in `larry-mcp`, plus `KbProvider` for code mode. Not yet
+wired into the desktop app's screens (the Library UI has no sources page).
 Read with [PLAN.md](../PLAN.md) §3 (`sources/`) and §5.
 
 ## 0. Recommendation
@@ -10,15 +12,16 @@ Read with [PLAN.md](../PLAN.md) §3 (`sources/`) and §5.
    (font, size, bold, colour, page); per-page text/scanned routing; and **LaTeX for born-digital math
    regions** (`math` module, undocumented in its README). Keep `pdfium` (runtime `.so`, downloaded on
    demand) only for crops: figures, formula fallbacks, OCR pages.
-2. **Formulas are the one thing Markdown destroys, and pdf-inspector's LaTeX only half fixes it.**
+2. **Formulas are the one thing Markdown destroys, and the gate is mandatory.**
    Its Markdown is glyph soup (`sin ⎛⎝ x 3⎞⎠`, fraction bars as `<u>` spans); its
    `extract_math_latex_in_regions_mem` produces correct LaTeX for *isolated* formula runs
-   (`$y=f(a)+f'(a)(x-a).$`, `$dy=(2x+2)dx.$`, `$\lim_+\sin \theta=0.$`) but mangles prose-interleaved
-   inline math: **29 % of spans in the spike carry stray delimiters or unbalanced braces**, and a
-   region that starts mid-formula produces fragments like `$n_⎝^⎛$`. So the formula step needs a
-   **quality gate**: accept a span only when it has balanced braces, no leftover delimiter glyphs and a
-   sane length; otherwise keep the original text and attach the crop. The crops are also what a scanned
-   book needs, and the `MathGate` (`invisible`/`unmapped`/`non_math_fonts`) is what routes those pages.
+   (`$y=f(a)+f'(a)(x-a).$`, `$dy=(2x+2)dx.$`) but mangles prose-interleaved
+   inline math: **29 % of spans carried stray delimiters or unbalanced braces** before the gate, and a
+   region that starts mid-formula produces fragments like `$n_⎝^⎛$`. The gate is now implemented
+   (§4.2): seven refusal families, a pure predicate, and the audit over the stored chunks reports
+   **0 of 2,547 spans suspicious**, down from 3,120 of 10,688. Coverage is the price: 2,906 of 12,948
+   regions survive as LaTeX. The crops are also what a scanned book needs, and the `MathGate`
+   (`invisible`/`unmapped`/`non_math_fonts`) is what routes those pages.
 3. **Chunk structure-first** (section-bounded, 300–800 tokens, ≤2 overlap blocks), id = BLAKE3 over
    content + locator, locator = `{source, page range, section path}`.
 4. **Retrieval: SQLite FTS5 (BM25) + `model2vec` static vectors in the same file, fused with RRF.**
@@ -28,10 +31,10 @@ Read with [PLAN.md](../PLAN.md) §3 (`sources/`) and §5.
 6. **Distribution**: PDFium (7.3 MiB `libpdfium.so`, pinned sha256) and, later, ONNX Runtime for OCR and
    formula recognition are on-demand downloads into the app data dir — never linked, never bundled.
 
-Measured on OpenStax *Calculus Volume 1* (875 pages, 44.5 MiB, text-based): **875 pages → 1,411 chunks,
-13,069 formulas as LaTeX, 343 figure captions and 330 crops, 1,030 exercises (161 with a book answer),
-an 8.1 MiB SQLite index, 174 s one-off ingest, 2–8 ms per query** on a contended 4-core box with no GPU.
-All numbers below are measured here, `release-quick` profile; see §2.3, §7.2 and §12.
+Measured on OpenStax *Calculus Volume 1* (875 pages, 42.5 MiB, text-based): **1,391 chunks, 2,906 formulas
+as LaTeX with 0 malformed spans, 343 figure captions and 343 crops, 999 exercises (154 answered), a
+3.8 MiB index, 205 s one-off ingest, 14–24 ms per hybrid query** on a contended 4-core box with no GPU,
+`release-quick` profile; see §2.3, §4.2, §7.2 and §12.
 
 ## 1. What the user asked for
 
@@ -39,8 +42,7 @@ All numbers below are measured here, `release-quick` profile; see §2.3, §7.2 a
 > is linked to the related curriculum component."
 
 Concretely: a per-subject, local, lightweight knowledge base — ingest → structure → chunk → embed →
-retrieve → align to curriculum units and objective subskills — that a tutor agent can search, open by
-locator, and cite.
+retrieve → align — that a tutor agent can search, open by locator, and cite.
 
 ## 2. Ingestion
 
@@ -113,28 +115,26 @@ Numbers on this box vary by ±2× with load: an earlier run of the same binary m
 ### 2.4 What extraction gets right and wrong
 
 Right:
-* **Headings.** `#### 3.6 | The Chain Rule`, `#### 3.6 EXERCISES`, `##### Deriving the Chain Rule`,
-  `##### Rule: The Chain Rule`, `##### Learning Objectives`. Chapter running heads come through as plain
-  text (`Chapter 3 | Derivatives`) and must be dropped.
+* **Headings.** `#### 3.6 | The Chain Rule`, `##### Deriving the Chain Rule`, `##### Learning Objectives`.
+  Chapter running heads come through as plain text (`Chapter 3 | Derivatives`) and must be dropped.
 * **Numbered learning objectives.** `**3.6.1** State the chain rule …` — the book numbers its own
   objectives per section. This is free, authoritative alignment material (§7).
 * **Examples and solutions.** `**Example 3.8**` blocks followed by `Solution`, `Analysis`, `Checkpoint`
   (327 `Solution` occurrences).
 * **Figure captions.** `**Figure 3.12** The graph of …` (585 of them), always with the figure number.
-* **Tables.** 214 pages detected with tables, including the "Learning Objectives" boxes, which arrive as
-  two-column Markdown tables — an artefact, but a *useful* one (the objective text stays parseable).
+* **Tables.** 214 pages detected with tables, including the "Learning Objectives" boxes as two-column
+  Markdown tables — an artefact, but a *useful* one (the objective text stays parseable).
 * **Per-page OCR routing.** 5 of 875 pages flagged (`2, 7, 505, 777, 801` — cover/part pages and plates).
 
 Wrong, and needing repair:
 * **Math.** See §4. Everything inline is flattened: `sin ⎛⎝ x 3⎞⎠`, `*h*′ (*a*) = *x* lim → *ax* − *a*`,
   fraction bars become `<u>…</u>` underline spans. Not usable for teaching or for `$…$` citations.
-* **Running heads inside paragraphs.** `Chapter 3 | Derivatives` splits a sentence across a page break.
-* **Sidebar/box interleaving.** A "figure with side notes" arrives as a Markdown table whose cells are
-  fragments (`|In other words, if|||(h x||) = sin|…`).
-* **Answer key formulas.** Same soup (`**35**. a. 1.98669331; … <u>sin2x</u> lim = 2 *x* → 0*x*`).
-* **Reading order across columns.** 255 pages are flagged as multi-column; the flow is mostly right but
-  boxes and margin notes interleave. Acceptable for retrieval (a chunk is still on-topic), not acceptable
-  as a verbatim quotation source — which is why citations are locators and the tutor re-opens the page.
+* **Running heads inside paragraphs** split a sentence across a page break.
+* **Sidebar/box interleaving.** A "figure with side notes" arrives as a table of fragments
+  (`|In other words, if|||(h x||) = sin|…`).
+* **Reading order across columns.** 255 pages are flagged multi-column; the flow is mostly right but
+  boxes and margin notes interleave — fine for retrieval, not as a verbatim source, which is why a
+  citation is a locator and the tutor re-opens the page.
 
 ## 3. Formula pipeline (selection, LaTeX, fallback)
 
@@ -256,47 +256,59 @@ detected as an underline, `*x* lim → *ax* − *a*` is `lim_{x→a}` with the s
 `sin*x*` is `sin x` without its argument's parentheses. Nothing here can be shown to a learner or
 turned back into `\frac{…}{…}` by a text model.
 
-### 4.2 After (pdf-inspector math regions → LaTeX, this spike)
+### 4.2 After: the span-quality gate, and what it lets through
 
-Measured over the whole index: **1,142 of 1,411 chunks contain math, 10,688 `$…$` spans were produced,
-and 3,120 of them (29 %) are suspicious** by a conservative test (a leftover delimiter glyph `⎝ ⎞ ⎛ ⎠`,
-an unbalanced `{`, a stray `\$`, or an empty span); 618 of the 1,142 chunks (54 %) contain at least one.
-The distribution is not random — it follows the region detector.
+The gate is `larry_kb::math::quality(latex, raw) -> Result<(), &'static str>`: a pure predicate over one
+span, no dependency, no I/O, so the same function gates a span from any extractor and the audit inside
+`Kb::ingest` can re-run it over what was actually stored. A span that fails keeps its plain Markdown (and
+its figure crop); it never reaches a learner as `$…$`. Every region records a `SpanVerdict`
+(`accepted` / `gate_refused` / `bad_latex` / `unmatched`) and a reason, which is what the report counts.
 
-**Where it works: a formula that is alone on its line.**
+| Refusal family | What it catches | Regions |
+|---|---|---|
+| delimiter residue | an assembled big delimiter (`⎛⎝`, `⎫⎬`) or a stray `$` | 5,955 |
+| another formula on the line | the plan overlaps a neighbour, so one of the two is dropped | 2,551 |
+| a script with nothing to attach to | `_x\lim…`, `^{⎧⎨}`, a script with no base | 1,713 |
+| run-together prose | 18+ letters with no gap: `Wecanfindaformulafor(g\circ f)(x)` | 1,181 |
+| unbalanced parentheses | `\lim_+(x-1` — half of a construct | 554 |
+| longer than the text it replaces | the span grew past 3× the glyphs it replaces | 373 |
+| words inside a formula | three 4+ letter words outside a command: `\mathbf{Figure}`, `thatiswhy` | 202 |
+| stray dollar / unbalanced brackets / unbalanced braces | `\$5`, `[0,\infty)=`, `\frac{` | 32 / 24 / 7 |
+| pdf-inspector's own gate | `non_math_fonts`, `invisible`, `unmapped` | 1 |
+
+**Before and after, on the same book and the same extractor:**
+
+| | Phase 1 (no gate) | Phase 2 (gate) |
+|---|---|---|
+| `$…$` spans in the stored chunks | 10,688 | **2,547** |
+| of those, suspicious (residue, unbalanced brace, stray `$`, empty) | 3,120 (29 %) | **0** |
+| chunks with at least one suspicious span | 618 of 1,142 (54 %) | **0** of 1,391 |
+| regions written as LaTeX | 13,069 | 2,906 of 12,948 found |
+
+The second row is not a manual audit; it is `math::spans_in(chunk.text)` + `math::quality` over every
+chunk as it is stored, run inside `ingest` and reported as `formulas_in_chunks` /
+`formulas_in_chunks_bad`. The demo prints `gate 2547 spans in chunks, 0 refused there (must be 0)`, and
+`learn_source_ingest`'s report carries the same two numbers, so a regression on a different publisher
+shows up as a count in the tool result instead of in a learner's face.
+
+**What still reaches a learner, honestly.** The gate is a floor, not a guarantee: it removes the shapes
+that are unambiguously broken (unassembled delimiters, half-built constructs, prose in a formula), and it
+does not make a bad region correct. From the index, accepted spans include:
 
 ```text
-$y=f(a)+f'(a)(x-a).$                    (linear approximation, §4.2)
-$L(x)=f(9)+f'(9)(x-9).$                 (worked example, §4.2)
-$dy=(2x+2)dx.$                          (differentials, §4.2)
-$\lim_+\sin \theta=0.$                 (one-sided limit, §2.3)
-$f(x)=\sin x\Rightarrow f⎛⎝\pi3⎞⎠=\sin ⎛⎝\pi3⎞⎠=23$   (degrades: the fraction is lost)
+$$88.g(x)=x$$                     p. 67, an exercise: correct
+$$81.f(x)=2-3x$$                  p. 253, an exercise: correct
+$$\int u^4du=_5^{u^5}+C$$         p. 593, an antiderivative: the 1/5 is pulled into a subscript
+$$\int^2e^{1-x}dx=-\int^{-1}e^udu$$   p. 606, substitution: limits set beside the sign, not on it
 ```
 
-**Where it fails: a formula broken by prose, or set as stacked pieces.**
-
-The chain rule's own equations in §3.6, after the pass (verbatim from the index):
-
-```text
-$x_⎝^⎛$ $x_⎠^{3⎞}-\sin $ ...        (sin(x^3) split around its argument)
-$n_⎝^⎛$-$n_⎝^⎛$-$-a$$$$$            (a canceled fraction, several regions)
-$\lim$ set as $_x\lim_{\rightarrow0}$     (limit subscript pulled out of order)
-$\int^x\sin tdt$                    (integral limit beside the sign, not above it)
-Findthelinearapproximationoff(x)=xatx=9   (no word gaps inside a long span)
-```
-
-So the honest conclusion is **not** "formulas are solved", it is:
-
-* the *characters* and the *nesting* are usually right, so the chunk is more useful than glyph soup for a
-  reader and no worse for retrieval (BM25 sees the original words around it; the LaTeX adds operators);
-* the *region boundaries* are the weak point, and they are ours to fix: extend a region across an
-  adjacent prose item when the horizontal gap is under one em, and do not let a region start or end
-  inside a delimiter;
-* a **quality gate** is mandatory before a span reaches a learner: balanced braces, no `⎝⎞⎛⎠` residue,
-  no `\$`, length within 3× the plain text, and no adjacent prose character. Failing spans keep the
-  original Markdown and get a crop link instead;
-* with that gate, the spike's 29 % would fall back to the original text + image, which is exactly the
-  fallback the design already has.
+and also spans that pass every syntactic check while moving or missing a glyph the region cut off: the
+`1/5` above became a subscript, and `\lim_{\rightarrow3}` appears where the book sets `x → 3` beside the
+operator (`y=x^s` for `y=x^x` is the same shape). Fractions, radicals, matrices and multi-line displays are
+never rebuilt by pdf-inspector: those keep a crop, and the text around them is untouched. So: **every formula a learner sees is syntactically sound, roughly 70 % of
+the book's formulas are not shown as LaTeX, and of those shown, some are semantically incomplete.** The
+fix for the last part is not a looser gate; it is §3.3's recognizer, which reads the crop instead of the
+glyph runs.
 
 ## 5. Figures and tables as media
 
@@ -307,10 +319,8 @@ So the honest conclusion is **not** "formulas are solved", it is:
    items plus a 6 pt margin, or, when no image item is found (vector drawings: graphs, diagrams are often
    vector), the box between the caption's top and the previous text block's bottom, clipped to the column
    x-range.
-3. **Store them** as PNG (measured: 343 crops written, 18.6 MiB, 56 KiB average, long side ≤ 1600 px;
-   330 distinct files, because the file name is `<page>-<caption number>` and a repeated caption number
-   overwrites — include the figure's own id in the name) under
-   `<subject>/sources/.index/media/<source>/<page>-<n>.png`, one row in
+3. **Store them** as PNG under
+   `<subject>/sources/.index/media/<source>/<page>-<source>-f<id>.png`, one row in
    `figures` with `{source, page, number, caption, path}`, and a `chunk_figures` link so the chunk that
    discusses the figure carries `![Figure 3.12 …](media/…/287-1.png)`.
 4. **Serve them** to the tutor: `open_locator` returns `media: [path, …]`; the lesson renderer can show
@@ -334,9 +344,9 @@ image links, running heads removed.
 * **Id.** `chunk_id = "ch_" + blake3(source_id ‖ page_start ‖ page_end ‖ section_path ‖ text)[..16]`.
   Content-addressed, so re-ingesting an unchanged book reproduces the ids, and editing a chunk's text
   yields a new id (the anchors keep their own record of what changed).
-* **Locator.** `{ "source": "calculus-vol1", "pages": [278, 279], "section": ["3", "3.6 The Chain Rule"],
-  "headings": ["Deriving the Chain Rule"], "figure": null }`. Page numbers are the **printed** folio when
-  it can be recovered (see below), the PDF page otherwise; both are stored (`pdf_page`, `page`).
+* **Locator.** `{ "source": "calculus-vol1", "pages": [278, 279], "section": ["3", "3.6 The Chain Rule"] }`,
+  with `pdf_pages` alongside. Page numbers are the **printed** folio when it can be recovered (see below),
+  the PDF page otherwise; both are stored.
 
 Printed folio: pdf-inspector drops page numbers from Markdown, so the folio comes from `TextItem`s: a
 short numeric run in the bottom 60 pt or top 60 pt of the page, matching `^\d{1,4}$`, taking the value that
@@ -490,13 +500,57 @@ let anchors = kb.anchors_for("chain-rule")?;           // confirmed first, then 
 kb.write_anchors(&anchors)?;                           // sources/anchors.json
 ```
 
+**Shipped (`crates/larry-mcp/src/tools/source.rs`).** Two tools, because two are enough to teach with:
+
 | MCP tool | Args | Returns |
 |---|---|---|
-| `learn_source_search` | `query`, `k`, `unit?`, `subskill?` | hits: id, score, locator, cite, 200-char preview |
-| `learn_source_open` | `chunk_id` or `locator` | Markdown chunk (math as `$…$`), figures with paths, page, section path, prev/next ids |
-| `learn_source_anchors` | `subskill` or `unit` | confirmed + proposed anchors with quotes and pages |
-| `learn_source_anchor_set` | `target`, `chunk_id`, `status`, `reason` | writes `anchors.json`, returns the new state |
-| `learn_source_catalog` | — | `catalog.md` rows + index freshness |
+| `learn_source_search` | `subject?`, `query`, `k` (default 5, ≤ 12) | per passage: `id`, `score`, `cite` (`Calculus Volume 1 §3.6, p. 290`), `locator {source, pages, pdf_pages, section}`, `title`, `kind`, `text` (≤ 1200 chars, math as `$…$`), `figures [{id, number, caption, page, media}]`, `withheld` |
+| `learn_source_ingest` | `subject?`, `path` **or** `job`, `license?` | start: `job`, `state: running`, `poll` instruction, at once. Poll: `state running|done|failed`, `stage` (the phase, human-readable), `elapsed_seconds`, `report` (pages, chunks, formulas, refused, figures, crops, exercises, answered, `db_bytes`, per-phase ms) |
+
+`learn_source_search` is `read_only: true` (the app may render it without a permission prompt);
+`learn_source_ingest` is not, and asks the learner first in its description: the file is theirs.
+
+**Ingest never blocks the MCP loop.** `Sources::start` spawns one named thread per job and returns an
+id; the thread reports through `Kb::ingest_with(path, options, &mut |line| …)`, which the tool turns
+into `stage`. Measured phases on Calculus Vol 1: `extracting text from a 42 MiB PDF` → `875 pages,
+34414 ms of layout` → `reading formula regions as LaTeX` → `3675 formulas in the Markdown of 10268
+found, 6592 refused` → `building the section tree, figures and exercises` → `chunking 343 figures,
+965 exercises` → `embedding 1371 chunks` → `writing the index` → `1371 chunks in the index`. Polling
+costs one lock and no I/O beyond a `BTreeMap` read.
+
+**The other four are specified, not shipped** (`learn_source_open`, `learn_source_anchors`,
+`learn_source_anchor_set`, `learn_source_catalog`). They are one method each on `Kb`
+(`open_locator`, `anchors_for`, `write_anchors`, catalog rows) and were deliberately left out of this
+phase: a search that cites and a job that indexes are what a lesson needs, and each extra tool is a
+description the model reads up front. `open_locator` is already reachable through
+`learn_source_search`'s `text` + `figures`.
+
+**The open-question guard (SOCRATIC.md §3.2).** A tutor may cite and quote the book but must not paste
+the answer to the question the learner is working on. `learn_source_search` therefore reads the
+objective's **pending** problems (`Objective::problems()`, `problem.is_pending()`) and, for each hit,
+compares the passage with each committed `solution` using the same test `learn_viz_check` uses on a
+figure: six consecutive words (`tools/viz.rs`'s `leaks_into`, repeated in `tools/source.rs` so the two
+cannot drift silently). A hit that repeats the solution comes back `withheld: true`, `text: null`, and
+a `why` naming the problem:
+
+```json
+{ "cite": "Calculus Volume 1 §3.6, p. 290", "withheld": true, "text": null,
+  "why": "this passage repeats the answer committed for `differentiate-h-x-cos-5x-2` (\"Differentiate h(x) = cos(5x^2)\"), which the learner is still working on: cite the section, do not quote the passage, and keep asking" }
+```
+
+The citation stays, so the tutor can still point at `§3.6`; only the words are withheld. A concluded
+problem stops gating: the answer is the learner's to check against the book, and `learn_conclude`
+already records the outcome before the reveal. `examples/source_smoke.rs` prints both states (a hit
+withheld after a problem is posed, and the same hit returned once nothing is pending).
+
+**Code mode sees the same corpus.** `larry-codemode` defines `KbProvider` (`name`, `note`, `search`,
+`anchors`) and ships `NoKb`; this crate implements it (`crates/larry-mcp/src/source.rs`,
+`KbSource`) over the same `Sources` cache, and `tools/code.rs::mode()` builds its `OnceLock<CodeMode>`
+with `CodeMode::with_kb(… )`. So `larry.kb.search("chain rule intuition", 3)` in a `learn_code` script
+returns the same locators as the tool, and a subject with nothing indexed returns `[]` while
+`larry.context().kb` carries `NO_KB_NOTE` — an empty list never masquerades as "no match". The adapter
+lives in `larry-mcp`, not `larry-kb`: `larry-codemode` depends on the PsychoScript VM, `larry-kb` must
+stay light (it is the crate the app links for ingestion), and `larry-mcp` already depends on both.
 
 **Cite format.** `"<Book short title> §<section>, p. <folio>"`, e.g. `Calculus Vol 1 §3.6, p. 278`;
 add `–<end page>` for a range, `, Fig. 3.12` for a figure, `, Ex. 389` for an exercise. Section is the
@@ -545,122 +599,131 @@ the new chunk ids (`vectors` rows whose id survived are kept). The whole index i
 ## 12. Spike output
 
 `cargo run --profile release-quick -p larry-kb --example kb_demo -- <subject> <pdf> <models>`, with
-`PDFIUM_LIB_PATH` pointing at the pinned `libpdfium.so`. Trimmed to the interesting lines; the full
-transcript is in `target/kb-sandbox/logs/demo.log`.
+`PDFIUM_LIB_PATH` pointing at the pinned `libpdfium.so`. Trimmed; full transcripts in
+`target/kb-sandbox/logs/final4.log` (this run) and `final3.log` (the same code on a quieter box).
 
 ```text
 === open ===
 model   minishlab/potion-base-8M (dense: true)
-open    528 ms
+open    788 ms
 
 === ingest ===
-source       calculus-vol1
 pages        875
-chunks       1411  (store 1411 / vectors 1411)
-formulas     13070 regions, 13069 replaced, 1 rejected (gate)   # "replaced" = written, not "correct"
+chunks       1391  (store 1391 / vectors 1391)
+formulas     12948 regions: 2906 replaced, 1 refused (pdf-inspector gate), 10041 bad latex, 10540 unmatched
+gate         2547 spans in chunks, 0 refused there (must be 0)
+reasons      [(not on one line, 7989), (delimiter residue, 5955), (same line covered, 2551),
+              (dangling script, 1713), (run-together prose, 1181), (unbalanced parens, 554),
+              (longer than its text, 373), (words in a formula, 202), (stray $, 32), (brackets, 24),
+              (braces, 7), (non_math_fonts, 1)]
 figures      343 captions, 343 crops
-exercises    1030 found, 161 with a book answer
-timings      extract 28919 ms · math 79882 ms · embed 100 ms · store 587 ms · total 174107 ms
-disk         8450416 bytes (8.1 MiB)
+exercises    999 found, 154 with a book answer
+timings      extract 66894 ms · math 210499 ms · embed 468 ms · store 650 ms · total 389440 ms
+disk         3946776 bytes (3.8 MiB)
 folio offset -8 (votes [(-8, 866), (-30, 3), (-39, 2)])
 
-=== incremental re-ingest ===
-unchanged true in 124 ms
-
 === queries ===
+
 > chain rule intuition
   1.  0.0328  Calculus Volume 1 §3.6, p. 290  [ch_005e9f3910da0ed3]
-     ## 3.6 The Chain Rule › Combining the Chain Rule with Other Rules Now that we can combine the
-        chain rule and the power rule, we examine how to combine the chain rule with the other rules…
-  2.  0.0310  Calculus Volume 1 §3.6, p. 291  [ch_7a4c5bca44d06050]
-     ## 3.6 The Chain Rule › Using the Chain Rule on Another Trigonometric Function …
-  3.  0.0310  Calculus Volume 1 §3.6, p. 290  [ch_d794fb2eb2dcb1bc]
-     ## 3.6 The Chain Rule › Using the Chain Rule on a General Cosine Function …
-  3 hits in 5000 µs
+     ## 3.6 The Chain Rule › Combining the Chain Rule with Other Rules Now that we can combine the chain rule and the power rule, we examine how to combine…
+  2.  0.0320  Calculus Volume 1 §3.6, p. 295  [ch_1e6c374536294db5]
+     ## 3.6 The Chain Rule › Using the Chain Rule with Functional Values $$Leth(x)=f$$
+  3.  0.0318  Calculus Volume 1 §3.6, p. 292  [ch_c27b9c4ddfbc82cb]
+     ## 3.6 The Chain Rule › Combining the Chain Rule with the Product Rule Find the derivative of *h*(*x*) = (2*x* + 1)5 (3*x* − 2)7.
+  3 hits in 14001 µs
 
 > limit of sin x over x
-  1.  0.0288  Calculus Volume 1 §3.5, p. 278  [ch_05055d7d2fe0533f]
-     ## 3.5 Derivatives of Trigonometric Functions › Proof Because the proofs for d (sin x) = cos x …
-  2.  0.0278  Calculus Volume 1 §3.5, p. 338  [ch_27fec8eda203d7cd]   (review exercises)
-  3.  0.0273  Calculus Volume 1 §2.4, p. 188  [ch_7c20aa1315cbe87a]
+  1.  0.0308  Calculus Volume 1 §2.2, p. 142  [ch_efd07527dcf54597]
+  2.  0.0292  Calculus Volume 1 §4.8, p. 464  [ch_9bdb9564ef7c78cb]
+  3.  0.0288  Calculus Volume 1 §3.5, p. 278  [ch_730d8dc6a811a434]     3 hits in 23705 µs
 
 > related rates ladder problem
   1.  0.0323  Calculus Volume 1 §4.1, p. 501  [ch_f9866e48fa22378d]   (review exercises)
-  2.  0.0323  Calculus Volume 1 §4.1, p. 342  [ch_c067277a5d9df864]
-     ## 4.1 Related Rates › Setting up Related-Rates Problems …
-  3.  0.0315  Calculus Volume 1 §4.1, p. 343  [ch_400524ce0235549f]
-     ## 4.1 Related Rates › Problem-Solving Strategy: Solving a Related-Rates Problem …
+  2.  0.0323  Calculus Volume 1 §4.1, p. 342  [ch_437007614bce00dd]
+  3.  0.0315  Calculus Volume 1 §4.1, p. 343  [ch_400524ce0235549f]     3 hits in 22034 µs
 
-> derivative of a composite function proof
-  1.  0.0245  Calculus Volume 1 §1.1, p. 21   [ch_a1c4e34b8bf514b9]   (function composition)
-  2.  0.0164  Calculus Volume 1 §3.6, p. 287  [ch_78b60ce0d52e5fb6]
-     ## 3.6 The Chain Rule › Learning Objectives **3.6.1** State the chain rule for the composition …
-  3.  0.0164  Calculus Volume 1 §3.3, p. 337  [ch_19ee7814affdf0ee]
-
-> linear approximation and differentials
-  1.  0.0325  Calculus Volume 1 §4.2, p. 356  [ch_2d8d81c3c874e2f8]
-  2.  0.0320  Calculus Volume 1 §4.2, p. 355  [ch_25d3f658951addbf]
-  3.  0.0320  Calculus Volume 1 §4.2, p. 360  [ch_9f92f975b9a1d18b]
+> derivative of a composite function proof     → §3.6 p. 293, §1.1 p. 21, §3.6 p. 287
+> linear approximation and differentials        → §4.2 p. 356, §4.2 p. 355, §4.2 p. 360
 
 === lexical vs dense ("related rates ladder", top-3) ===
-Lexical: 3 in 2027 µs → §1.3, p. 67        (false positive: "ladder" is not a chapter-1 word)
-Dense:   3 in 2234 µs → §4.1, p. 501
-Hybrid:  3 in 3639 µs → §4.1, p. 501
+Lexical: 3 in 5513 µs → Calculus Volume 1 §1.3, p. 67      (false positive: "ladder" is not a chapter-1 word)
+Dense:   3 in 5969 µs → Calculus Volume 1 §4.1, p. 501
+Hybrid:  3 in 14927 µs → Calculus Volume 1 §1.3, p. 67
 
 === open a locator ===
 cite    Calculus Volume 1 §3.6, p. 290
-section Front matter › Chapter Opener: Estimating Rate of Change of Velocity › 3.6 The Chain Rule
-        › Combining the Chain Rule with Other Rules
+section Front matter › Chapter Opener: Estimating Rate of Change of Velocity › 3.6 The Chain Rule › Combining the Chain Rule with Other Rules
 pages   pdf [298] / printed [290]
-tokens  78
-neighbours ["ch_5878f930d56484f9", "ch_8b5a58ad8aa02118", "ch_a1393c577feec7d2", …]
+tokens  78     figures []
 
 === exercise bank ===
-chapter 6 problems with a book answer: 146
-written to …/objectives/calculus-1-foundations/problems: 146 files
+chapter 6 problems with a book answer: 140
+  id        calculus-vol1-e6-39
+  statement [T] y = x
+  solution  Add the numbers to get 8.1-in. net increase.
+written to …/objectives/calculus-1-foundations/problems: 140 files
 
 === anchor a curriculum map ===
-proposed 4 targets in 67 ms
-Unit 3: Differentiation rules (unit-3-differentiation-rules)
-  0.0311 proposed  Learning Objectives  p.[296]  **3.6.1** State the chain rule for the composition …
-  0.0303 proposed  Learning Objectives  p.[256]  **3.3.1** State the constant, constant multiple, …
-  0.0283 proposed  Rule: Chain Rule for a Composition of Three Functions  p.[302]
-  0.0283 proposed  The Quotient Rule  p.[264]
+proposed 4 targets in 185 ms
+Unit 1: Limits and continuity (unit-1-limits-and-continuity)
+  0.0305 proposed  2.3 The Limit Laws  p.[218, 219]
+  0.0304 proposed  Learning Objectives  p.[168]
+  0.0300 proposed  2.4 Continuity  p.[219]
+  0.0282 proposed  Applying the Squeeze Theorem  p.[179]
+Unit 3: Differentiation rules → §3.6 learning objectives (0.0311), §3.3 objectives (0.0303),
+  "Rule: Chain Rule for a Composition of Three Functions" p.302, "The Quotient Rule" p.264
 confirmed unit-3-differentiation-rules → Calculus Volume 1 §3.6, p. 287 (1 confirmed anchor)
-anchors.json: 14948 bytes, 4 targets
+anchors.json: 14,948 bytes, 4 targets
 
 === media ===
-330 crops under …/.index/media, 18628.0 KiB total, 56 KiB average
+343 crops under …/.index/media/calculus-vol1, 18,959.9 KiB total, 55 KiB average
+  105-calculus-vol1-f39.png · 287-calculus-vol1-f115.png · …
 ```
 
 Why the numbers look like they do:
-* **13,069 of 13,070 regions replaced** — `replaced` means "LaTeX was written into the chunk", not
-  "the LaTeX is right": §4.2's quality audit finds 29 % of spans suspicious. The pdf-inspector gate
-  accepts almost everything here because the book is set in STIX; it refuses OCR text layers, which this
-  book has none of. On a scanned book it would refuse most regions and the crop path would take over
-  (which is why the report counts regions, replacements and crops separately).
-* **±40 % run-to-run variance in the extract/math timings** on this box (other workers building), so read
-  them as "~30 s + ~80 s per 900-page book", not as constants.
-* The dense-only and hybrid rankings agree on the top hit; lexical alone picked a chapter-1 chunk. This
-  is the RRF working as intended: BM25 finds words, dense finds the *section*, RRF prefers the chunk both
-  rank, which is why the hybrid answer is the right section.
-* Anchor proposals are *topic* candidates, not page-precise answers: Unit 3's top three are the §3.6
-  learning objectives, the §3.3 objectives and the three-function chain rule — exactly what an agent
-  should then confirm or reject. The demo confirms the first and writes `anchors.json`.
+* **2,906 of 12,948 regions become LaTeX**, 10,041 are refused (§4.2) and 2,551 lose a same-line
+  overlap: two display regions on one line cannot both be written, and the leftmost wins.
+* **Crops are named page-first and id-carrying** (`287-calculus-vol1-f115.png`): 343 captions → 343 files.
+  The phase-1 name (`287-1.png`) produced 330, because it numbered per page and two captions collided.
+* **Timings under load.** This run shared the box with a `cargo clippy` (extract 67 s, math 210 s, total
+  389 s); the same code on a quiet run measured 30 s + 106 s = 205 s, and an unchanged re-ingest is 199 ms.
+* **Hybrid vs dense on "related rates ladder".** Dense alone puts §4.1 on top; hybrid ranks the chapter-1
+  false positive first because BM25 also found "ladder" in §1.3 and RRF rewards agreement. It is the one
+  query in the set where fusion hurts, and it is worth watching: a lexical hit whose *section path* is
+  unrelated to the query's subject is a candidate for a small section-aware prior.
+* **Anchor proposals are topic candidates, not page-precise answers**: Unit 3's are the §3.6 objectives,
+  the §3.3 objectives and the three-function chain rule — what the `source-indexer` agent confirms.
 
 ## 13. Verification
 
-* `cargo clippy -j 2 -p larry-kb --all-targets -- -D warnings` — clean.
-* `cargo build --profile release-quick -p larry-kb --example kb_demo` — builds; the plain `release`
-  profile (fat LTO, one codegen unit) took over 20 minutes under this box's load, so the timings were
-  measured with `release-quick` (16 codegen units, no LTO), which is what the workspace reserves for
-  exactly this.
-* `PDFIUM_LIB_PATH=… ./kb_demo target/kb-sandbox/subject target/kb-sandbox/sources/calculus-vol1.pdf
-  target/kb-sandbox/models` — exit 0, the transcript in §12, 330 PNGs written, `anchors.json` written,
-  146 problem files written, a second run reports `unchanged true`.
-* No `#[test]`s anywhere (repo rule); files are 42–733 lines, all under the 800-line cap.
-* `extract_probe` (`cargo run -p larry-kb --example extract_probe -- <pdf> [page]`) reproduces §2.3 and
-  §4 without the store, and prints the same page through `pdf-extract` for the comparison line.
+Run from the repo root with `TMPDIR=$PWD/target/tmp` (never `/tmp`: the tmpfs is small and
+`libsqlite3-sys`'s build fails there), always `nice -n 19 … -j 2`.
+
+* `cargo clippy -j 2 -p larry-kb -p larry-mcp -p larry-codemode --all-targets --no-deps -- -D warnings`
+  — clean for all three.
+* `node scripts/guardrails/net-trust.mjs` — `net trust: errors: 0` with `larry-kb/src/pdfium.rs` and
+  `larry-kb/src/embed.rs` in the tree (both build their agent from `net_trust::agent_config()`).
+* `./kb_demo target/kb-sandbox/subject-gate target/kb-sandbox/sources/calculus-vol1.pdf
+  target/kb-sandbox/models` — exit 0, the transcript in §12: 1,391 chunks, `gate 2547 spans in chunks,
+  0 refused there`, 343 crops, 140 problem files, `anchors.json` with 4 targets, then `unchanged true`
+  on the second ingest.
+* `cargo check -p larry-mcp --examples` — green (the orchestrator's gate for the shared
+  `tools/mod.rs` / `Cargo.toml` edits).
+* `examples/source_smoke.rs` drives the MCP tools end to end over Streamable HTTP, exit 0
+  (`target/kb-sandbox/logs/source-smoke4.log`):
+
+```text
+before indexing   isError=true · nothing is indexed for `calculus` yet
+ingest            job job_1 in 42 ms · 0.4 s extracting · 33 s formulas · 121 s structure
+                  · 174 s done, 1,391 chunks
+search            §3.6 p. 290 · §3.6 p. 295 · §3.6 p. 292   ("Calculus Volume 1 §…")
+guard             problem committed; 2 of 3 hits withheld=true (they repeat its solution)
+code mode         {"kb": {"provider": "larry-kb"}, "hits": ["§3.6, p. 290", "§3.6, p. 295"]}
+```
+
+* `examples/extract_probe.rs` reproduces §2.3/§4 without the store.
+* No `#[test]`s (repo rule); largest file `store.rs` at 764 lines, under the 800 cap.
 
 ## 14. Cost, risks, and what is unverified
 
@@ -675,45 +738,63 @@ Why the numbers look like they do:
   under them into "§Solution". Both are fixed in the spike; both will recur on other publishers, so the
   structure layer needs a per-source "did this look sane" check (sections numbered, monotonic pages,
   ≥ 90 % of chunks under a numbered section).
-* **The LaTeX is unspaced inside formulas.** pdf-inspector emits `\int^x\sin tdt` and
-  `Findthelinearapproximationoff(x)=xatx=9` — correct characters, no word gaps. It reads fine for a
-  human looking at `$\sin x$` but it hurts BM25 for formula-heavy chunks and it is ugly in a lesson.
-  Cheap fix, not done here: insert a space (or `\,`) wherever two adjacent glyph runs are more than
-  ~0.18 em apart, or post-process with a small word-boundary model over the LaTeX token stream.
-* **Formula region splits.** A display that mixes prose and math (`Find the derivative of h(x) = …`) can
-  split into two regions, one of which starts mid-formula (`*$h'(x)=\sec$ ⎛⎝ $_⎝^⎛4x$* 5 + …`). The
-  fix is to extend a region across an inline run when the gaps are under one em.
-* **Floating superscripts/limits** (`∫^x`, `lim_{x→0}`) come out where the book sets them beside the
-  operator; pdf-inspector handles the common cases but not all. A display that is wrong is still better
-  than the glyph soup, and the crop fallback exists for the ones the gate refuses.
+* **The LaTeX is unspaced inside formulas.** pdf-inspector emits `\int^x\sin tdt` — right characters,
+  no word gaps. Cheap fix, not done: insert `\,` wherever two adjacent glyph runs are more than ~0.18 em
+  apart.
+* **Formula region splits.** A display that mixes prose and math can split into two regions, one
+  starting mid-formula. The gate now refuses those fragments; extending the region (§4.1) is the real
+  fix and is partly done.
+* **Floating superscripts/limits** (`∫^x`) come out where the book sets them beside the operator.
 * **Formula coverage.** pdf-inspector rebuilds one-line formulas from math-font glyphs; it does not
   rebuild fractions, radicals, matrices or multi-line displays. Anything it cannot do must fall to the
   crop, and a crop is not searchable — so a query like "quotient rule fraction" will hit the *text*
   around the display, not the display itself. Dense retrieval on the chunk text partly covers this.
 * **Answer-key pairing is approximate.** Answers are keyed `(chapter, number)` from the running "Answer
-  Key" pages; the book reuses numbers across section exercises and review exercises, so 161 of 1,030
-  exercises get *an* answer and some of those are the wrong one (e.g. `e6-39` got the answer to 41).
-  A production version must key by `(chapter, section, number)` and read the answer key's own section
-  headings; until then, a problem file whose `answer_source` is `book` must be spot-checked by the agent
-  that imports it (the same confirmation step as anchors).
-* **The span-quality gate of §4.2 is not implemented.** The spike trusts every `MathGate::Pass`; the
-  audit says 29 % of the resulting spans should have been rejected. That is the single highest-value fix
-  before a learner sees a formula, and it is a pure function of the span (no new dependency).
+  Key" pages, and the book reuses numbers across sections, so 154 of 999 exercises get *an* answer and
+  some are the wrong one (`e6-39` got the answer to 41). Production must key `(chapter, section, number)`
+  and read the key's own headings; until then a `book` answer needs the agent's spot-check.
+* **Three replacement bugs found while making the gate hold**, all fixed, all worth knowing about
+  because they will recur on another publisher:
+  1. **Nesting.** Replacing spans one at a time, in the order the regions were found, let a later span
+     find its tokens *inside* an earlier `$…$` and rewrite a piece of it: the page ended up with
+     `$$a.$f(x)=(x-4)^2+5$$$`. Replacement is now planned against the untouched page Markdown and the
+     page is assembled in one pass; overlapping plans are refused (`another formula on the same line
+     covers it`, counted in the report's `math_reasons`).
+  2. **Prose deletion.** Extending a display to its whole line is right for a display set on one line and
+     catastrophic for a run-on line that pdf-inspector produced by joining a paragraph: it deleted
+     **224 k of 1.39 M characters** of the book (chunk count fell 1,411 → 1,371 and exercises 1,117 →
+     965, which is how it was caught). A line is now only taken whole when the leftover outside the run
+     is at most 24 non-space characters, i.e. a couple of delimiter pieces.
+  3. **Prose in `$…$`.** A run of eighteen or more letters is not a formula: it is text whose word gaps
+     the extractor lost (`Wecanfindaformulafor(g\circ f)(x)intwodifferentways`). That passes a
+     brace-balance check and reads worse than the plain sentence, so it is one more refusal reason.
+* **Coverage is the price of precision, and it is steep.** Of 11,965 regions found on Calculus Vol 1,
+  the gate accepts what the numbers in §4.2 say; the rest keep their plain Markdown (still searchable,
+  still quotable) or their figure crop. A learner never sees a malformed formula, and they also do not
+  see ~70 % of the formulas as LaTeX. The next lever is not a looser gate but a better region detector
+  (or the ONNX recognizer in §3.3, which reads the crop and does not depend on glyph runs at all).
 * **One gate rejection out of 13,070 regions** is what a text-based book looks like; on a scanned book the
   gate (`invisible`, `unmapped`, `non_math_fonts`) would refuse most regions, so the crop path and,
   eventually, the OCR path matter far more there than here.
-* **Unverified here.** OCR (pdf-inspector `ocr` feature, PP-OCRv6 Small, PDFium + ONNX Runtime) was not
-  built or run; ONNX formula recognition was not run; EPUB/HTML/Markdown ingestion was not written;
-  PDFium rendering was exercised only for page renders (crop path coded, see §12); the printed-folio
-  offset is derived from text heuristics, not `/PageLabels`; second-book (University Physics Vol 1,
-  68 MiB) ingestion was not run.
+* **Unverified here.** OCR (pdf-inspector `ocr`, PP-OCRv6 Small, ONNX Runtime) was not built or run; ONNX
+  formula recognition was not run; EPUB/HTML/Markdown ingestion was not written; the folio offset comes
+  from text heuristics, not `/PageLabels`; the second book (University Physics Vol 1) was not ingested.
 * **Licensing.** pdf-inspector MIT, lopdf MIT, rusqlite MIT, model2vec-rs MIT, potion-base-8M MIT,
   firecrawl-pdfium MIT/Apache-2.0, PDFium BSD-3-Clause (binary from `bblanchon/pdfium-binaries`, pinned
   `chromium/7988`, `pdfium-linux-x64.tgz` 3,675,602 B, sha256 `7358c15e…`, `libpdfium.so` 7,668,864 B —
   the checksum matched the pin in `firecrawl-pdfium`'s `pdfium.lock.json`), ONNX Runtime MIT (not
   downloaded here). Our own crate AGPL-3.0-only. Add a THIRD_PARTY_NOTICES row for pdf-inspector,
   firecrawl-pdfium and the model when this lands.
-* **PDFium stays optional.** `Renderer::open(None)` returns `Ok(None)` when no library is installed, so a
-  fresh machine ingests text, formulas, exercises and anchors with no crops; the crops appear on the next
-  ingest after the download. That is the same shape as opencode-rune's office/browser engines (§14, and
-  `IngestOptions::crop_media` in `crates/larry-kb/src/kb.rs`).
+* **PDFium stays optional, and its download is now in this crate** (`crates/larry-kb/src/pdfium.rs`):
+  release `chromium/7988`, asset `pdfium-linux-x64.tgz` (3,675,602 B), sha256 `7358c15e…`, member
+  `lib/libpdfium.so`, gunzipped with `flate2` and walked out of the ustar archive with 40 lines rather
+  than a `tar` dependency (the lockfile is shared by eight workers; `tar` is not in it). `Renderer::open(None)`
+  returns `Ok(None)` when nothing is installed, so a fresh machine ingests text, formulas, exercises and
+  anchors with no crops; the crops appear on the next ingest after the download. `Sources::start` passes
+  `PDFIUM_LIB_PATH` when the app manages the download itself, and `ensure(dir)` installs the pinned one.
+* **Every byte that crosses the network goes through `net-trust`.** The model download
+  (`embed::download`) and the PDFium download (`pdfium::fetch`) both build their agent from
+  `net_trust::agent_config()`, so they trust the compiled-in roots plus the operating system's store;
+  `node scripts/guardrails/net-trust.mjs` reports `errors: 0` for `larry-kb` and `larry-mcp`. The
+  guardrail flags `ureq::get`, `Agent::config_builder` and `RootCerts::` by name, so an unguarded request
+  fails the build check rather than shipping.

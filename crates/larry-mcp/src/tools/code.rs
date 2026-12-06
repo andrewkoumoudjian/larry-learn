@@ -17,7 +17,7 @@
 //! which tool appears under which setting.
 
 use std::path::Path;
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 use larry_codemode::{Budget, CodeMode};
 use larry_library::Subject;
@@ -154,9 +154,16 @@ fn help_schema() -> Value {
 
 /// The one `CodeMode` this process runs scripts with: the sandbox and its registry are stateless
 /// between runs, so one is enough, and a `OnceLock` keeps every call off a lock.
+///
+/// The knowledge base is bound here, not by the script's host: `larry.kb.search` reads the subject's
+/// textbook index through the same [`crate::source::Sources`] cache the `learn_source_*` tools use,
+/// and a subject with nothing indexed returns `[]` with `NO_KB_NOTE` on `larry.context()` rather than
+/// pretending it searched (CODEMODE.md §11).
 pub fn mode() -> &'static CodeMode {
     static MODE: OnceLock<CodeMode> = OnceLock::new();
-    MODE.get_or_init(CodeMode::new)
+    MODE.get_or_init(|| {
+        CodeMode::with_kb(Arc::new(crate::source::KbSource::new(crate::source::sources())))
+    })
 }
 
 /// The code-mode setting the subject's course profile names, `alongside` when it names none.

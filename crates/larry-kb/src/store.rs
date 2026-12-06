@@ -109,6 +109,21 @@ impl Store {
         Ok(store)
     }
 
+    /// Open an index that already exists, without creating or migrating it: what a search tool does,
+    /// so asking a question never writes into a subject's directory.
+    pub fn open_existing(path: &Path, dim: usize) -> Result<Option<Self>> {
+        if !path.is_file() {
+            return Ok(None);
+        }
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)
+            .map_err(|error| Error::Sqlite(error.to_string()))?;
+        Ok(Some(Self {
+            conn,
+            path: path.to_path_buf(),
+            dim,
+        }))
+    }
+
     /// The database file.
     pub fn path(&self) -> &Path {
         &self.path

@@ -16,6 +16,7 @@ pub mod problem;
 pub mod progress;
 pub mod review;
 pub mod skillmap;
+pub mod source;
 pub mod state;
 
 use std::sync::Arc;
@@ -108,6 +109,18 @@ impl Ctx {
     }
 }
 
+/// The subject a tool call works on: the `subject` argument when the model named one, else the
+/// session's own.
+pub fn subject_of(ctx: &Ctx, requested: Option<&str>) -> Result<Subject> {
+    match requested.map(str::trim).filter(|slug| !slug.is_empty()) {
+        Some(slug) => {
+            let library = ctx.library()?;
+            library.subject(slug).map_err(|e| Error::tool(&format!("subject `{slug}`"), e))
+        }
+        None => ctx.subject(),
+    }
+}
+
 /// The arguments of a tool call, as MCP carries them.
 pub type ArgumentsMap = serde_json::Map<String, Value>;
 
@@ -190,6 +203,8 @@ pub const TOOLS: &[Tool] = &[
     state::IMPORT,
     code::TOOL,
     code::HELP,
+    source::SEARCH,
+    source::INGEST,
 ];
 
 /// The schema a tool's `inputSchema` carries, straight from its arguments struct.

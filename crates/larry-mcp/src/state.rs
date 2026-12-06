@@ -106,7 +106,7 @@ impl Bridge {
     pub fn ask(&self, session: &SessionKey, question: &Question, timeout: Duration) -> Result<Settled> {
         let body = serde_json::to_string(&json!({ "session": session.token, "question": question }))
             .map_err(|e| Error::new(format!("learn_ask: could not encode the question: {e}")))?;
-        let agent: ureq::Agent = ureq::Agent::config_builder()
+        let agent: ureq::Agent = net_trust::agent_config()
             .timeout_global(Some(timeout + Duration::from_secs(30)))
             .build()
             .into();

@@ -3291,14 +3291,17 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "firecrawl-pdfium",
+ "flate2",
  "lopdf 0.45.0",
  "model2vec-rs",
+ "net-trust",
  "pdf-extract",
  "pdf-inspector",
  "png 0.18.1",
  "rusqlite",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.21",
  "ureq",
 ]
@@ -3320,6 +3323,7 @@ dependencies = [
  "axum",
  "http",
  "larry-codemode",
+ "larry-kb",
  "larry-library",
  "larry-pedagogy",
  "net-trust",
@@ -8475,7 +8479,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cde93ff05758a36a851a398a772b0b79a82fbe3c186a46f2696baaeaf84c966b"
 dependencies = [
  "base64 0.23.1",
- "flate2",
  "log",
  "percent-encoding",
  "rustls",

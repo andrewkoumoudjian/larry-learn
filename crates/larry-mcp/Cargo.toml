@@ -11,6 +11,14 @@ axum = "0.8"
 http = "1"
 # The §3 library on disk (worker D): subskills, plans, evidence rules, lessons, problems, graph.
 larry-library = { path = "../larry-library" }
+# The `larry-viz` skill text `learn_viz_check` serves on demand (docs/larry/VIZ.md §1, §5).
+larry-pedagogy = { path = "../larry-pedagogy" }
+# The visual compiler: `inline::check(source, CheckOpts)` renders a ```viz module headless in both
+# themes on the same PsychoScript host the plugins run on (docs/larry/VIZ.md §1, §3).
+opencode-plugin-runtime = { path = "../opencode-plugin-runtime" }
+# The subject knowledge base: `learn_source_search` / `learn_source_ingest`, and the `KbProvider`
+# code mode's `larry.kb` calls (docs/larry/research/KNOWLEDGE_BASE.md).
+larry-kb = { path = "../larry-kb" }
 # Code mode: the sandboxed `learn_code` tool and the generated larry.d.ts (CODEMODE.md §6, §11).
 larry-codemode = { path = "../larry-codemode" }
 # The official MCP Rust SDK (github.com/modelcontextprotocol/rust-sdk), pinned to the version verified
@@ -25,6 +33,8 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "sync", "time"] }
 tokio-util = "0.7"
 # The stdio server's ask bridge: learn_ask in a child process asks the app's dock over loopback.
 ureq = { workspace = true }
+# Every HTTPS request trusts the roots the OS does (scripts/guardrails/net-trust.mjs).
+net-trust = { path = "../net-trust" }
 
 [lints]
 workspace = true

@@ -262,8 +262,20 @@ pub struct IngestReport {
     pub pages: u32,
     /// Math regions replaced with LaTeX.
     pub formulas: u32,
-    /// Math regions the gate refused.
+    /// Math regions pdf-inspector's own gate refused.
     pub formulas_rejected: u32,
+    /// Math regions whose LaTeX failed the span-quality gate.
+    pub formulas_bad_latex: u32,
+    /// Math regions whose run could not be found in the page Markdown.
+    pub formulas_unmatched: u32,
+    /// `$…$` and `$$…$$` spans in the chunks as stored: what a learner can be shown.
+    pub formulas_in_chunks: u32,
+    /// Of those, the spans [`crate::math::quality`] refuses. Must be 0.
+    pub formulas_in_chunks_bad: u32,
+    /// Why regions were refused, most common first: `(reason, count)`.
+    pub math_reasons: Vec<(String, usize)>,
+    /// Up to ten refused regions: `(reason, raw glyphs, latex)`.
+    pub math_samples: Vec<(String, String, String)>,
     /// Figure captions found.
     pub figures: u32,
     /// Figure crops written.

@@ -5,6 +5,7 @@
 //! 28 MiB for `potion-base-8M`.
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use model2vec_rs::model::StaticModel;
 
@@ -112,9 +113,17 @@ pub fn ensure(cache: &Path, spec: ModelSpec, token: Option<&str>) -> Result<Path
 }
 
 /// Plain HTTPS from the Hugging Face CDN; no `hf-hub`, no async runtime.
+///
+/// The agent is built from [`net_trust::agent_config`], so the request trusts the compiled-in roots
+/// and the operating system's store (a network that inspects TLS with a company root works).
 fn download(repo: &str, file: &str, token: Option<&str>) -> Result<Vec<u8>> {
     let url = format!("https://huggingface.co/{repo}/resolve/main/{file}");
-    let mut request = ureq::get(&url).header("User-Agent", "larry-learn-kb/0.1");
+    let agent: ureq::Agent = net_trust::agent_config()
+        .https_only(true)
+        .timeout_global(Some(Duration::from_secs(300)))
+        .build()
+        .into();
+    let mut request = agent.get(&url).header("User-Agent", "larry-learn-kb/0.1");
     if let Some(token) = token {
         request = request.header("Authorization", &format!("Bearer {token}"));
     }
