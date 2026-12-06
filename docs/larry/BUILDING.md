@@ -93,6 +93,8 @@ Measured on the build machine (Arch x86_64, 4 cores, 15 GB, other workers' build
 | Remaining crates + `opencode-desktop` + link | **1017 s (17 min)** |
 | Incremental: one file in `launch/mod.rs`, relink included | **264 s (4 min 22 s)** |
 | After the WP-A seam landed in `opencode-kit` (`Server` delegates to `Arc<dyn Backend>`, `WireKind::Unsupported`) | **208 s (3 min 28 s)** |
+| With the new-session mark (`larry_mark.rs`) and everything above, into a target dir seeded from `target/dev-fast` (§2.1) | **678 s (11 min 18 s)**, exit 0, one warning in `opencode-desktop` |
+| Waiting for the build-directory lock while five other workers' desktop builds queued ahead | **79 min**, then that run failed on their stale manifests (§2.1) |
 | `target/dev-fast` | **6.4 GB**; the binary itself 288 MB |
 | Whole `target/` (this worker's target dir plus every other worker's) | 24 GB |
 | `/home` free, before → after | 26 GB → 38 GB (other workers freed space meanwhile; this build never went below 5 GB) |
@@ -102,6 +104,34 @@ So an empty checkout is a ~2 h first build on this machine, ~1 h 45 m of it depe
 Ghostty archive; after that a UI edit is a 4-minute relink.
 
 A run that fails at `crates/terminal` is the one pitfall worth reading before you start (§8.1).
+
+### 2.1 When someone else is building (the target-dir lock)
+
+`target/` is one shared directory, and cargo takes one lock per target dir: a second
+`cargo build` in another shell prints `Blocking waiting for file lock on build directory` and does
+nothing until the first finishes. During this task five desktop builds from other agents sat in that
+queue at once, and one run waited 79 minutes for the lock only to fail afterwards on manifests that
+had been edited while it waited (cargo parses the workspace's `Cargo.toml` files at start: a
+dependency added to `crates/larry-mcp/Cargo.toml` mid-wait makes the build report
+`use of unresolved module or unlinked crate`, and a half-edited `crates/larry-backend/src/agent.rs`
+reported duplicate imports). Check `pgrep -a cargo` before you blame your own change.
+
+If you cannot wait, give yourself a target dir of your own without paying for a cold build: `target/`
+is on btrfs, so a reflink copy of the profile directory is instant and costs no disk, and cargo finds
+every dependency fresh in it because fingerprints name sources, not the target dir:
+
+```sh
+mkdir -p target/verify
+cp -a --reflink=auto target/dev-fast target/verify/dev-fast
+CARGO_TARGET_DIR=$PWD/target/verify nice -n 19 cargo build -p opencode-desktop --profile dev-fast --no-default-features --features knobs
+# binary: target/verify/dev-fast/opencode-desktop ; give the shot script B= to use it
+B=./target/verify/dev-fast/opencode-desktop bash target/render-shots.sh
+```
+
+`cp -a` of the same 13 GB took 27 s and `df` did not move. Compiling this crate against the seeded
+copy then took 11 minutes, most of it crates whose sources had changed since the copy's snapshot.
+The copy is a way out of the queue, not a replacement: the default `target/dev-fast` stays the
+directory the packaging scripts and everyone else read.
 
 ---
 
@@ -195,8 +225,9 @@ The four shots this build produced (add the `env -u LD_LIBRARY_PATH …` prefix 
 | --- | --- | --- |
 | `target/larry-shots/session.png` | `session` | the fixture's timeline, tool block and answered questions |
 | `target/larry-shots/home.png` | `home` | Home across servers |
-| `target/larry-shots/new-session.png` | `draft` | the new-session page: the **Larry Learn** wordmark |
+| `target/larry-shots/new-session.png` | `draft` | the new-session page: the shaded cat mark (§9) where the wordmark was |
 | `target/larry-shots/settings-about.png` | `settings-about` | About: the new description, the mark it still draws |
+| `target/larry-shots/{session,home,new-session}.tree.json` | `session`, `home`, `draft` | the element tree of each: `title: "Larry Learn"`, the keys and the `role`/`label` of every accessible node |
 
 Add `--settle` when a scene animates in, and `--size 1440x900` (or `--scale 2`) to pin the panel
 size and the pixel density. Every shot is deterministic: the same command gives the same file.
@@ -259,6 +290,12 @@ any ACP agent, so these are not ours to rename), or **build/CI-time** (never run
 | `plugins/updater/whatsnew.js` `CHANGELOG_URL` | `https://opencode.ai/changelog.json` | `""` |
 | `plugins/updater/init.js` the `load` effect | fetched the changelog | returns at once when there is no URL: the notes settle unseen |
 
+Those last two rows describe the tree as it was committed. `plugins/` is upstream's example
+collection and another worker has since removed it from the working tree (731 deletions, 729 of them
+under `plugins/`), so in a tree that carries that change there is no `plugins/updater` at all: the
+What's New notes have nothing to load them. Nothing in the app compiles those files in — they are
+read from disk — so a missing `plugins/updater` changes no build.
+
 What still works: a **local** development feed. `OPENCODE_RUNE_UPDATE_FEED=http://127.0.0.1:PORT`
 (debug builds only) and `OPENCODE_BROWSER_ENGINE_SOURCE` / `OPENCODE_OFFICE_ENGINE_SOURCE` pointing
 at a `file:` or loopback index still exercise the code paths, because they never touch Anomaly.
@@ -290,7 +327,7 @@ whatever URLs a learner clicks.
 | --- | --- |
 | `apps/desktop/src/workspace/lifecycle/launch/boot.rs` | `PRODUCT_NAME = "Larry Learn"`, `PRODUCT_ID = "dev.larrylearn.app"`; `window_title()` returns the name; `--version` prints `larry-learn <version> (<channel>)`; `rune::set_app_id(PRODUCT_ID)` |
 | `apps/desktop/src/workspace/lifecycle/launch/mod.rs` | re-exports `PRODUCT_NAME`, `PRODUCT_ID` |
-| `apps/desktop/src/shell/view/draft.rs` | the new-session wordmark is now the words **Larry Learn** in the block logo's own ink (16 % of `egg::view::letter_colors`) at the logo's box height, instead of OpenCode's 234×42 block logo. The logo's Easter egg stays compiled but nothing carries its grip |
+| `apps/desktop/src/shell/view/draft.rs` | `wordmark()` now returns `larry_mark::mark(p, width)`: OpenCode's 234×42 block logo is replaced by the app's cat drawn as a cell grid (§9), centred in the logo's box at the same 16 % ink. The logo's Easter egg stays compiled but nothing carries its grip |
 | `apps/desktop/src/shell/view/settings_window.rs` | the popped-out Settings title is `Settings · Larry Learn` |
 | `apps/desktop/src/plugin_host/services/diag.rs`, `plugin_host/aux_windows/host.rs`, `workspace/system/export_logs.rs` | exported manifest/aux-window/manifest names use `PRODUCT_NAME` |
 | `apps/desktop/src/shell/perf/export.rs` | the perf export's `app` id is `larry-learn` |
@@ -376,31 +413,41 @@ sample would alias the cat's ears into noise. The plate's baked drop shadow is c
 plate's edge (`PLATE = (130, 120, 1105, 1142)` in the source) so no icon carries a grey band; the
 macOS icon gets a real shadow from the same grid Apple's own icons use.
 
+### The mark in the app
+
+The same cat stands where the new-session page used to draw a text wordmark, and the Library home
+draws it above its page. It is not an image at runtime: `apps/desktop/src/shell/view/larry_mark.rs`
+holds a 56 × 55 grid of shade cells (one character per cell, `1` faintest to `4` strongest) and
+`mark()` paints each run of equal shades as one rect in the wordmark's own ink at 16 %, so it needs
+no asset, decodes nothing at startup and stays crisp at any window size. Regenerate the grid from
+the icon source when the art changes:
+
+```sh
+npm install --prefix target/brand pngjs && node scripts/brand/mark.mjs
+node scripts/brand/mark.mjs --preview   # also writes target/larry-shots/mark-flat-{dark,light}.png
+```
+
+`--dump` prints the grid and the tone histogram and writes nothing. `target/larry-shots/new-session.png`
+(`--scene draft`) is the headless proof that it lands where the wordmark was.
+
 ---
 
 ## 10. What this build was verified by
 
 | Check | Result |
 | --- | --- |
-| `cargo build -p opencode-desktop --profile dev-fast --no-default-features --features knobs` | exit 0, `Finished dev-fast profile` (18 s of warnings, no errors) |
-| `target/dev-fast/opencode-desktop --version` | `larry-learn 0.0.1 (local)` |
+| `cargo build -p opencode-desktop --profile dev-fast --no-default-features --features knobs` | exit 0, `Finished dev-fast profile [unoptimized] target(s) in 11m 18s`, one warning in `opencode-desktop` (§2.1: run into a reflinked `target/verify` while other workers held the shared lock) |
+| `opencode-desktop --version` | `larry-learn 0.0.1 (local)` |
 | `--list-scenes` | 152 scenes, including `session`, `home`, `draft`, `settings-about` |
-| `--scene session --snap …`, `--scene home --snap …`, `--scene draft --snap …`, `--scene settings-about --snap …` | four PNGs, GPU init ~0.5 s, first frame ~0.77 s |
-| `--scene session --tree …` / `--scene home --tree …` | `"title": "Larry Learn"`, 519 element nodes, `warnings: 0` |
-| `scripts/guardrails.sh` | `tables check: ok`, `cursor allow-list: … errors: 0`, `dialog size: errors: 0`, `folder shape: … errors: 0`, `text clip: errors: 0`; `arch-check` and `net-trust` fail on other workers' in-flight files, not on this task's (see below) |
+| `--scene session --snap …`, `--scene home --snap …`, `--scene draft --snap …`, `--scene settings-about --snap …` | four PNGs, `rc=0`, GPU init ~0.5 s, first frame ~0.77 s |
+| `--scene session --tree …`, `--scene home --tree …`, `--scene draft --tree …` | `"title": "Larry Learn"`, `warnings: []`; the draft tree carries the mark as `role: "img"`, `label: "Larry Learn"` at `draft-content/wordmark-row` |
+| `scripts/guardrails.sh` | `guardrails: 11/12 passed, failed: arch-check (51.3s)`; the passes: `tables check: ok`, `net trust: errors: 0`, `cursor allow-list: 84 entries, 97 calls, errors: 0`, `dialog size: errors: 0`, `folder shape: … errors: 0`, `text clip: errors: 0`, `external open: errors: 0`, `plugin props: … 0 error(s)`, `file size: over 800: 29, over 1500: 0` |
 
-`arch-check` failed while this was written because `crates/larry-backend/src/translate.rs` was
-deleted and replaced by `translate/` mid-refactor (guardrails reads the git index), and `net-trust`
-failed on three `ureq::Agent::config_builder()` call sites that want `net_trust::agent_config()`:
-
-```text
-crates/larry-mcp/examples/mcp_smoke.rs:416
-crates/larry-mcp/src/state.rs:109
-crates/opencode-kit/src/client/http.rs:92
-```
-
-Neither is in this task's paths; re-run `scripts/guardrails.sh` once those workers land their
-changes.
+`arch-check` reads the **git index** and then opens each tracked file, so it fails on any worker's
+uncommitted deletion until that deletion is committed. It failed here on the `plugins/` removal
+(`ENOENT: plugins/browser/address.js`, 729 tracked files gone from the working tree) and, earlier in
+the same session, on `crates/larry-backend/src/translate.rs` being replaced by `translate/`. Neither
+is in this task's paths; it passes again once that change is committed.
 
 ---
 
