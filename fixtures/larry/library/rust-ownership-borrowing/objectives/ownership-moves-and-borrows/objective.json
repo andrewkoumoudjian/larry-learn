@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Ownership, moves, and borrows",
+  "slug": "ownership-moves-and-borrows",
+  "goal": "Say why the borrow checker rejects a program, and write the version it accepts.",
+  "target_level": 4,
+  "status": "mastered",
+  "created": "2026-11-01T09:20:00Z",
+  "phase": {
+    "state": "reviewing"
+  }
+}

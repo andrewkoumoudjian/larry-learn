@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "subjects": [
+    "linear-algebra",
+    "rust-ownership-borrowing"
+  ]
+}

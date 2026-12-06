@@ -1,0 +1,18 @@
+{
+  "methods": [
+    {
+      "notation": "column vectors, spans as span{v1, v2}",
+      "route": "spanning set first, then strip it to a minimal one",
+      "source": "math221-syllabus.md §2.3",
+      "subskill": "basis"
+    },
+    {
+      "notation": "rank A, nullity A",
+      "route": "pivots first, theorem second; never state it before the row reduction",
+      "source": "lay-5e-ch4 §4.6",
+      "subskill": "rank-nullity"
+    }
+  ],
+  "updated": "2026-11-22T17:40:00Z",
+  "version": 1
+}

@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "topic": "Eigenvalues and diagonalization",
+  "target_level": 4,
+  "subskills": [
+    {
+      "id": "eigenvalues",
+      "name": "Eigenvalues",
+      "level": 0,
+      "evidence": [
+        {
+          "at": "2026-12-04T18:20:00Z",
+          "kind": "diagnostic",
+          "result": "partial",
+          "prompted": false,
+          "note": "found one eigenvalue of a reflection by guessing, not from det(A - lambda I) = 0",
+          "session": "ses_01j9x01eig5diag",
+          "question_id": "q_0001",
+          "seq": 1,
+          "move": "diagnostic"
+        }
+      ],
+      "last_reviewed": "2026-12-06",
+      "next_review": "2026-12-07"
+    },
+    {
+      "id": "eigenvectors",
+      "name": "Eigenvectors",
+      "level": 0,
+      "evidence": [
+        {
+          "at": "2026-12-04T18:30:00Z",
+          "kind": "diagnostic",
+          "result": "fail",
+          "prompted": false,
+          "note": "read an eigenvector as any vector the matrix does not turn, including ones it stretches",
+          "session": "ses_01j9x01eig5diag",
+          "question_id": "q_0002",
+          "seq": 2,
+          "move": "diagnostic"
+        }
+      ],
+      "last_reviewed": "2026-12-06",
+      "next_review": "2026-12-07"
+    },
+    {
+      "id": "characteristic-polynomial",
+      "name": "Characteristic polynomial",
+      "level": 0,
+      "evidence": []
+    },
+    {
+      "id": "diagonalization",
+      "name": "Diagonalization",
+      "level": 0,
+      "evidence": []
+    },
+    {
+      "id": "multiplicity",
+      "name": "Algebraic and geometric multiplicity",
+      "level": 0,
+      "evidence": []
+    }
+  ],
+  "ask_seq": 2,
+  "updated": "2026-12-04T18:31:00Z"
+}

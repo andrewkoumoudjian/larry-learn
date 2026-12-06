@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Eigenvalues and diagonalization",
+  "slug": "eigenvalues-and-diagonalization",
+  "goal": "Diagonalize a matrix deliberately and say what its eigenvalues mean for the map.",
+  "target_level": 4,
+  "status": "active",
+  "created": "2026-11-01T09:20:00Z",
+  "phase": {
+    "state": "diagnosing"
+  }
+}

@@ -1,0 +1,2 @@
+{"id":"chain_basis_01","premises":["prop_basis_02","prop_basis_03"],"conclusion":"prop_basis_01","sources":[]}
+{"id":"chain_rank_01","premises":["prop_independence_01"],"conclusion":"prop_rank_01","sources":[]}

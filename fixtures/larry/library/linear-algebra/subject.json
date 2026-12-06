@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "title": "Linear Algebra",
+  "slug": "linear-algebra",
+  "created": "2026-11-01T09:00:00Z",
+  "color": "blue",
+  "icon": "sigma",
+  "active_objective": "span-independence-and-basis",
+  "course": {
+    "syllabus": "math221-syllabus.md",
+    "exams": [
+      {
+        "title": "Midterm 1",
+        "date": "2026-12-16",
+        "kind": "exam",
+        "scope": [
+          "span-independence-and-basis"
+        ]
+      },
+      {
+        "title": "Final",
+        "date": "2027-01-20",
+        "kind": "exam"
+      }
+    ],
+    "weekly_minutes": 150,
+    "profile": {
+      "quiz_style": "adaptive",
+      "language": "en",
+      "notation": "column vectors; det A, never |A|",
+      "code_mode": "alongside",
+      "models": {
+        "tutor": {
+          "provider": "opencode",
+          "model": "claude-sonnet-5-5"
+        },
+        "examiner": {
+          "provider": "claude-code",
+          "model": "opus-5-5"
+        }
+      }
+    }
+  }
+}

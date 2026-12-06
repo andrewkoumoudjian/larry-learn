@@ -1,0 +1,49 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "r1",
+      "label": "Moves, and the end of a value's life",
+      "subskill": "moves",
+      "deps": [],
+      "state": "done"
+    },
+    {
+      "id": "r2",
+      "label": "Borrows: shared or mutable, never both",
+      "subskill": "borrows",
+      "deps": [
+        "r1"
+      ],
+      "state": "done"
+    },
+    {
+      "id": "r3",
+      "label": "Lifetimes: what a reference promises",
+      "subskill": "lifetimes",
+      "deps": [
+        "r2"
+      ],
+      "state": "current"
+    },
+    {
+      "id": "r4",
+      "label": "Smart pointers: sharing ownership",
+      "subskill": "smart-pointers",
+      "deps": [
+        "r3"
+      ],
+      "state": "done"
+    },
+    {
+      "id": "r5",
+      "label": "Interior mutability: the check at run time",
+      "subskill": "interior-mutability",
+      "deps": [
+        "r4"
+      ],
+      "state": "done"
+    }
+  ],
+  "updated": "2026-12-05T04:30:00Z"
+}

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "title": "Rust ownership & borrowing",
+  "slug": "rust-ownership-borrowing",
+  "created": "2026-11-01T09:00:00Z",
+  "color": "violet",
+  "icon": "code",
+  "active_objective": "ownership-moves-and-borrows",
+  "course": {
+    "syllabus": "the Rust book, chapters 4 and 15",
+    "exams": [
+      {
+        "title": "Review with the team",
+        "date": "2026-12-29",
+        "kind": "other",
+        "scope": [
+          "ownership-moves-and-borrows"
+        ]
+      }
+    ],
+    "weekly_minutes": 90,
+    "profile": {
+      "quiz_style": "recall_first",
+      "language": "en",
+      "notation": "signatures and compiler errors in fenced rust blocks",
+      "code_mode": "only"
+    }
+  }
+}

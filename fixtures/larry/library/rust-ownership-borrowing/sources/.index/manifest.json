@@ -1,0 +1,8 @@
+{
+  "note": "cache only: delete this directory and the chunks and embeddings rebuild",
+  "rebuilt_from": [
+    "catalog.md",
+    "index.md"
+  ],
+  "version": 1
+}

@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "title": "Span, independence, and basis",
+  "slug": "span-independence-and-basis",
+  "goal": "Decide whether a set spans, is independent, or is a basis, and say why — without pattern-matching the definition.",
+  "target_level": 4,
+  "status": "active",
+  "created": "2026-11-01T09:20:00Z",
+  "phase": {
+    "state": "learning"
+  }
+}

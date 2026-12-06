@@ -1,0 +1,1170 @@
+{
+  "now": 1796446320000,
+  "open": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+  "home": "/Users/demo",
+  "agents": [
+    "learn",
+    "review",
+    "practice",
+    "diagnose",
+    "assess",
+    "ask"
+  ],
+  "agent_list": [
+    {
+      "id": "learn",
+      "name": "learn",
+      "mode": "primary",
+      "description": "The Socratic tutoring loop on the active objective. New material is drawn out, not lectured."
+    },
+    {
+      "id": "review",
+      "name": "review",
+      "mode": "primary",
+      "description": "Unannounced spaced re-tests of the subskills that are due. A failed review lowers the level."
+    },
+    {
+      "id": "practice",
+      "name": "practice",
+      "mode": "primary",
+      "description": "Varied problems where the needed idea is not named first. Solutions are committed before the attempt."
+    },
+    {
+      "id": "diagnose",
+      "name": "diagnose",
+      "mode": "primary",
+      "description": "The placement diagnostic. Nothing is taught until it is done."
+    },
+    {
+      "id": "assess",
+      "name": "assess",
+      "mode": "primary",
+      "description": "The final mixed assessment: one question per subskill and one integrative problem."
+    },
+    {
+      "id": "ask",
+      "name": "ask",
+      "mode": "primary",
+      "description": "Quick answers with no tutoring loop."
+    }
+  ],
+  "models": [
+    {
+      "id": "claude-sonnet-5-5",
+      "provider": "anthropic",
+      "group": "Anthropic",
+      "name": "Claude Sonnet 5.5",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "claude-opus-5-5",
+      "provider": "anthropic",
+      "group": "Anthropic",
+      "name": "Claude Opus 5.5",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 1000000
+      }
+    },
+    {
+      "id": "gpt-6-astra",
+      "provider": "openai",
+      "group": "OpenAI",
+      "name": "GPT-6 Astra",
+      "variants": [
+        "low",
+        "medium",
+        "high"
+      ],
+      "limit": {
+        "context": 400000
+      }
+    }
+  ],
+  "commands": [
+    {
+      "name": "progress",
+      "description": "show the skill map for the active objective"
+    },
+    {
+      "name": "harder",
+      "description": "raise the difficulty of the next question"
+    },
+    {
+      "name": "easier",
+      "description": "lower the difficulty of the next question"
+    },
+    {
+      "name": "tell-me",
+      "description": "just tell me this one; it is recorded as told and re-tested later"
+    },
+    {
+      "name": "save-state",
+      "description": "copy the LARRY-STATE v1 block so the sitting can resume anywhere"
+    },
+    {
+      "name": "resume-from",
+      "description": "resume the sitting from a saved state block"
+    },
+    {
+      "name": "review",
+      "description": "start a review sitting of the due subskills"
+    }
+  ],
+  "skills": [],
+  "files": [],
+  "vcs": "git",
+  "status_events": [],
+  "diffs": {},
+  "file_contents": {},
+  "projects": [
+    {
+      "id": "6c696e656172616c000000",
+      "canonical": "/Users/demo/LarryLearn/linear-algebra",
+      "name": "Linear Algebra",
+      "vcs": "git",
+      "time": {
+        "created": 1793512800000,
+        "updated": 1796532720000,
+        "active": 1796532720000
+      },
+      "sandboxes": []
+    }
+  ],
+  "sessions": [
+    {
+      "id": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+      "projectID": "6c696e656172616c000000",
+      "agent": "learn",
+      "model": {
+        "id": "claude-sonnet-5-5",
+        "providerID": "anthropic",
+        "variant": "medium"
+      },
+      "cost": 0.42,
+      "tokens": {
+        "input": 9180,
+        "output": 2140,
+        "reasoning": 640,
+        "cache": {
+          "read": 41200,
+          "write": 860
+        }
+      },
+      "time": {
+        "created": 1796445060000,
+        "updated": 1796446260000,
+        "idle": 1796446260000,
+        "viewed": 1796446260000
+      },
+      "title": "Linear Algebra › Basis",
+      "location": {
+        "directory": "/Users/demo/LarryLearn/linear-algebra"
+      }
+    },
+    {
+      "id": "ses_01j9m1v02e8p3ktnq7bw5dxh6",
+      "projectID": "6c696e656172616c000000",
+      "agent": "learn",
+      "model": {
+        "id": "claude-sonnet-5-5",
+        "providerID": "anthropic",
+        "variant": "medium"
+      },
+      "cost": 1.16,
+      "tokens": {
+        "input": 22140,
+        "output": 5120,
+        "reasoning": 1490,
+        "cache": {
+          "read": 96300,
+          "write": 2200
+        }
+      },
+      "time": {
+        "created": 1793989200000,
+        "updated": 1793993460000,
+        "idle": 1793993460000,
+        "viewed": 1793993400000
+      },
+      "title": "Linear Algebra › Span and independence",
+      "location": {
+        "directory": "/Users/demo/LarryLearn/linear-algebra"
+      },
+      "created": 1793989200000
+    }
+  ],
+  "tabs": [
+    "ses_01j9m4q7b3k2c8xr5d6nvw0t"
+  ],
+  "running": [
+    "ses_01j9m4q7b3k2c8xr5d6nvw0t"
+  ],
+  "requests": [],
+  "messages": {
+    "ses_01j9m4q7b3k2c8xr5d6nvw0t": [
+      {
+        "id": "msg_la_0038",
+        "type": "user",
+        "text": "Basis sitting, I have about 40 minutes. I can write coordinates once someone hands me a basis; what I cannot do is say why a set is one.",
+        "time": {
+          "created": 1796445120000
+        }
+      },
+      {
+        "id": "msg_la_0039",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Basis is at 2/5: two guided checks last sitting, no cold recall yet. Minimality is the gap, and last record says the redundant set was accepted as spanning R^3. Open with a prediction on a set where the redundancy is hidden in a zero third entry, so the answer cannot be pattern-matched from the textbook definition. Nothing gets named until they miss.",
+            "time": {
+              "created": 1796445180000,
+              "completed": 1796445220000
+            }
+          },
+          {
+            "type": "text",
+            "text": "Before I name anything: here is a set, and I want your prediction about what it can reach."
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0033",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "predict",
+                "kind": "choice",
+                "prompt": "In R^3 take v1 = (1,0,0), v2 = (0,1,0), v3 = (1,1,0). What set of points do their combinations reach?",
+                "options": [
+                  {
+                    "id": "all",
+                    "text": "All of R^3"
+                  },
+                  {
+                    "id": "plane",
+                    "text": "The plane z = 0"
+                  },
+                  {
+                    "id": "line",
+                    "text": "Only the x-axis"
+                  }
+                ]
+              },
+              "metadata": {
+                "question_id": "q_0033",
+                "seq": 33,
+                "answer": {
+                  "question_id": "q_0033",
+                  "selected": [
+                    "all"
+                  ]
+                },
+                "auto_result": "fail",
+                "revealed": false,
+                "misses_in_a_row": 1,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1796445240000,
+              "completed": 1796445310000
+            }
+          }
+        ],
+        "time": {
+          "created": 1796445180000,
+          "firstToken": 1796445200000,
+          "streamed": 1796445310000,
+          "completed": 1796445310000
+        },
+        "finish": "tool-calls",
+        "cost": 0.06,
+        "tokens": {
+          "input": 1240,
+          "output": 260,
+          "reasoning": 180,
+          "cache": {
+            "read": 9100,
+            "write": 210
+          }
+        }
+      },
+      {
+        "id": "msg_la_0040",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_la_grade_0033",
+            "name": "learn_grade",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "question_id": "q_0033",
+                "result": "fail",
+                "note": "counted three vectors as three independent directions"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "recorded: check · fail · prompted true\nlevel basis 2 -> 2\nmisses in a row: 1 · may_explain false"
+                }
+              ],
+              "metadata": {
+                "level_change": {
+                  "from": 2,
+                  "to": 2
+                },
+                "misses_in_a_row": 1,
+                "may_explain": false,
+                "map": "Topic: Span, independence, and basis     overall: ████░░░░░░  40%\n-----------------------------------------------------------------\nSpan                   [████████░░]  4/5  * independent\nLinear independence    [██████░░░░]  3/5  <- current focus\nBasis                  [████░░░░░░]  2/5\nDimension              [████░░░░░░]  2/5\nRank-nullity           [████░░░░░░]  2/5\nCoordinates            [██░░░░░░░░]  1/5\nChange of basis        [░░░░░░░░░░]  0/5\n-----------------------------------------------------------------\n0 unaware · 1 heard of it · 2 can follow along · 3 can do with help\n4 can do independently · 5 can teach it / handle edge cases\n"
+              }
+            },
+            "time": {
+              "created": 1796445320000,
+              "completed": 1796445321000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_explain_0034",
+            "name": "learn_explain",
+            "executed": true,
+            "state": {
+              "status": "error",
+              "input": {
+                "subskill": "basis",
+                "reason": "after_attempts",
+                "summary": "The third entry of a v1 + b v2 + c v3 is always 0, so these three never leave the plane z = 0."
+              },
+              "error": {
+                "message": "ask a narrower question first: learn_explain(after_attempts) needs 2 misses in a row on 'basis', has 1"
+              }
+            },
+            "time": {
+              "created": 1796445322000,
+              "completed": 1796445323000
+            }
+          },
+          {
+            "type": "text",
+            "text": "Use only the two vectors your answer relied on."
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0034",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "find_flaw",
+                "kind": "free",
+                "prompt": "Claim: because v3 = (1,1,0) is the vector that was not already covered by v1 and v2, adding it lets you reach (0,0,1). Find the flaw in that claim.",
+                "reference_answer": "v3 = v1 + v2, so every combination a v1 + b v2 + c v3 = (a + c, b + c, 0): the third entry is 0 whatever c is.",
+                "rubric": "works out the third entry of the combination, and does not credit the diagonal direction with a third coordinate"
+              },
+              "metadata": {
+                "question_id": "q_0034",
+                "seq": 34,
+                "answer": {
+                  "question_id": "q_0034",
+                  "text": "v3 is the new direction, so it must carry the third coordinate: taking c = 1 gives third entry 1 and you reach (0,0,1).",
+                  "thinking": "a and b cover x and y, so the leftover vector has to cover z.",
+                  "confidence": 4
+                },
+                "revealed": false,
+                "misses_in_a_row": 2,
+                "may_explain": true
+              }
+            },
+            "time": {
+              "created": 1796445340000,
+              "completed": 1796445440000
+            }
+          }
+        ],
+        "time": {
+          "created": 1796445320000,
+          "firstToken": 1796445330000,
+          "streamed": 1796445440000,
+          "completed": 1796445440000
+        },
+        "finish": "tool-calls",
+        "cost": 0.08,
+        "tokens": {
+          "input": 1480,
+          "output": 340,
+          "reasoning": 220,
+          "cache": {
+            "read": 10400,
+            "write": 240
+          }
+        }
+      },
+      {
+        "id": "msg_la_0041",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_la_grade_0034",
+            "name": "learn_grade",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "question_id": "q_0034",
+                "result": "fail",
+                "note": "gave the redundant vector a coordinate it cannot supply",
+                "misconception": "the vector that was 'new' supplies a coordinate of its own, even when its third entry is 0"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "recorded: check · fail · prompted true\nmisconception logged on basis, exposed by q_0034\nlevel basis 2 -> 2\nmisses in a row: 2 · may_explain true"
+                }
+              ],
+              "metadata": {
+                "level_change": {
+                  "from": 2,
+                  "to": 2
+                },
+                "misses_in_a_row": 2,
+                "may_explain": true,
+                "map": "Topic: Span, independence, and basis     overall: ████░░░░░░  40%\n-----------------------------------------------------------------\nSpan                   [████████░░]  4/5  * independent\nLinear independence    [██████░░░░]  3/5  <- current focus\nBasis                  [████░░░░░░]  2/5\nDimension              [████░░░░░░]  2/5\nRank-nullity           [████░░░░░░]  2/5\nCoordinates            [██░░░░░░░░]  1/5\nChange of basis        [░░░░░░░░░░]  0/5\n-----------------------------------------------------------------\n0 unaware · 1 heard of it · 2 can follow along · 3 can do with help\n4 can do independently · 5 can teach it / handle edge cases\n"
+              }
+            },
+            "time": {
+              "created": 1796445450000,
+              "completed": 1796445451000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_explain_0035",
+            "name": "learn_explain",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "reason": "after_attempts",
+                "summary": "The third entry of a v1 + b v2 + c v3 is a·0 + b·0 + c·0, so it is 0 for every a, b and c: these three never leave the plane z = 0. A set is a basis when it spans the space and nothing in it is redundant; a set that spans and is still redundant gives two different coordinate pairs for the same point, which is why it cannot be a basis."
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "recorded: told · after_attempts · seq 35\nthe retest has to be at least two questions away (seq 38 or later)"
+                }
+              ],
+              "metadata": {
+                "recorded": true,
+                "kind": "told",
+                "seq": 35,
+                "reason": "after_attempts"
+              }
+            },
+            "time": {
+              "created": 1796445460000,
+              "completed": 1796445461000
+            }
+          },
+          {
+            "type": "text",
+            "text": "Two guided checks, then the same question cold."
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0036",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "apply",
+                "kind": "choice",
+                "prompt": "With v1 = (1,0,0), v2 = (0,1,0), v3 = (1,1,0): which point does 2·v1 + 3·v2 − v3 reach?",
+                "options": [
+                  {
+                    "id": "a",
+                    "text": "(1, 2, 0)"
+                  },
+                  {
+                    "id": "b",
+                    "text": "(3, 4, 0)"
+                  },
+                  {
+                    "id": "c",
+                    "text": "(3, 4, 1)"
+                  }
+                ]
+              },
+              "metadata": {
+                "question_id": "q_0036",
+                "seq": 36,
+                "answer": {
+                  "question_id": "q_0036",
+                  "selected": [
+                    "a"
+                  ]
+                },
+                "auto_result": "pass",
+                "revealed": false,
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1796445480000,
+              "completed": 1796445530000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0037",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "apply",
+                "kind": "free",
+                "prompt": "Take c = 7. Where does 7·v3 land, and what does that say about the third coordinate?",
+                "reference_answer": "(7, 7, 0); the third coordinate stays 0.",
+                "rubric": "computes the point and states that the third entry cannot move"
+              },
+              "metadata": {
+                "question_id": "q_0037",
+                "seq": 37,
+                "answer": {
+                  "question_id": "q_0037",
+                  "text": "(7, 7, 0), so the third coordinate is still zero.",
+                  "confidence": 5
+                },
+                "revealed": false,
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1796445540000,
+              "completed": 1796445590000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0038",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "recall",
+                "kind": "free",
+                "prompt": "Cold, nothing in front of you: why can no combination of v1, v2 and v3 reach (0,0,1)?",
+                "reference_answer": "every combination has third entry 0, and (0,0,1) has third entry 1.",
+                "rubric": "gives the third entry of the general combination, not an example"
+              },
+              "metadata": {
+                "question_id": "q_0038",
+                "seq": 38,
+                "answer": {
+                  "question_id": "q_0038",
+                  "text": "a v1 + b v2 + c v3 = (a + c, b + c, 0), and no choice of a, b, c makes the last entry 1.",
+                  "confidence": 5
+                },
+                "revealed": false,
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1796445620000,
+              "completed": 1796445710000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0039",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "move": "challenge",
+                "kind": "free",
+                "prompt": "Someone counters: (1,0,0), (0,1,0) and (1,1,0) still span a plane, and three vectors are more generous than two, so this must be a better basis of that plane than (1,0,0), (0,1,0). Answer them.",
+                "reference_answer": "The three span the same plane as the first two, so the third is redundant: a basis has to be as small as it can be, otherwise coordinates stop being unique.",
+                "rubric": "says the third vector adds nothing to the span, and ties redundancy to unique coordinates"
+              },
+              "metadata": {
+                "question_id": "q_0039",
+                "seq": 39,
+                "answer": {
+                  "question_id": "q_0039",
+                  "text": "It spans the same plane, so the extra vector buys nothing; and 2·v1 + 3·v2 − v3 reaches (1, 2, 0) the same as a pair of coordinates would, so the coordinates are not unique. Smaller and still spanning is the point.",
+                  "confidence": 5
+                },
+                "revealed": false,
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1796445740000,
+              "completed": 1796445860000
+            }
+          }
+        ],
+        "time": {
+          "created": 1796445450000,
+          "firstToken": 1796445455000,
+          "streamed": 1796445860000,
+          "completed": 1796445860000
+        },
+        "finish": "tool-calls",
+        "cost": 0.14,
+        "tokens": {
+          "input": 2360,
+          "output": 620,
+          "reasoning": 300,
+          "cache": {
+            "read": 16200,
+            "write": 390
+          }
+        }
+      },
+      {
+        "id": "msg_la_0042",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "tool",
+            "id": "call_la_grade_0039",
+            "name": "learn_grade",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "question_id": "q_0039",
+                "result": "pass",
+                "note": "held the redundancy argument under the push, and tied it to unique coordinates"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "recorded: check · pass · prompted false · tags [challenge_defended]\nlevel basis 2 -> 2\n2 distinct passes since the last change (q_0038, q_0039), both spaced from the telling at seq 35"
+                }
+              ],
+              "metadata": {
+                "level_change": {
+                  "from": 2,
+                  "to": 2
+                },
+                "misses_in_a_row": 0,
+                "may_explain": true,
+                "map": "Topic: Span, independence, and basis     overall: ████░░░░░░  40%\n-----------------------------------------------------------------\nSpan                   [████████░░]  4/5  * independent\nLinear independence    [██████░░░░]  3/5  <- current focus\nBasis                  [████░░░░░░]  2/5\nDimension              [████░░░░░░]  2/5\nRank-nullity           [████░░░░░░]  2/5\nCoordinates            [██░░░░░░░░]  1/5\nChange of basis        [░░░░░░░░░░]  0/5\n-----------------------------------------------------------------\n0 unaware · 1 heard of it · 2 can follow along · 3 can do with help\n4 can do independently · 5 can teach it / handle edge cases\n"
+              }
+            },
+            "time": {
+              "created": 1796445870000,
+              "completed": 1796445871000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_skillmap_0040",
+            "name": "learn_skillmap_update",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "basis",
+                "to": 3
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "level change: basis 2 -> 3\ntwo independent passes since the last change, one of them three questions after the telling at seq 35"
+                }
+              ],
+              "metadata": {
+                "level_change": {
+                  "from": 2,
+                  "to": 3
+                },
+                "map": "Topic: Span, independence, and basis     overall: ████░░░░░░  43%\n-----------------------------------------------------------------\nSpan                   [████████░░]  4/5  * independent\nLinear independence    [██████░░░░]  3/5  <- current focus\nBasis                  [██████░░░░]  3/5\nDimension              [████░░░░░░]  2/5\nRank-nullity           [████░░░░░░]  2/5\nCoordinates            [██░░░░░░░░]  1/5\nChange of basis        [░░░░░░░░░░]  0/5\n-----------------------------------------------------------------\n0 unaware · 1 heard of it · 2 can follow along · 3 can do with help\n4 can do independently · 5 can teach it / handle edge cases\n"
+              }
+            },
+            "time": {
+              "created": 1796445880000,
+              "completed": 1796445881000
+            }
+          }
+        ],
+        "time": {
+          "created": 1796445870000,
+          "firstToken": 1796445875000,
+          "streamed": 1796445881000,
+          "completed": 1796445881000
+        },
+        "finish": "tool-calls",
+        "cost": 0.05,
+        "tokens": {
+          "input": 2810,
+          "output": 240,
+          "reasoning": 140,
+          "cache": {
+            "read": 18900,
+            "write": 120
+          }
+        }
+      }
+    ],
+    "ses_01j9m1v02e8p3ktnq7bw5dxh6": [
+      {
+        "id": "msg_la_0020",
+        "type": "user",
+        "text": "Span and independence, 40 minutes. I can check a pair of vectors by eye; three of them I cannot.",
+        "time": {
+          "created": 1793989440000
+        }
+      },
+      {
+        "id": "msg_la_0021",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "reasoning",
+            "text": "Independence is at 1. The pair test is recognition, not a method; the three-vector case is where the zero-combination condition has to be applied. Ask for the condition about a pair first, then push to three.",
+            "time": {
+              "created": 1793989560000,
+              "completed": 1793989620000
+            }
+          },
+          {
+            "type": "text",
+            "text": "Then give me the condition, not a test: when is a pair independent?"
+          },
+          {
+            "type": "tool",
+            "id": "call_la_ask_0010",
+            "name": "learn_ask",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "subskill": "independence",
+                "move": "explain_why",
+                "kind": "free",
+                "prompt": "When is a pair of vectors independent? Give the condition, not a test you would run.",
+                "reference_answer": "c1 v1 + c2 v2 = 0 has c1 = c2 = 0 as its only solution.",
+                "rubric": "states the zero-combination condition rather than comparing entries"
+              },
+              "metadata": {
+                "question_id": "q_0010",
+                "seq": 10,
+                "answer": {
+                  "question_id": "q_0010",
+                  "text": "They are independent when c1 v1 + c2 v2 = 0 has only the solution c1 = c2 = 0.",
+                  "confidence": 4
+                },
+                "revealed": false,
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1793989680000,
+              "completed": 1793992800000
+            }
+          },
+          {
+            "type": "tool",
+            "id": "call_la_grade_0010",
+            "name": "learn_grade",
+            "executed": true,
+            "state": {
+              "status": "completed",
+              "input": {
+                "question_id": "q_0010",
+                "result": "pass",
+                "note": "gave the zero-combination condition, unprompted"
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "recorded: check · pass · prompted false\nlevel independence 1 -> 1"
+                }
+              ],
+              "metadata": {
+                "level_change": {
+                  "from": 1,
+                  "to": 1
+                },
+                "misses_in_a_row": 0,
+                "may_explain": false
+              }
+            },
+            "time": {
+              "created": 1793992860000,
+              "completed": 1793992861000
+            }
+          }
+        ],
+        "time": {
+          "created": 1793989560000,
+          "firstToken": 1793989620000,
+          "streamed": 1793992860000,
+          "completed": 1793992860000
+        },
+        "finish": "tool-calls",
+        "cost": 0.09,
+        "tokens": {
+          "input": 1620,
+          "output": 380,
+          "reasoning": 240,
+          "cache": {
+            "read": 11800,
+            "write": 260
+          }
+        }
+      },
+      {
+        "id": "msg_la_0022",
+        "type": "assistant",
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "Three vectors now, and nothing in front of you."
+          }
+        ],
+        "time": {
+          "created": 1793993280000,
+          "firstToken": 1793993290000,
+          "streamed": 1793993400000,
+          "completed": 1793993400000
+        },
+        "finish": "stop",
+        "cost": 0.04,
+        "tokens": {
+          "input": 980,
+          "output": 120,
+          "reasoning": 90,
+          "cache": {
+            "read": 14200,
+            "write": 90
+          }
+        }
+      }
+    ]
+  },
+  "question": {
+    "id": "frm_la_0040",
+    "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+    "title": "",
+    "fields": [
+      {
+        "key": "q0",
+        "type": "string",
+        "title": "Predict",
+        "description": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+        "custom": true,
+        "options": [
+          {
+            "value": "flip",
+            "label": "(3, 2) — the pair swaps over",
+            "description": "The coordinates trade places because the basis vectors did."
+          },
+          {
+            "value": "same",
+            "label": "(2, 3) — a point is a point",
+            "description": "The coordinates name the point itself, so they cannot depend on the basis."
+          },
+          {
+            "value": "sum",
+            "label": "(5, −1) — add, then subtract",
+            "description": "Work on the two entries of the old pair and keep the result in the same order."
+          }
+        ]
+      }
+    ]
+  },
+  "stream": {
+    "session": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+    "events": [
+      {
+        "t": 0.3,
+        "type": "session.execution.started",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044"
+        }
+      },
+      {
+        "t": 0.45,
+        "type": "session.step.started",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "agent": "learn",
+          "model": {
+            "id": "claude-sonnet-5-5",
+            "providerID": "anthropic",
+            "variant": "medium"
+          },
+          "started": 1796446260000
+        }
+      },
+      {
+        "t": 0.6,
+        "type": "session.step.first-token",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044"
+        }
+      },
+      {
+        "t": 1.1,
+        "type": "session.reasoning.started",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0
+        }
+      },
+      {
+        "t": 1.2,
+        "type": "session.reasoning.delta",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0,
+          "delta": "Basis held under the challenge, so the next thing is coordinates depending on the basis. The prediction is the check: if they say a point's coordinates cannot move, the change-of-basis matrix is what they are missing."
+        }
+      },
+      {
+        "t": 1.6,
+        "type": "session.reasoning.ended",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0
+        }
+      },
+      {
+        "t": 1.9,
+        "type": "session.text.started",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0
+        }
+      },
+      {
+        "t": 2.0,
+        "type": "session.text.delta",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0,
+          "delta": "Same point, different basis. Predict before you compute."
+        }
+      },
+      {
+        "t": 2.2,
+        "type": "session.text.ended",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "ordinal": 0
+        }
+      },
+      {
+        "t": 2.5,
+        "type": "session.tool.input.started",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "id": "call_la_ask_0040",
+          "name": "learn_ask"
+        }
+      },
+      {
+        "t": 2.7,
+        "type": "session.tool.called",
+        "data": {
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "assistantMessageID": "msg_la_0044",
+          "id": "call_la_ask_0040",
+          "name": "learn_ask",
+          "executed": true,
+          "input": {
+            "subskill": "coordinates",
+            "move": "predict",
+            "kind": "choice",
+            "prompt": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+            "options": [
+              {
+                "id": "flip",
+                "text": "(3, 2) — the pair swaps over"
+              },
+              {
+                "id": "same",
+                "text": "(2, 3) — a point is a point"
+              },
+              {
+                "id": "sum",
+                "text": "(5, −1) — add, then subtract"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "t": 2.85,
+        "type": "form.created",
+        "data": {
+          "id": "frm_la_0040",
+          "sessionID": "ses_01j9m4q7b3k2c8xr5d6nvw0t",
+          "title": "",
+          "fields": [
+            {
+              "key": "q0",
+              "type": "string",
+              "title": "Predict",
+              "description": "Here are two bases of R^2: e1 = (1,0), e2 = (0,1), and f1 = (1,1), f2 = (1,−1). A point has coordinates (2, 3) in the first basis. Predict what the same point's coordinates are in the second, before you compute anything.",
+              "custom": true,
+              "options": [
+                {
+                  "value": "flip",
+                  "label": "(3, 2) — the pair swaps over",
+                  "description": "The coordinates trade places because the basis vectors did."
+                },
+                {
+                  "value": "same",
+                  "label": "(2, 3) — a point is a point",
+                  "description": "The coordinates name the point itself, so they cannot depend on the basis."
+                },
+                {
+                  "value": "sum",
+                  "label": "(5, −1) — add, then subtract",
+                  "description": "Work on the two entries of the old pair and keep the result in the same order."
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "reply": [
+    {
+      "t": 0.4,
+      "type": "session.execution.started",
+      "data": {}
+    },
+    {
+      "t": 0.6,
+      "type": "session.step.started",
+      "data": {
+        "agent": "learn",
+        "model": {
+          "id": "claude-sonnet-5-5",
+          "providerID": "anthropic",
+          "variant": "medium"
+        }
+      }
+    },
+    {
+      "t": 1.0,
+      "type": "session.text.started",
+      "data": {
+        "ordinal": 0
+      }
+    },
+    {
+      "t": 1.1,
+      "type": "session.text.delta",
+      "data": {
+        "ordinal": 0,
+        "delta": "Answer the open question first; the sitting is waiting on it."
+      }
+    },
+    {
+      "t": 1.4,
+      "type": "session.text.ended",
+      "data": {
+        "ordinal": 0
+      }
+    },
+    {
+      "t": 1.7,
+      "type": "session.step.ended",
+      "data": {}
+    },
+    {
+      "t": 1.8,
+      "type": "session.execution.succeeded",
+      "data": {}
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{"id":"ses_01ja10rs1ownr","title":"Rust ownership › Moves and borrows","type":"meta","updated":"2026-11-18T19:30:00Z"}
+{"data":{"agent":"learn","sessionID":"ses_01ja10rs1ownr"},"type":"session.created"}
+{"data":{"sessionID":"ses_01ja10rs1ownr","text":"Learning sitting, 40 minutes: the borrow checker as a proof"},"type":"session.prompted"}
+{"data":{"agent":"learn","model":{"id":"gpt-6-astra","providerID":"openai"},"sessionID":"ses_01ja10rs1ownr"},"type":"session.step.started"}
+{"data":{"id":"call_rust_1","input":{"kind":"free","move":"find_flaw","prompt":"Find the borrow that cannot be made to compile, and say why.","subskill":"borrows"},"name":"learn_ask","sessionID":"ses_01ja10rs1ownr"},"type":"session.tool.called"}
+{"data":{"content":[{"text":"found it; borrows 3 -> 4","type":"text"}],"id":"call_rust_1","sessionID":"ses_01ja10rs1ownr"},"type":"session.tool.success"}
+{"data":{"id":"call_rust_2","input":{"title":"Moves, borrows, and the checker as a proof"},"name":"learn_lesson_save","sessionID":"ses_01ja10rs1ownr"},"type":"session.tool.called"}
+{"data":{"content":[{"text":"lessons/2026-11-18-moves-borrows-and-the-checker-as-a-proof.md","type":"text"}],"id":"call_rust_2","sessionID":"ses_01ja10rs1ownr"},"type":"session.tool.success"}
+{"data":{"reason":"end_turn","sessionID":"ses_01ja10rs1ownr"},"type":"session.execution.succeeded"}

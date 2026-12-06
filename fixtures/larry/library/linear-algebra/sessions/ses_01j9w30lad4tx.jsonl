@@ -1,0 +1,7 @@
+{"id":"ses_01j9w30lad4tx","title":"Linear Algebra › Review, due subskills","type":"meta","updated":"2026-12-02T19:45:00Z"}
+{"data":{"agent":"review","sessionID":"ses_01j9w30lad4tx"},"type":"session.created"}
+{"data":{"sessionID":"ses_01j9w30lad4tx","text":"review sitting, 30 minutes"},"type":"session.prompted"}
+{"data":{"agent":"review","model":{"id":"claude-sonnet-5-5","providerID":"anthropic"},"sessionID":"ses_01j9w30lad4tx"},"type":"session.step.started"}
+{"data":{"id":"call_review_1","input":{"kind":"free","move":"review","prompt":"Cold: which condition makes a set independent?","subskill":"independence"},"name":"learn_ask","sessionID":"ses_01j9w30lad4tx"},"type":"session.tool.called"}
+{"data":{"content":[{"text":"graded fail; independence 4 -> 3","type":"text"}],"id":"call_review_1","sessionID":"ses_01j9w30lad4tx"},"type":"session.tool.success"}
+{"data":{"reason":"end_turn","sessionID":"ses_01j9w30lad4tx"},"type":"session.execution.succeeded"}

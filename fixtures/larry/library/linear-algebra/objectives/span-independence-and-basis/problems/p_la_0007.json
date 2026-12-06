@@ -1,0 +1,8 @@
+{
+  "id": "p_la_0007",
+  "statement": "Take the basis f1 = (1,1), f2 = (1,-1) of R^2. A point has coordinates (2,3) in the standard basis. Find its coordinates in the f-basis without inverting a matrix, then say what changes if f1 and f2 are replaced by 2f1 and 2f2.",
+  "solution": "Solve a f1 + b f2 = (2,3): a + b = 2 and a - b = 3, so a = 5/2 and b = -1/2. Doubling both basis vectors halves both coordinates, so the same point reads (5/4,-1/4): the coordinates belong to the pair, not to the point alone.",
+  "outcome": "pending",
+  "created": "2026-11-29T19:00:00Z",
+  "subskill": "coordinates"
+}

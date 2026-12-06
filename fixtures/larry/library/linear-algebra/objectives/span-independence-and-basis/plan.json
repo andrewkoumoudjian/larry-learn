@@ -1,0 +1,67 @@
+{
+  "version": 1,
+  "nodes": [
+    {
+      "id": "n1",
+      "label": "Span: every linear combination",
+      "subskill": "span",
+      "deps": [],
+      "state": "done"
+    },
+    {
+      "id": "n2",
+      "label": "Independence: the zero-combination test",
+      "subskill": "independence",
+      "deps": [
+        "n1"
+      ],
+      "state": "current"
+    },
+    {
+      "id": "n3",
+      "label": "Basis: spanning plus nothing spare",
+      "subskill": "basis",
+      "deps": [
+        "n2"
+      ],
+      "state": "todo"
+    },
+    {
+      "id": "n4",
+      "label": "Dimension: the size of any basis",
+      "subskill": "dimension",
+      "deps": [
+        "n3"
+      ],
+      "state": "todo"
+    },
+    {
+      "id": "n5",
+      "label": "Rank-nullity: the count that ties them",
+      "subskill": "rank-nullity",
+      "deps": [
+        "n4"
+      ],
+      "state": "todo"
+    },
+    {
+      "id": "n6",
+      "label": "Coordinates: naming a point in a basis",
+      "subskill": "coordinates",
+      "deps": [
+        "n5"
+      ],
+      "state": "todo"
+    },
+    {
+      "id": "n7",
+      "label": "Change of basis: one point, two pairs",
+      "subskill": "change-of-basis",
+      "deps": [
+        "n6"
+      ],
+      "state": "todo"
+    }
+  ],
+  "updated": "2026-12-05T04:30:00Z"
+}
