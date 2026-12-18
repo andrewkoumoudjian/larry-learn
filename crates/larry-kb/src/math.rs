@@ -120,7 +120,7 @@ struct Plan {
 
 /// Read every formula region of a document and return the repaired Markdown per page.
 ///
-/// Fenced against panics, like the extraction pass it follows: a region read is another PDFium-free
+/// Fenced against panics, like the extraction pass it follows: a region read is another render-free
 /// but fallible parse of a real-world file.
 pub fn repair(bytes: &[u8], extract: &PdfExtract) -> Result<MathRepair> {
     crate::error::catching("pdf math regions", || read(bytes, extract))

@@ -1,5 +1,10 @@
 # Knowledge base spike (worker R2) — a per-subject textbook index in Rust
 
+> **Since this was written:** pages, figure crops, page text and outlines are drawn and read by
+> Darkline's engine (`reader-core`, `crates/larry-kb/src/render.rs`), linked into the app. PDFium,
+> `firecrawl-pdfium`, its download and `PDFIUM_LIB_PATH` are gone; where this note says PDFium below,
+> it records what the spike measured.
+
 Status: phase 2. `crates/larry-kb` is the library, and it is **wired into the tutor**:
 `learn_source_search` and `learn_source_ingest` in `larry-mcp`, plus `KbProvider` for code mode. Not yet
 wired into the desktop app's screens (the Library UI has no sources page).

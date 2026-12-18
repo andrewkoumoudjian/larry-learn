@@ -25,6 +25,10 @@ pub mod library;
 pub mod materials;
 pub mod annotate;
 pub mod sources;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod viewer;
+#[cfg(target_arch = "wasm32")]
+#[path = "viewer_web.rs"]
 pub mod viewer;
 
 pub(crate) use sources::open_source;
@@ -125,7 +129,7 @@ impl Feature<App> for LarryFeature {
             larry_acp::shell_path::warm_user_path();
             library::setup(s);
         });
-        builder.add_setup("larry.viewer", |_s: &mut App, waker| viewer::setup(waker));
+        builder.add_setup("larry.viewer", |s: &mut App, waker| viewer::setup(s, waker));
         builder.register_escape_layer(opencode_kernel::EscapeLayer::<App>::new(
             "escape.larry_dialog",
             crate::overlays::escape_band::PAGE_POPOVER,
@@ -144,9 +148,9 @@ impl Feature<App> for LarryFeature {
                 library::poll_imports(s, tx);
                 lesson::poll(s, tx);
                 sources::drain(s, tx);
-                viewer::poll(s);
+                let read = viewer::poll(s, tx);
                 annotate::poll(s);
-                ask::poll(s, tx)
+                ask::poll(s, tx) || read
             })
             .after("panels.poll");
     }

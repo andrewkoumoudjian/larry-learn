@@ -295,6 +295,8 @@ fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
             if let Some(hz) = f.refresh_hz() { display_hz_enc.set(Some(hz)); }
             crate::telemetry::encoded(f);
             crate::files::trace::frame(f);
+            #[cfg(not(target_arch = "wasm32"))]
+            larry_reader::on_frame_encoded(f);
         })
         .on_frame_drawn(move |rt| {
             if let Some(hz) = display_hz.get() {
@@ -380,6 +382,8 @@ fn window(mut w: Window, frame: Option<Frame>) -> WindowSpec<App> {
             s.plugins.restarts.cancel_all();
             let scheduler = s.kernel.scheduler.clone();
             scheduler.run_close(s);
+            #[cfg(not(target_arch = "wasm32"))]
+            crate::surfaces::larry::viewer::flush(s);
             s.save_on_close();
         })
         .on_rest(crate::App::rest);

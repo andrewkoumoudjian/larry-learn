@@ -30,7 +30,7 @@ Decoupled Rust feature crates in a flat, parallel layer with zero cross-feature 
 | `features/larry-ask` | `opencode-feature-larry-ask` | Larry's Socratic question dock (`learn_ask`): choice/free/explain-back answers, optional think-out-loud, confidence, the command bar (Just tell me, Harder, Easier, Show progress, Save state), and the `DockState` machine |
 | `features/larry-lesson` | `opencode-feature-larry-lesson` | Larry lesson panel: the current objective, level ladder, misconceptions, and sitting progress beside the session |
 | `features/larry-library` | `opencode-feature-larry-library` | Larry Library home (classes, subjects, due reviews) and the subject dashboard |
-| `features/larry-sources` | `opencode-feature-larry-sources` | Larry's source viewer: the subject's textbook page beside the session, the cited passage tinted, highlights and ink on the page, and *Ask Larry* on a selection |
+| `features/larry-sources` | `opencode-feature-larry-sources` | What Larry adds around an open source: the *Note · Ask Larry* bar over a selected passage, the note field, the notes strip, and the page a cited section starts on |
 | `features/mcp` | `opencode-feature-mcp` | MCP server toggle state machine, MCPs dialog, and browser OAuth sign-in dialog |
 | `features/mentions` | `opencode-feature-mentions` | Composer `@` mentions popover, search state machine, badges, session chips, and wire encoding |
 | `features/narrow` | `opencode-feature-narrow` | Narrow-window (`< 768` px) layout mode, view switcher, tabs/More drawers, and draggable sheets |
@@ -68,6 +68,7 @@ Shell kernel, UI foundation, headless runtime, platform utilities, and embeddabl
 | `crates/larry-backend` | `larry-backend` | The ACP backend behind `opencode_kit::client::Server`: `session/update` translated to opencode's `session.*` events, the app's reads answered from local state, sessions persisted as `<subject>/sessions/<id>.jsonl` (AGPL-3.0-only) |
 | `crates/larry-codemode` | `larry-codemode` | Code mode for Larry's MCP server: one tool that runs a sandboxed script against the real library (AGPL-3.0-only) |
 | `crates/larry-kb` | `larry-kb` | Larry's per-subject knowledge base: ingest, chunk, embed, retrieve, anchor (AGPL-3.0-only) |
+| `crates/larry-reader` | `larry-reader` | Darkline's whole PDF reader inside a panel: a second Rune runtime drawn into the window's frame, and jumps to a cited passage (native only, AGPL-3.0-only) |
 | `crates/larry-library` | `larry-library` | Larry's library on disk: read model and atomic writers (`docs/larry/PLAN.md` §3) (AGPL-3.0-only) |
 | `crates/larry-mcp` | `larry-mcp` | Larry's in-app MCP server: the `learn_*` tools, a blocking `learn_ask`, and the ACP MCP descriptors for both transports (AGPL-3.0-only) |
 | `crates/larry-pedagogy` | `larry-pedagogy` | Larry's teaching text: doctrine, mode preambles, subagent briefs and the `AGENTS.md` template (AGPL-3.0-only) |

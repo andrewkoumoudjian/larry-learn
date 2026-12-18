@@ -1,33 +1,31 @@
-//! The three views: the floating action bar over a selection, the note field, and the Notes list.
+//! The three views: the floating action bar over a selection, the note field, and the notes strip.
 //!
 //! All three borrow from a rune surface rather than drawing one (DESIGN.md §1): the bar is the
-//! timeline's quote-comment popover, the field is the composer's comment card, the list is the
-//! outline's rows (`opencode_ui::panel_chrome::ROW_H`) after the file panel's. One ink, one accent,
-//! and the accent is never here — a mark in the source viewer already carries it (DESIGN.md §2).
+//! timeline's quote-comment popover, the field is the composer's comment card, the list is the file
+//! panel's rows (`opencode_ui::panel_chrome::ROW_H`). One ink, and no accent (DESIGN.md §2).
 
 use larry_library::annotations::{Annotation, Author};
 use opencode_ui::panel_chrome::ROW_H;
 use opencode_ui::palette::{Pal, kit};
+use opencode_ui::scroller::{Bar, scroller};
 use opencode_ui::style::{composer_fill, UI, UI_SMALL};
 use opencode_ui::widgets;
-use rune::{Anim, El, Transition, Tx, row, text};
+use rune::{Anim, El, Transition, Tx, row, rule, text};
 use rune_kit::{ButtonVariant, TextInput};
 
 use crate::annotate::{AnnotateHost, Event, SelectionState};
-use crate::host::{SourcesHost, dispatch};
-use crate::state::ViewerEvent;
 
 const INSTANT: Anim = Anim::INSTANT;
 
 /// The note field's width: a text field and a footer of buttons, not a dialog.
 const EDITOR_W: f32 = 320.0;
-/// Tall enough for the field's three lines and its footer, for keeping it inside the page.
+/// Tall enough for the field's three lines and its footer, for keeping it inside the pane.
 const EDITOR_H: f32 = 104.0;
 
-/// The bar's own size, for keeping it inside the page: the three labels at `UI` with `action`'s 9 pt
+/// The bar's own size, for keeping it inside the pane: the two labels at `UI` with `action`'s 9 pt
 /// sides, the 2 pt gaps between them, and the frame's 2 pt padding, 24 pt tall plus that padding.
 fn bar_size() -> [f32; 2] {
-    const LABELS: [&str; 3] = ["Highlight", "Note", "Ask Larry"];
+    const LABELS: [&str; 2] = ["Note", "Ask Larry"];
     let mut wide = 4.0;
     for label in LABELS {
         wide += rune::text::measure(label, &[], UI, None).0 + 18.0;
@@ -35,8 +33,8 @@ fn bar_size() -> [f32; 2] {
     [wide + 2.0 * (LABELS.len() - 1) as f32, 28.0]
 }
 
-/// Where a floating box goes, kept inside the page it is about: a passage selected at the page's right
-/// edge must not put its actions off the pane.
+/// Where a floating box goes, kept inside the pane: a passage selected at its right edge must not put
+/// its actions off it.
 fn fitted(at: [f32; 2], size: [f32; 2], room: [f32; 2]) -> [f32; 2] {
     [
         at[0].clamp(0.0, (room[0] - size[0]).max(0.0)),
@@ -44,15 +42,14 @@ fn fitted(at: [f32; 2], size: [f32; 2], room: [f32; 2]) -> [f32; 2] {
     ]
 }
 
-/// The **Highlight · Note · Ask Larry** bar over the settled selection, where the selection put it.
+/// The **Note · Ask Larry** bar over the settled selection, where the selection put it.
 ///
 /// The frame is the official quote toolbar's (`features/annotations/src/quote/mod.rs`'s
 /// `bar_frame_shell`): the composer's fill, a 0.5 pt ring, the raised shadow, 8 pt corners, and it
 /// comes and goes at once. Pressing it leaves the selection, and the reader's caret, where they are
 /// (`.keeps_text_selection`).
 ///
-/// `room` is the page box it floats in: the bar is kept inside it, so a passage selected at the page's
-/// right edge does not put its actions off the pane.
+/// `room` is the pane it floats in, and is kept inside.
 pub fn bar<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> Option<El> {
     let state = host.annotate().state.clone();
     let SelectionState::Selected { selection } = &state else {
@@ -63,7 +60,6 @@ pub fn bar<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> Opti
         .key("annotate-actions")
         .gap(2.0)
         .center_y()
-        .child(action::<H>(p, "annotate-highlight", "Highlight", |s, _| s.post(Event::Highlight)))
         .child(action::<H>(p, "annotate-note", "Note", |s, _| s.post(Event::Note)))
         .child(action::<H>(p, "annotate-ask", "Ask Larry", |s, _| s.post(Event::Ask)));
     Some(
@@ -119,7 +115,7 @@ fn action<H: AnnotateHost + 'static>(
 
 /// The note field on the passage: the record's words, Save, and — for one that already exists —
 /// Delete. Placed where the bar was, so the press that opened it did not move anything; kept inside
-/// the page box `room` it floats in, so it never clips off the pane.
+/// the pane `room` it floats in.
 pub fn editor<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> Option<El> {
     let annotate = host.annotate();
     let SelectionState::Editing { selection, id, kind, .. } = &annotate.state else {
@@ -186,42 +182,81 @@ pub fn editor<H: AnnotateHost + 'static>(host: &H, p: &Pal, room: [f32; 2]) -> O
     )
 }
 
-/// The Notes list: every annotation on `source`, newest first, each row opening the record in the
-/// field so it can be edited or deleted.
+/// The notes strip under the reader: a line that says how many records the book has, and the records
+/// over it while it is open. Open or closed, no more.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Strip {
+    /// The line alone.
+    #[default]
+    Closed,
+    /// The records over it.
+    Open,
+}
+
+impl Strip {
+    fn flip(&mut self) {
+        *self = match self {
+            Strip::Closed => Strip::Open,
+            Strip::Open => Strip::Closed,
+        };
+    }
+}
+
+/// The line's height.
+const STRIP_H: f32 = 30.0;
+/// The records' most: five and a half rows, so it shows there are more.
+const LIST_H: f32 = ROW_H * 1.5 * 5.5;
+
+/// What is marked in `source`, newest first, under the reader: each row takes the reader to its place
+/// and opens the record, to rewrite or delete.
 ///
-/// A tutor's point carries the strong ink and the learner's own marks the weak one, so who wrote a
-/// row is legible without a colour (DESIGN.md §3). The row's label is the quote; the locator sits
-/// under it in the small weak ink.
-pub fn notes<H: AnnotateHost + 'static>(host: &H, p: &Pal, source: &str) -> El {
+/// `None` when nothing is, so a book nobody annotated shows no empty section (DESIGN.md §6).
+pub fn notes_strip<H: AnnotateHost + 'static>(host: &H, p: &Pal, source: &str) -> Option<El> {
     let mut items: Vec<&Annotation> = host
         .annotations()
         .iter()
-        .filter(|annotation| same_source(&annotation.source, source))
+        .filter(|annotation| same_source(&annotation.source, source) && annotation.page.is_some())
         .collect();
-    items.sort_by(|a, b| b.created.cmp(&a.created));
-    let mut column = row()
-        .key("annotate-notes")
-        .w_full()
-        .h(24.0)
-        .px(10.0)
-        .pt(10.0)
-        .center_y()
-        .child(text("Notes").font(UI_SMALL).color(p.faint));
     if items.is_empty() {
-        column = column.child(text("").font(UI_SMALL));
+        return None;
     }
-    let mut rows = rune::col().key("annotate-notes-rows").w_full().pb(12.0);
-    for annotation in items {
-        let owned = annotation.clone();
-        rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, _: &mut Tx| {
-            s.post(Event::Open(Box::new(owned.clone())));
-        }));
-    }
-    rune::col()
-        .key("annotate-notes-section")
+    items.sort_by(|a, b| b.created.cmp(&a.created));
+    let open = host.strip() == Strip::Open;
+    let count = if items.len() == 1 { "1 note".to_owned() } else { format!("{} notes", items.len()) };
+    let line = row()
+        .key("annotate-strip-line")
         .w_full()
-        .child(column)
-        .child(rows)
+        .h(STRIP_H)
+        .px(12.0)
+        .gap(6.0)
+        .center_y()
+        .role("button")
+        .label(count.clone())
+        .expanded(open)
+        .hover(p.hover)
+        .hover_motion(INSTANT, INSTANT)
+        .on_press_tx(|s: &mut H, tx: &mut Tx| {
+            tx.instant();
+            s.strip_mut().flip();
+        })
+        .child(text(count).font(UI_SMALL).color(p.muted))
+        .child(rune::spacer())
+        .child(text(if open { "Hide" } else { "Show" }).font(UI_SMALL).color(p.faint));
+    let mut strip = rune::col().key("annotate-strip").w_full().shrink_by(0.0).fill(p.bg_base).child(rule(0.5, p.border_muted));
+    if open {
+        let tall = (items.len() as f32 * ROW_H * 1.5 + 8.0).min(LIST_H);
+        let mut rows = rune::col().key("annotate-notes-rows").w_full().py(4.0);
+        for annotation in items {
+            let owned = annotation.clone();
+            rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, _: &mut Tx| {
+                s.go_to(&owned);
+                s.post(Event::Open(Box::new(owned.clone())));
+            }));
+        }
+        let viewport = rune::col().key("annotate-notes-viewport").w_full().h(tall).min_h(0.0);
+        strip = strip.child(scroller("annotate-notes-scroll").bar(Bar::Native).build::<H>(p, viewport, rows)).child(rule(0.5, p.border_muted));
+    }
+    Some(strip.child(line))
 }
 
 /// One row: a 2 pt mark (strong for the tutor's point, the border for the reader's own), the quote,
@@ -252,7 +287,7 @@ fn note_row<H: AnnotateHost + 'static>(
         .px(10.0)
         .gap(8.0)
         .center_y()
-        // The outline's row corner (`view/outline.rs`), so a note reads as a tree row.
+        // A file tree row's corner, so a note reads as one.
         .radius(6.0)
         .hover(p.hover)
         .hover_motion(INSTANT, INSTANT)
@@ -307,60 +342,8 @@ fn mark_locator(annotation: &Annotation, first_line: &str) -> String {
     parts.join(" · ")
 }
 
-/// The viewer's side column section: every annotation on `source`, newest first, each row opening
-/// the page it was made on.
-///
-/// `None` when the source has nothing marked, so a source nobody annotated shows no empty section
-/// (DESIGN.md §6: an empty state is one sentence and one action, and a section is neither). The rows
-/// are the same ones [`notes`] draws; a press jumps to the page, because in the side column the job
-/// is to get the reader to the mark, not to open its field over a page they cannot see.
-pub fn notes_section<H: AnnotateHost + SourcesHost + 'static>(
-    host: &H,
-    p: &Pal,
-    tab: &str,
-    source: &str,
-) -> Option<El> {
-    let mut items: Vec<&Annotation> = host
-        .annotations()
-        .iter()
-        .filter(|annotation| same_source(&annotation.source, source) && annotation.page.is_some())
-        .collect();
-    if items.is_empty() {
-        return None;
-    }
-    items.sort_by(|a, b| b.created.cmp(&a.created));
-    let head = row()
-        .key("annotate-notes")
-        .w_full()
-        .h(24.0)
-        .px(10.0)
-        .pt(10.0)
-        .center_y()
-        .child(text("Notes").font(UI_SMALL).color(p.faint));
-    let mut rows = rune::col().key("annotate-notes-rows").w_full().pb(12.0);
-    for annotation in items {
-        let page = annotation.page.unwrap_or(1);
-        let tab = tab.to_owned();
-        let owned = annotation.clone();
-        rows = rows.child(note_row::<H>(p, annotation, move |s: &mut H, tx: &mut Tx| {
-            tx.instant();
-            // The reader came for the mark, so the page it was made on is the page to show — and the
-            // field opens on it, because a mark you can see is a mark you can rewrite or delete.
-            dispatch(s, &tab, ViewerEvent::OutlinePick { page });
-            s.post(Event::Open(Box::new(owned.clone())));
-        }));
-    }
-    Some(
-        rune::col()
-            .key("annotate-notes-section")
-            .w_full()
-            .child(head)
-            .child(rows),
-    )
-}
-
 /// Whether two source ids name the same file, with or without a leading `sources/`.
-fn same_source(stored: &str, wanted: &str) -> bool {
+pub fn same_source(stored: &str, wanted: &str) -> bool {
     fn key(source: &str) -> &str {
         let source = source.trim().trim_start_matches('/');
         source.strip_prefix("sources/").unwrap_or(source)

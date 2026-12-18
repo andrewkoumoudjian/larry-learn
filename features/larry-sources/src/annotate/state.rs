@@ -7,11 +7,9 @@
 //! a copy of the library.
 //!
 //! ```text
-//! Idle ──Select──► Selected ──Highlight──► Saving ──Saved ok──► Idle
-//!                     │  ▲                   ▲
-//!                     │  └──Escape───────────┘ (a failed write returns to the field)
-//!                     ├──Note / Open──► Editing ──Commit──► Saving
-//!                     │                   └──Delete──► Saving
+//! Idle ──Select──► Selected ──Note / Open──► Editing ──Commit / Delete──► Saving ──Saved ok──► Idle
+//!                     │  ▲                     │  ▲                          │
+//!                     │  └───────Escape────────┘  └───a write that failed────┘
 //!                     └──Ask──► Effect::Ask, Idle   (the passage becomes the prompt's quote)
 //! ```
 
@@ -19,11 +17,13 @@ use larry_library::annotations::{Annotation, AnnotationKind, Author};
 use larry_library::source_link::SourceTarget;
 use rune::machine::{Attempt, Effects, Seq};
 
+/// How far in from the pane's corner a field with no passage on screen opens.
+const CORNER: f32 = 12.0;
+
 /// A passage the reader selected in the source viewer, with everything a record needs about it.
 ///
-/// `rects` are **PDF points** (`[x0, y0, x1, y1]`, top-left origin), as the record stores them; the
-/// viewer's own boxes are fractions of the page, so the host converts with
-/// [`point_rects`](super::overlay::point_rects) before building one.
+/// `rects` are **PDF points** (`[x0, y0, x1, y1]`, top-left origin), as the record stores them and
+/// as the reader answers with them.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Selection {
     /// The source id, or its path under `sources/`.
@@ -109,7 +109,8 @@ impl Selection {
             quote: annotation.quote.clone(),
             prefix: annotation.prefix.clone(),
             suffix: annotation.suffix.clone(),
-            at: anchor(annotation),
+            // Opened from the notes list, not from a place on the page: the field takes the corner.
+            at: [CORNER, CORNER],
         }
     }
 
@@ -126,21 +127,6 @@ impl Selection {
             Some(note) => annotation.with_note(note),
             None => annotation,
         }
-    }
-}
-
-/// Where an existing annotation's mark is, as the corner the bar and the field float at.
-///
-/// A record stores boxes in PDF points and strokes in page fractions, neither of which is the pane's
-/// points, so the bar opens at the mark's own top-left and the view keeps it inside the pane
-/// (`super::view`). A Markdown record has neither: it opens at the pane's corner.
-fn anchor(annotation: &Annotation) -> [f32; 2] {
-    if let Some(bounds) = annotation.ink_bounds(0.0) {
-        return [bounds[0], bounds[1]];
-    }
-    match annotation.rects.first() {
-        Some(rect) => [rect[0].min(rect[2]), rect[1].min(rect[3])],
-        None => [0.0, 0.0],
     }
 }
 
@@ -228,8 +214,6 @@ pub enum Event {
     Clear,
     /// They clicked a mark on the page or a row in the Notes list.
     Open(Box<Annotation>),
-    /// **Highlight**: save the passage marked, with no words of their own.
-    Highlight,
     /// **Note**: open the field on the passage.
     Note,
     /// **Ask Larry**: put the passage in the composer as a quote, so the next prompt is about it.
@@ -274,11 +258,6 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
                 origin: Some(annotation),
             };
             Effects::none()
-        }
-        Event::Highlight => {
-            let Some(selection) = selected(state) else { return Effects::none() };
-            let annotation = selection.annotation(AnnotationKind::Highlight, None);
-            start(state, seq, selection, AnnotationKind::Highlight, None, None, annotation)
         }
         Event::Note => {
             if let SelectionState::Selected { selection } = state {
@@ -353,14 +332,6 @@ pub fn step(seq: &mut Seq, state: &mut SelectionState, event: Event) -> Effects<
             }
             _ => Effects::none(),
         },
-    }
-}
-
-/// The passage a `Selected` state carries, copied out so the state can be written to.
-fn selected(state: &SelectionState) -> Option<Selection> {
-    match state {
-        SelectionState::Selected { selection } => Some(selection.clone()),
-        _ => None,
     }
 }
 

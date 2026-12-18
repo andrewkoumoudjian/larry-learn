@@ -48,6 +48,10 @@ pub fn nodes() -> Vec<HostNode> {
 
 /// IME for the native view that has the keyboard: the terminal's, else the page's.
 pub fn on_ime(app: &mut App, ime: &rune::Ime) -> bool {
+    #[cfg(not(target_arch = "wasm32"))]
+    if crate::surfaces::larry::viewer::ime(app, ime) {
+        return true;
+    }
     terminal::ime(app, ime) || embeds::on_ime(app, ime) || browser::ime(app, ime)
 }
 

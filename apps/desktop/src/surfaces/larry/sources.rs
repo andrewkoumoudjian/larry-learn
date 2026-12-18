@@ -4,27 +4,45 @@
 //!
 //! A press runs inside the frame's view, with no `Tx`: the target is queued here as plain data and
 //! [`drain`] opens it on the next poll, which has one. A Markdown, text or HTML source opens in the
-//! side file viewer at its section (`features/files`, `#heading`); a PDF opens in the source viewer
-//! (`features/larry-sources`).
+//! side file viewer at its section (`features/files`, `#heading`); a PDF opens in the reader, or the
+//! reader that is open goes there ([`super::viewer`]).
 
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 
 use larry_core::SourceTarget;
+use larry_core::annotations::Annotation;
 use rune::Tx;
 
 use crate::App;
 
+/// A place to open.
+enum Wanted {
+    /// What a link names.
+    Link(SourceTarget),
+    /// The passage a record marks.
+    Marked(Box<Annotation>),
+}
+
 thread_local! {
-    /// The target a press asked for, until the next poll opens it. One slot: a second press in the
+    /// The place a press asked for, until the next poll opens it. One slot: a second press in the
     /// same frame replaces the first, as a second click would.
-    static QUEUED: RefCell<Option<SourceTarget>> = const { RefCell::new(None) };
+    static QUEUED: RefCell<Option<Wanted>> = const { RefCell::new(None) };
+}
+
+fn queue(s: &mut App, wanted: Wanted) {
+    QUEUED.with(|queued| *queued.borrow_mut() = Some(wanted));
+    s.kernel.slots.touch(&super::lesson::SURFACE);
 }
 
 /// Queues `target` for the next poll.
 pub(crate) fn open_source(s: &mut App, target: SourceTarget) {
-    QUEUED.with(|queued| *queued.borrow_mut() = Some(target));
-    s.kernel.slots.touch(&super::lesson::SURFACE);
+    queue(s, Wanted::Link(target));
+}
+
+/// Queues the passage `annotation` marks.
+pub(crate) fn open_annotation(s: &mut App, annotation: &Annotation) {
+    queue(s, Wanted::Marked(Box::new(annotation.clone())));
 }
 
 /// A `larry-src:` link, from a reply or a chip: queued as its target.
@@ -50,7 +68,11 @@ fn lever(s: &mut App) {
 /// Opens the queued target, if any.
 pub(crate) fn drain(s: &mut App, tx: &mut Tx) {
     lever(s);
-    let Some(target) = QUEUED.with(|queued| queued.borrow_mut().take()) else { return };
+    let Some(wanted) = QUEUED.with(|queued| queued.borrow_mut().take()) else { return };
+    let target = match &wanted {
+        Wanted::Link(target) => target.clone(),
+        Wanted::Marked(annotation) => annotation.place(),
+    };
     let Some(session) = s.active_session_id().map(str::to_owned) else { return };
     let Some(subject) = super::lesson::subject_directory(s) else { return };
     let Some(path) = resolve(&subject, &target.source) else {
@@ -58,8 +80,10 @@ pub(crate) fn drain(s: &mut App, tx: &mut Tx) {
         return;
     };
     let is_pdf = path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"));
-    if is_pdf && super::viewer::open(s, &session, &path, &target, tx) {
-        return;
+    match &wanted {
+        Wanted::Marked(annotation) if is_pdf => return super::viewer::open_annotation(s, &session, &path, annotation),
+        Wanted::Link(_) if is_pdf && super::viewer::open(s, &session, &path, &target) => return,
+        Wanted::Link(_) | Wanted::Marked(_) => {}
     }
     let mut href = path.display().to_string();
     if let Some(section) = &target.section {
@@ -112,7 +136,7 @@ fn find_by_slug(dir: &Path, wanted: &str, depth: usize) -> Option<PathBuf> {
 
 /// A heading or source stem as a slug: unified with `larry_kb::layout::slug` on native so filenames
 /// with dots, parens, or punctuation match KB source ids identically.
-fn slug(text: &str) -> String {
+pub(super) fn slug(text: &str) -> String {
     #[cfg(not(target_arch = "wasm32"))]
     {
         larry_kb::layout::slug(text)

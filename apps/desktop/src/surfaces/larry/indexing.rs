@@ -7,7 +7,7 @@
 //! missing. A file is missing when the index holds no source at its path, or holds one of another
 //! size: `larry-kb` records each source's byte count, and a re-ingest is a hash compare.
 //!
-//! **The worker.** `larry_kb::Kb::ingest_with` is minutes of CPU and PDFium on a real textbook, so
+//! **The worker.** `larry_kb::Kb::ingest_with` is minutes of CPU on a real textbook, so
 //! each file gets a thread of its own, one file at a time (`larry_lesson::IndexState`), and reports
 //! through [`events`]: a process-wide queue the poll drains, woken by `viewer::wake` exactly as the
 //! index read lands ([`super::materials`]'s `landed`). The pass itself is the feature crate's
@@ -15,7 +15,7 @@
 //!
 //! **What is not offered twice.** [`Indexing::tried`] remembers the size and mtime each file had
 //! when it was offered, so a PDF the indexer cannot read is reported once, not every second, and a
-//! file that is replaced is offered again. PDFium is serialized and panic-fenced inside `larry-kb`;
+//! file that is replaced is offered again. PDF parsing is panic-fenced inside `larry-kb`;
 //! the worker fences a panic of its own too, because a thread that stopped without an event would
 //! leave the pass at `Indexing… 42%` forever.
 //!
@@ -488,7 +488,7 @@ fn spawn(s: &mut App, subject: &Path, source: String) {
         .spawn({
             let directory = directory.clone();
             move || {
-                // `larry-kb` fences PDFium itself; this catches everything else, because a thread
+                // `larry-kb` fences PDF parsing itself; this catches everything else, because a thread
                 // that stopped without an event would leave the pass at `Indexing… 42%` forever.
                 let ended = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
                     ingest(&directory, &file)
@@ -537,10 +537,7 @@ fn ingest(subject: &Path, source: &str) -> Result<(), String> {
     let mut kb = larry_kb::Kb::open(subject, models.as_deref()).map_err(|error| said(&error.to_string()))?;
     let options = larry_kb::kb::IngestOptions {
         now: larry_core::date::now_rfc3339(),
-        // Figures are cropped when PDFium is around — the source viewer loads the pinned copy for
-        // any app that has shown a PDF, and `larry-kb` skips the crops when it is not.
         crop_media: true,
-        pdfium: None,
         license: "unspecified".to_owned(),
     };
     let mut reported = 0u8;

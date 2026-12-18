@@ -12,7 +12,7 @@ use crate::error::{Error, Result};
 use crate::extract::PdfExtract;
 use crate::layout::{self, Layout};
 use crate::math;
-use crate::media::Renderer;
+use crate::render::Pdf;
 use crate::store::{NewDocument, SearchMode, Store};
 use crate::structure;
 use crate::text;
@@ -25,10 +25,8 @@ use crate::types::{
 pub struct IngestOptions {
     /// RFC 3339 timestamp for the records, supplied by the app (`AppEnv::now`).
     pub now: String,
-    /// Render figure crops. Needs PDFium; skipped silently when it is not installed.
+    /// Render figure crops.
     pub crop_media: bool,
-    /// Explicit PDFium library, when the app manages the download itself.
-    pub pdfium: Option<PathBuf>,
     /// Licence to record for the source (`CC BY 4.0`).
     pub license: String,
 }
@@ -38,7 +36,6 @@ impl Default for IngestOptions {
         Self {
             now: String::new(),
             crop_media: false,
-            pdfium: None,
             license: "unknown".to_string(),
         }
     }
@@ -202,7 +199,7 @@ impl Kb {
         let (doc, title, folio_offset) = if kind.is_text() {
             Self::read_text(&bytes, path, &mut report, progress)?
         } else {
-            self.read_pdf(&bytes, &id, options, &mut report, progress)?
+            self.read_pdf(path, &bytes, &id, options, &mut report, progress)?
         };
 
         progress(&format!(
@@ -299,6 +296,7 @@ impl Kb {
     /// The PDF path: extraction, formula regions, structure, then figure crops.
     fn read_pdf(
         &self,
+        path: &Path,
         bytes: &[u8],
         id: &str,
         options: &IngestOptions,
@@ -343,10 +341,12 @@ impl Kb {
             .iter()
             .filter(|exercise| exercise.answer.is_some())
             .count() as u32;
-        if options.crop_media
-            && let Some(renderer) = Renderer::open(options.pdfium.as_deref())?
-        {
-            report.crops = self.crop_figures(bytes, &extract, &mut doc.figures, &renderer)?;
+        if options.crop_media {
+            match Pdf::open(path) {
+                Ok(pdf) => report.crops = self.crop_figures(&pdf, &extract, &mut doc.figures)?,
+                // The text was read, so the source is still worth indexing without its pictures.
+                Err(error) => progress(&format!("no figure crops: {error}")),
+            }
         }
         Ok((doc, extract.title, extract.folio_offset.unwrap_or(0)))
     }
@@ -586,10 +586,9 @@ impl Kb {
 
     fn crop_figures(
         &self,
-        bytes: &[u8],
+        pdf: &Pdf,
         extract: &PdfExtract,
         figures: &mut [Figure],
-        renderer: &Renderer,
     ) -> Result<u32> {
         let mut written = 0u32;
         for figure in figures.iter_mut() {
@@ -601,7 +600,7 @@ impl Kb {
             // in its list of figures), and two crops must never overwrite each other.
             let file = format!("{}-{}.png", figure.page, figure.id);
             let target = self.layout.media_for(&figure.source).join(&file);
-            renderer.crop_png(bytes, figure.page, rect, &target)?;
+            crate::media::crop_png(pdf, figure.page, rect, &target)?;
             figure.path = Some(PathBuf::from(&file));
             figure.bbox = rect;
             written += 1;

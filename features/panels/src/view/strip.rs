@@ -22,6 +22,9 @@ use crate::{CloseButtonMode, SessionPane, TERMINAL_PLUGIN};
 use super::pane::pane_slug;
 
 const INSTANT: Anim = Anim::INSTANT;
+/// Panel tab bar height and tab trigger height (thinner than Desktop's 48/28 pt).
+pub(super) const TAB_BAR_H: f32 = 34.0;
+const TAB_H: f32 = 24.0;
 /// A strip's narrowest tab (`tabs.css:503`).
 const TAB_MIN_W: f32 = 72.0;
 
@@ -93,7 +96,7 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
     // (`tab-strip-scroll.ts`).
     let slug = pane_slug(pane);
     let controls = pane == SessionPane::Bottom || reserve_toggle;
-    let room = pane_w - 24.0 - if controls { 36.0 } else { 0.0 } - 36.0;
+    let room = pane_w - 20.0 - if controls { 32.0 } else { 0.0 } - 32.0;
     let new_natural = 10.0 + rune::text::measure(opencode_i18n::t!("session.tab.new"), &[], TAB_UI, None).0 + CLOSE_END;
     let focused = is_pane_focused(host, pane, entries, pane_active);
     let active_of = |e: &ResolvedEntry| shown_new_id.is_none() && pane_active == Some(e.key.as_str());
@@ -165,7 +168,7 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
 
     let viewport = row()
         .key(scroll_key)
-        .h(28.0)
+        .h(TAB_H)
         .shrink()
         .min_w(0.0)
         .scroll_x()
@@ -200,7 +203,7 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
                 .role("button")
                 .label_static(opencode_i18n::t!("session.tab.add"))
                 .expanded(menu_open)
-                .size(28.0, 28.0)
+                .size(TAB_H, TAB_H)
                 .radius(6.0)
                 .center()
                 .focus_inset(p)
@@ -218,9 +221,9 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
             add
         });
 
-    // Every pane's strip is `--tabs-bar-height` tall (or compact 28 pt for Bottom tape).
-    let bar_h = if compact { crate::width::COMPACT_BOTTOM_BAR_H } else { 48.0 };
-    let pad_x = if compact { 8.0 } else { 12.0 };
+    // Every pane's strip is `TAB_BAR_H` tall (or compact 28 pt for Bottom tape).
+    let bar_h = if compact { crate::width::COMPACT_BOTTOM_BAR_H } else { TAB_BAR_H };
+    let pad_x = if compact { 8.0 } else { 10.0 };
     let mut bar = row()
         .w_full()
         .h(bar_h)
@@ -238,7 +241,7 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
                 .label_static(opencode_i18n::t!("session.panel.bottom.hide"))
                 .help(opencode_i18n::t!("session.panel.bottom.hide"))
                 .help_keys(Bind::BottomToggle.keycaps())
-                .size(28.0, 28.0)
+                .size(TAB_H, TAB_H)
                 .radius(6.0)
                 .center()
                 .hover(p.hover)
@@ -251,7 +254,7 @@ pub(super) fn tab_bar<H: PanelsHost + 'static>(
         // Reserves space at the end of the top tab bar for the floating `side-toggle` button (`size-7`).
         // While the region is open the toggle sits in it, in the strip's Tab order.
         let toggle = super::toggle_in_strip(host).then(|| super::strip_toggle(host, p)).flatten();
-        bar = bar.child(el().key("side-toggle-slot").size(28.0, 28.0).children(toggle));
+        bar = bar.child(el().key("side-toggle-slot").size(TAB_H, TAB_H).children(toggle));
     }
 
     bar
@@ -345,7 +348,7 @@ fn new_tab_trigger<H: PanelsHost + 'static>(
         .key(format!("side-new-{nid}"))
         .role("tab")
         .label_static(opencode_i18n::t!("session.tab.new"))
-        .h(28.0)
+        .h(TAB_H)
         .w(width)
         .pl(10.0)
         .pr(4.0)
@@ -468,7 +471,7 @@ fn tab_trigger<H: PanelsHost + 'static>(
         .key(format!("side-tab-{id}"))
         .role("tab")
         .label(entry.tab.title.clone())
-        .h(28.0)
+        .h(TAB_H)
         .w(width)
         .pl(if is_file { 8.0 } else { 10.0 })
         .pr(if entry.tab.can_close() { 4.0 } else { 10.0 })

@@ -28,7 +28,7 @@ Larry is a Socratic tutor that runs on your own coding agent (Claude Code, Codex
 
 ![Sources](docs/screenshots/sources-light.png)
 
-**Textbook.** The PDF in the side panel, with its contents and your notes beside it. Highlight a passage, add a note, draw on the page, or select something and "Ask Larry" about it.
+**Textbook.** A full PDF reader ([Darkline](https://github.com/anomalyco/darkline)) in the side panel: scroll the whole book, search it, mark it up. Press a citation, or let Larry point at a passage, and the open book jumps there. Select something to write a note on it or "Ask Larry" about it.
 
 ![Textbook with highlights and ink](docs/screenshots/textbook-light.png)
 

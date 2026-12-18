@@ -7,7 +7,6 @@
 //!
 //! ```text
 //! TMPDIR=target/tmp LARRY_KB_MODELS=target/kb-sandbox/models \
-//! PDFIUM_LIB_PATH=target/kb-sandbox/pdfium/lib/libpdfium.so \
 //! CARGO_TARGET_DIR=target/larry-mcp cargo run -p larry-mcp --example source_smoke
 //! ```
 //!

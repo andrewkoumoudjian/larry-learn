@@ -174,7 +174,6 @@ impl Sources {
         let options = IngestOptions {
             now: larry_library::date::now_rfc3339(),
             crop_media: true,
-            pdfium: pdfium_library(),
             license: license.to_string(),
         };
         let sources = sources();
@@ -262,15 +261,6 @@ impl Sources {
 pub fn ingesting_marker(subject: &Path, source: &Path) -> PathBuf {
     let name = source.file_name().map(|name| name.to_os_string()).unwrap_or_default();
     subject.join("sources").join(".index").join("ingesting").join(name)
-}
-
-/// The PDFium library, from `PDFIUM_LIB_PATH` when the app manages the download itself, else the
-/// pinned on-demand copy under the subject's `.index`.
-fn pdfium_library() -> Option<PathBuf> {
-    if let Some(path) = std::env::var_os("PDFIUM_LIB_PATH") {
-        return Some(PathBuf::from(path));
-    }
-    None
 }
 
 /// Names one job in this process; jobs are not persisted, so a counter is enough.

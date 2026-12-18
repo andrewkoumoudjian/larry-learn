@@ -71,7 +71,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let options = IngestOptions {
         now: now_rfc3339(),
         crop_media: true,
-        pdfium: std::env::var_os("PDFIUM_LIB_PATH").map(PathBuf::from),
         // The licence the source is under is the caller's to say (`KB_DEMO_LICENSE`); the demo
         // never claims one for a book it did not check.
         license: std::env::var_os("KB_DEMO_LICENSE")

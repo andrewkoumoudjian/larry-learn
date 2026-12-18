@@ -1,0 +1,22 @@
+[package]
+name = "larry-reader"
+version = "0.1.0"
+description = "Darkline's whole PDF reader, running inside a Larry Learn panel"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+repository.workspace = true
+homepage.workspace = true
+
+[dependencies]
+harness-log = { path = "../harness-log" }
+# The reader itself: Darkline's app as a library (its state, its view, its keymap). Threads, files
+# on disk and the system's fonts; not its updater, agents' socket, scanner, printing or OCR, which
+# are the standalone app's. Bump with `reader-core`'s rev (crates/larry-kb) and the root patches.
+reader-desktop = { git = "https://github.com/anomalyco/darkline", rev = "05209463948f4d48cd044e9b38c75bfe367828b4", default-features = false, features = ["fs", "system-fonts", "threads"] }
+# The selection and text types a passage is picked and marked with.
+reader-core = { git = "https://github.com/anomalyco/darkline", rev = "05209463948f4d48cd044e9b38c75bfe367828b4", default-features = false }
+rune.workspace = true
+
+[lints]
+workspace = true

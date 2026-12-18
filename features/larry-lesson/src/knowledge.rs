@@ -1,6 +1,6 @@
 //! The subject's knowledge base, as the panel reads it: plain data the host fills in.
 //!
-//! `larry-kb` is native-only (SQLite, PDFium, a static embedding model), so the panel never opens
+//! `larry-kb` is native-only (SQLite, a PDF engine, a static embedding model), so the panel never opens
 //! an index: the host opens it read-only, off the frame thread, caches the read by the subject's
 //! fingerprint, and hands it over in [`KnowledgeBase`]. These types mirror
 //! `larry_kb::{SourceMeta, AnchorTarget, Anchor, Section}` field for field, so the host's mapping

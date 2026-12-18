@@ -34,7 +34,8 @@ If you need true isolation, run the agent inside a Docker container or VM.
 ### What Is Local
 
 - **The library.** Textbooks, articles and notes the user adds are copied into
-  the app's own data folder and indexed there (PDFium renders page crops,
+  the app's own data folder and indexed there (Darkline's engine, linked into
+  the app, draws pages and figure crops;
   `potion-base-8M` provides the embeddings). Nothing in the library leaves the
   machine on its own; the copy that reaches a model is the excerpt the user's
   agent asks for, sent to whichever provider the user configured.
@@ -42,10 +43,10 @@ If you need true isolation, run the agent inside a Docker container or VM.
   runs. Its port and token are chosen per session and reachable only from this
   machine by the agent the app started. A user who exposes that port to a
   network, or runs an agent that forwards it, is outside what it defends.
-- **Downloaded engines.** PDFium and the embedding model are downloaded on first
-  need from pinned releases, over HTTPS, through the app's own trust store
-  (`net-trust`) and checked against pinned SHA-256 digests. A tampered download
-  that matched its pin would be a compromise of that upstream, not of this app.
+- **The downloaded model.** The embedding model is downloaded on first need over
+  HTTPS, through the app's own trust store (`net-trust`), and checked by its
+  files' exact sizes: its publisher gives no digest. It is read as data, never
+  loaded as code.
 
 ### Out of Scope
 

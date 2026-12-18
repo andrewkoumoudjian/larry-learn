@@ -519,6 +519,7 @@ pub fn run_native() {
             if let Some(hz) = f.refresh_hz() { display_hz_enc.set(Some(hz)); }
             telemetry::encoded(f);
             files::trace::frame(f);
+            larry_reader::on_frame_encoded(f);
         })
         .on_frame_drawn(move |rt| {
             if let Some(hz) = display_hz.get() {
@@ -535,6 +536,7 @@ pub fn run_native() {
             plugin_host::native::embeds::close_all(s);
             let scheduler = s.kernel.scheduler.clone();
             scheduler.run_close(s);
+            surfaces::larry::viewer::flush(s);
             s.save_on_close();
         })
         .on_rest(App::rest);

@@ -1559,12 +1559,15 @@ All remaining external Rust dependencies locked in `Cargo.lock` and `apps/browse
 
 The pieces Larry's own crates (`crates/larry-*`, `AGPL-3.0-only`) depend on or were written from, with the licence each one carries and the part of Larry it serves. Everything Larry links here is permissively licensed (MIT, Apache-2.0, BSD-3-Clause, or the public domain); the one AGPL-3.0 source, LearnHarness, is an inspiration whose text was rewritten, not a dependency, and stands under the same terms as Larry's own crates.
 
-### Runtime-loaded engines
+### Engines
 
-- **PDFium** (`https://pdfium.googlesource.com/pdfium`, the PDF renderer behind Chromium) — BSD-3-Clause, with Apache-2.0 components
-  - `Copyright (c) 2014 PDFium Authors` / the PDFium Authors, Google Inc.
-  - **How it is used:** not linked and not bundled. `crates/larry-kb/src/pdfium.rs` downloads the pinned release of `bblanchon/pdfium-binaries` (`https://github.com/bblanchon/pdfium-binaries`, release `chromium/7988`, per platform) on first need, verifies its SHA-256 against the pin in `firecrawl-pdfium`'s `pdfium.lock.json`, and loads `libpdfium.{so,dylib}` / `pdfium.dll` at run time. It renders the page crops a textbook's figures and formulas need; without it, ingestion still runs and simply keeps no crops.
-  - On macOS the app is signed with the Hardened Runtime, and this library carries no signature of its own: `.github/release/larry-learn.entitlements` asks for `com.apple.security.cs.disable-library-validation` so the load is allowed.
+- **Darkline** (`https://github.com/anomalyco/darkline`, pinned by git revision in `crates/larry-reader/Cargo.toml` and `crates/larry-kb/Cargo.toml`) — MIT OR Apache-2.0, as its `Cargo.toml` files declare
+  - **How it is used:** linked into the app. Its whole reader (`reader-desktop`, with the crates it is made of: `reader-core`, `reader-ops`, `reader-export`, `reader-js`, `reader-ocr`, `reader-render-3d` and the rest) is the PDF viewer in the side panel (`crates/larry-reader`); its engine (`reader-core`) also draws figure crops and reads outlines and page text for the knowledge base (`crates/larry-kb/src/render.rs`). Nothing is downloaded at run time.
+  - **hayro** (`https://github.com/LaurenzV/hayro`: `hayro-syntax`, `hayro-interpret`, `hayro-font`, `hayro-cmap`, `hayro-jpeg2000`, `hayro-jbig2`, with Darkline's patches) — MIT OR Apache-2.0. The PDF interpreter under it.
+  - **zune-jpeg** (`https://github.com/etemesi254/zune-image`, with Darkline's patch) — MIT OR Apache-2.0 OR Zlib. Its JPEG decoder; the patched copy is the one the whole app builds with.
+  - **vello_cpu** (`https://github.com/linebender/vello`) — MIT OR Apache-2.0. Its rasteriser.
+  - **The fourteen standard PDF fonts**, the Foxit replacements embedded in `hayro-font` — BSD-3-Clause, `Copyright 2014 PDFium Authors. All rights reserved.`
+  - **Adobe's CMap resources**, embedded in `hayro-cmap` — BSD-3-Clause, `Copyright 1990-2023 Adobe. All rights reserved.`
 - **SQLite** (`https://sqlite.org`, bundled and compiled by `rusqlite` with its `bundled` feature) — Public Domain
   - Larry's knowledge base (`crates/larry-kb`) and the app's storage (`crates/opencode-storage`) keep their tables in it. `rusqlite` itself is MIT.
 
@@ -1572,15 +1575,11 @@ The pieces Larry's own crates (`crates/larry-*`, `AGPL-3.0-only`) depend on or w
 
 - **pdf-inspector** (`1.27`, `https://github.com/firecrawl/pdf-inspector`) — MIT License
   - The per-page Markdown and positioned text `crates/larry-kb/src/extract.rs` reads a PDF with.
-- **firecrawl-pdfium** (`0.1`, `https://github.com/firecrawl/firecrawl-pdfium`) — MIT OR Apache-2.0
-  - The pinned PDFium release, its lockfile and the loader declaration behind the download above.
-  - **lopdf** (used with it for `/Outlines` and `/MediaBox`) — MIT License.
+- **lopdf** (`0.45`, `https://github.com/J-F-Liu/lopdf`) — MIT License
+  - A source's `/Outlines` and `/MediaBox` while it is ingested (`crates/larry-kb/src/extract.rs`).
 - **model2vec-rs** (`0.6`, `https://github.com/MinishLab/model2vec-rs`) — MIT License
   - Static embeddings for the knowledge base's search index (`crates/larry-kb/src/embed.rs`): one table lookup per token, no ONNX runtime, no GPU.
   - **potion-base-8M** (`https://huggingface.co/minishlab/potion-base-8M`, MinishLab) — MIT License. The 28 MiB model itself, downloaded on first use and kept under the app's data folder.
-- **freedraw** (`1.0.4`, `https://github.com/ducflair/freedraw`) — MIT License
-  - `Copyright (c) Jorge Soares`. A Rust port of `perfect-freehand`: the freehand ink a source page's
-  annotations are drawn with (`features/larry-sources`).
 
 ### Upstream inspirations (no code copied)
 

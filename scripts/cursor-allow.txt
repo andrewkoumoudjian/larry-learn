@@ -105,4 +105,4 @@ apps/desktop/src/surfaces/browser/prompts/view.rs | selectable | 1 | a page prom
 apps/desktop/src/session/composer/location_missing/view.rs | selectable | 1 | the missing location's path: packages/app/src/session/composer/location-missing.css:46 user-select: text
 apps/desktop/src/surfaces/automations/parts.rs | selectable | 1 | Automations inspector content box (prompt/code/output): packages/app/src/automations/view.tsx:251 select-text
 features/larry-sources/src/annotate/state.rs | link | 2 | no UI: `SourceTarget::link()` builds the `larry-src:` string a record stores (LIBRARY_FORMAT.md §13.1), never a rendered text link
-
+crates/larry-reader/src/surface.rs | dynamic | 1 | no official counterpart: the cursor Darkline gives what is under the pointer in its own view, as a browser page's is its own

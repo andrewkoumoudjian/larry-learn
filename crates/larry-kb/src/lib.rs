@@ -30,7 +30,6 @@ pub mod kb;
 pub mod layout;
 pub mod math;
 pub mod media;
-pub mod pdfium;
 pub mod render;
 pub mod store;
 pub mod structure;

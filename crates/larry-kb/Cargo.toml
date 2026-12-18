@@ -12,15 +12,16 @@ homepage.workspace = true
 blake3 = "1"
 # Primary extractor: position-aware text, multi-column reading order, Markdown with H1-H4, tables,
 # captions, image placeholders, per-page text/scanned classification, and LaTeX for born-digital
-# math regions. MIT. Default features only: 1.27.2's `vision`/`render-pdfium` build is broken
-# without `ocr` (vision/fusion.rs imports an `ocr`-gated item), and we render with firecrawl-pdfium.
+# math regions. MIT. Default features only: pages are drawn by Darkline's engine, below.
 pdf-inspector = "1.27"
-# PDFium wrapper used for the figure and formula crops (and page labels). PDFium itself is a
-# runtime dependency: a shared library downloaded on demand, never linked or bundled.
-firecrawl-pdfium = "0.1"
-# Bookmarks/outline only (pdf-inspector does not expose /Outlines). Same major as pdf-inspector's.
+# Darkline's PDF engine (https://github.com/anomalyco/darkline): page pixels, page text, the
+# outline, figure crops. Pure Rust, linked in; `system-fonts` draws a book whose Chinese, Japanese
+# or Korean fonts are not embedded with the system's. It calls into its own patched hayro crates,
+# so the root Cargo.toml's `[patch.crates-io]` carries the same rev: bump them together.
+reader-core = { git = "https://github.com/anomalyco/darkline", rev = "05209463948f4d48cd044e9b38c75bfe367828b4", features = ["system-fonts"] }
+# Bookmarks and page boxes while a source is ingested. Same major as pdf-inspector's.
 lopdf = "0.45"
-# Every HTTPS request (the model download, the PDFium download) goes through this crate's agent: the
+# Every HTTPS request (the model download) goes through this crate's agent: the
 # compiled-in roots plus the operating system's store, per scripts/guardrails/net-trust.mjs.
 net-trust = { path = "../net-trust" }
 # Static (model2vec) embeddings: one table lookup per token, no ONNX runtime, no GPU.
@@ -29,10 +30,6 @@ model2vec-rs = { version = "0.6", default-features = false, features = ["fancy-r
 # SQLite with FTS5 (bundled; the workspace's LIBSQLITE3_FLAGS keeps FTS5 and drops the rest).
 rusqlite = { version = "0.41", default-features = false, features = ["bundled"] }
 png = "0.18"
-# PDFium's pinned archive: gunzip, then a 512-byte-header walk to the one member we want.
-flate2 = "1"
-# The download's integrity check: SHA-256 against the digest the pin records.
-sha2 = "0.10"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 thiserror = "2"

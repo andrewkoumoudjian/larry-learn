@@ -80,7 +80,7 @@ that writes evidence onto the spine.
 * Drop files in `<subject>/sources/` and they are ingested (PDF with outline and pages, EPUB, slides,
   notes). **PDFs go through [firecrawl/pdf-inspector](https://github.com/firecrawl/pdf-inspector)** (Rust, MIT):
   reading order, headings, tables, captions, image placeholders, and OCR only for the scanned pages that need it. A
-  selective **formula → LaTeX** step renders only the math regions (via PDFium) and runs a small ONNX formula
+  selective **formula → LaTeX** step renders only the math regions (via Darkline's engine) and runs a small ONNX formula
   recognizer. **Figures** are cropped to PNG and linked to their chunk and caption. Everything is then chunked by structure, and indexed with hybrid BM25 (SQLite FTS5) plus a tiny local embedding
   model (model2vec-class: tens of MB, CPU, milliseconds).
 * **Anchoring:** chunks → curriculum units → subskills, proposed by similarity and confirmed by the

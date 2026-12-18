@@ -217,7 +217,7 @@ fn render_selected_panel(
     } else if pane != SessionPane::Bottom && pane_size.0 <= 88.0 {
         crate::width::COMPACT_SIDE_BAR_H + 0.5
     } else {
-        48.5
+        super::strip::TAB_BAR_H + 0.5
     };
     let side = host.side();
     let vctx = PanelViewCtx {

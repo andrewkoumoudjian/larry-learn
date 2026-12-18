@@ -29,7 +29,7 @@ pub enum Error {
     /// The PDF extractor refused the file.
     #[error("pdf: {0}")]
     Pdf(String),
-    /// A model or PDFium download, or loading one, failed.
+    /// A model download, or loading one, failed.
     #[error("model: {0}")]
     Model(String),
     /// The request does not make sense as given.
@@ -81,7 +81,7 @@ impl From<lopdf::Error> for Error {
 
 /// Run `f` for its result, turning a panic into [`Error::Pdf`].
 ///
-/// `lopdf` and PDFium's wrappers panic on real-world malformed files — an index out of bounds, a
+/// PDF parsers panic on real-world malformed files — an index out of bounds, a
 /// slice past the end, an `unwrap` in a library's inner loop. A panic that unwinds into the app's
 /// frame thread takes the app down with it, so every entry point that parses a PDF from outside
 /// this crate runs here instead: a broken document becomes an error the caller shows, not a

@@ -1,8 +1,8 @@
 //! The Sources tab's two app-side halves: the subject's knowledge base, and adding a material.
 //!
-//! **The index** is native-only (`larry-kb`: SQLite, PDFium, a static embedding model), so it is
+//! **The index** is native-only (`larry-kb`: SQLite, a PDF engine, a static embedding model), so it is
 //! read on a thread of its own — `Kb::open_existing`, then its sources, its bookmarks (through
-//! `render::outline`, which reads the PDF's own outline without PDFium) and its anchors — and the
+//! `render::Pdf::outline`, the PDF's own) and its anchors — and the
 //! result lands in a queue this module's poll drains, keyed by the subject's fingerprint. Nothing
 //! about it touches the frame thread, and a browser build has no index at all ([`kb::read`]).
 //!
@@ -355,7 +355,7 @@ fn take_landed() -> Option<Landed> {
 }
 
 
-/// The index, read from a subject's own directory. PDFium and the index exist only in a native
+/// The index, read from a subject's own directory. The PDF engine and the index exist only in a native
 /// build; the browser answers `None` and the tabs draw without chips (`surfaces/larry/viewer.rs`
 /// has the same split for the source viewer).
 #[cfg(not(target_arch = "wasm32"))]
@@ -388,9 +388,9 @@ mod kb {
                 out.outlines.push(KbOutline { source: meta.id.clone(), entries });
             } else if meta.kind == larry_kb::SourceKind::Pdf {
                 // Legacy pre-sections index fallback: read the PDF's own bookmarks.
-                let entries: Vec<OutlineRow> = std::fs::read(subject.join("sources").join(&meta.path))
-                    .map(|bytes| {
-                        larry_kb::render::outline(&bytes)
+                let entries: Vec<OutlineRow> = larry_kb::render::Pdf::open(&subject.join("sources").join(&meta.path))
+                    .map(|pdf| {
+                        pdf.outline()
                             .into_iter()
                             .filter_map(|entry| {
                                 Some(OutlineRow {

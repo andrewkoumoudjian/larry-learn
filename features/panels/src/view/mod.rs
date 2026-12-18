@@ -354,7 +354,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal, pinned: bool) -> Option<El>
         0.0
     };
     let toggle = if pinned {
-        toggle.pin(None, Some(host.panel_chrome().top + 10.0), Some(20.0 + side_offset), None)
+        toggle.pin(None, Some(host.panel_chrome().top + 12.0), Some(20.0 + side_offset), None)
     } else {
         toggle
     };
@@ -366,7 +366,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal, pinned: bool) -> Option<El>
             .expanded(open)
             .help(opencode_i18n::t!("command.review.toggle"))
             .help_keys(Bind::SideToggle.keycaps())
-            .size(28.0, 28.0)
+            .size(24.0, 24.0)
             .radius(6.0)
             .center()
             .hover(p.hover)
@@ -376,7 +376,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal, pinned: bool) -> Option<El>
                 icon(&LAYOUT_RIGHT_FULL, 16.0)
                     .color(p.icon_muted)
                     .mirror_in_rtl()
-                    .absolute(6.0, 6.0)
+                    .absolute(4.0, 4.0)
                     .opacity(if open { 1.0 } else { 0.0 })
                     .opacity_motion(SIDE_SPRING),
             )
@@ -384,7 +384,7 @@ fn side_toggle_shell(host: &dyn PanelsHost, p: &Pal, pinned: bool) -> Option<El>
                 icon(&LAYOUT_RIGHT, 16.0)
                     .color(p.icon_muted)
                     .mirror_in_rtl()
-                    .absolute(6.0, 6.0)
+                    .absolute(4.0, 4.0)
                     .opacity(if open { 0.0 } else { 1.0 })
                     .opacity_motion(SIDE_SPRING),
             ),

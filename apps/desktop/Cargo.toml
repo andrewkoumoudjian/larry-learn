@@ -143,7 +143,9 @@ larry-acp = { path = "../../crates/larry-acp" }
 larry-mcp = { path = "../../crates/larry-mcp" }
 # The doctrine, the mode preambles and the session preamble (docs/larry/SOCRATIC.md).
 larry-pedagogy = { path = "../../crates/larry-pedagogy" }
-# PDF pages, outlines and a chunk's boxes for the source viewer (PDFium; native only).
+# The PDF reader in the side panel: Darkline's whole app in a panel (native only).
+larry-reader = { path = "../../crates/larry-reader" }
+# A book's outline and a cited chunk's boxes, for where in the reader a citation goes.
 larry-kb = { path = "../../crates/larry-kb" }
 mimalloc = { version = "0.1", default-features = false }
 opencode-feature-dictation = { path = "../../features/dictation" }
